@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Package, Plus, RotateCcw, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, Package, Plus, Receipt, RotateCcw, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
 import { resetDemoAction } from "@/app/actions";
 import { normalize } from "@/lib/text";
 import { Modal } from "./dialog";
@@ -14,7 +14,9 @@ const mainNav = [
   { href: "/", label: "Início", icon: Home },
   { href: "/receber", label: "A receber", icon: Wallet },
   { href: "/vendas", label: "Vendas", icon: ShoppingCart },
+  { href: "/recibos", label: "Recibos", icon: Receipt },
   { href: "/clientes", label: "Clientes", icon: Users },
+  { href: "/leads", label: "Interessados", icon: Inbox },
   { href: "/produtos", label: "Produtos e serviços", icon: Package },
   { href: "/relatorios", label: "Relatórios", icon: BarChart3 },
   { href: "/assinatura", label: "Plano", icon: BadgeCheck },
@@ -28,6 +30,7 @@ const MORE_PAGES = ["/mais", "/recebimentos", "/plataforma", "/configuracoes", "
 
 const ROUTE_LABELS: [string, string][] = [
   ["/vendas/nova", "Nova venda"],
+  ["/recibos", "Recibos"],
   ["/recibo", "Recibo"],
   ["/contratos", "Contrato"],
   ["/configuracoes", "Minha empresa"],
@@ -35,6 +38,7 @@ const ROUTE_LABELS: [string, string][] = [
   ["/receber", "A receber"],
   ["/vendas", "Vendas"],
   ["/clientes", "Clientes"],
+  ["/leads", "Interessados"],
   ["/produtos", "Produtos e serviços"],
   ["/relatorios", "Relatórios"],
   ["/recebimentos", "Recebimentos"],
@@ -66,6 +70,7 @@ export function Shell({
   search,
   alerts,
   plan,
+  hasRealEstate,
   children,
 }: {
   company: string;
@@ -78,6 +83,7 @@ export function Shell({
   search: ShellSearch[];
   alerts: ShellAlert[];
   plan: ShellPlan;
+  hasRealEstate: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -89,12 +95,50 @@ export function Shell({
   const [profileOpen, setProfileOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
   const current = ROUTE_LABELS.find(([href]) => pathname === href || pathname.startsWith(`${href}/`))?.[1] ?? "Início";
   const results = useMemo(() => {
     const text = normalize(query);
     if (!text) return [];
     return search.filter((item) => item.haystack.includes(text)).slice(0, 8);
   }, [query, search]);
+
+  const onSearchKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "Escape") {
+      setSearchOpen(false);
+      setMobileSearch(false);
+      setQuery("");
+      setHighlight(-1);
+      return;
+    }
+    if (results.length === 0) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setHighlight((value) => (value + 1) % results.length);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setHighlight((value) => (value <= 0 ? results.length - 1 : value - 1));
+    } else if (event.key === "Enter" && highlight >= 0) {
+      event.preventDefault();
+      router.push(results[highlight].href);
+      setSearchOpen(false);
+      setMobileSearch(false);
+      setQuery("");
+      setHighlight(-1);
+    }
+  };
+
+  useEffect(() => {
+    if (!notifOpen && !profileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [notifOpen, profileOpen]);
 
   function active(href: string) {
     if (href === "/") return pathname === "/";
@@ -106,14 +150,14 @@ export function Shell({
   const showBanner = Boolean(plan.banner) && !pathname.startsWith("/assinatura");
 
   const itemClass = (href: string) =>
-    active(href) ? "bg-teal-50 text-teal-800 font-semibold" : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium";
+    `${active(href) ? "bg-teal-50 text-teal-800 font-semibold" : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium"} transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40`;
 
   const searchResults = (
     <div className="absolute left-0 right-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
       {results.length === 0 ? (
         <p className="p-4 text-center text-sm text-slate-500">Nada encontrado para “{query}”.</p>
       ) : (
-        results.map((item) => (
+        results.map((item, index) => (
           <Link
             key={`${item.kind}-${item.href}`}
             href={item.href}
@@ -121,8 +165,10 @@ export function Shell({
               setSearchOpen(false);
               setMobileSearch(false);
               setQuery("");
+              setHighlight(-1);
             }}
-            className="flex items-center justify-between gap-2 px-3.5 py-2.5 hover:bg-slate-50"
+            onMouseEnter={() => setHighlight(index)}
+            className={`flex items-center justify-between gap-2 px-3.5 py-2.5 ${index === highlight ? "bg-teal-50" : "hover:bg-slate-50"}`}
           >
             <span className="min-w-0">
               <span className="block truncate text-sm font-semibold text-slate-900">{item.title}</span>
@@ -144,7 +190,9 @@ export function Shell({
         onChange={(event) => {
           setQuery(event.target.value);
           setSearchOpen(true);
+          setHighlight(-1);
         }}
+        onKeyDown={onSearchKeyDown}
         onFocus={() => setSearchOpen(true)}
         placeholder="Buscar cliente ou venda"
         aria-label="Buscar cliente ou venda"
@@ -163,14 +211,8 @@ export function Shell({
             <span className="text-base font-bold tracking-tight text-slate-900">RecebeFácil</span>
           </Link>
         </div>
-        <div className="px-3">
-          <Link href={newSaleHref} className={`${buttonClass} w-full`}>
-            <Plus className="h-4 w-4" />
-            Nova venda
-          </Link>
-        </div>
         <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Menu principal">
-          {mainNav.map((item) => {
+          {mainNav.filter((item) => item.href !== "/leads" || hasRealEstate).map((item) => {
             const Icon = item.icon;
             return (
               <Link key={item.href} href={item.href} aria-current={active(item.href) ? "page" : undefined} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm ${itemClass(item.href)}`}>
@@ -226,7 +268,7 @@ export function Shell({
                   <Search className="h-5 w-5" />
                 </button>
                 <div className="relative">
-                  <button type="button" className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100" aria-label="Avisos de pagamento" onClick={() => setNotifOpen((value) => !value)}>
+                  <button type="button" className="relative rounded-lg p-2 text-slate-600 hover:bg-slate-100" aria-label="Avisos de pagamento" aria-expanded={notifOpen} onClick={() => setNotifOpen((value) => !value)}>
                     <Bell className="h-5 w-5" />
                     {alerts.length > 0 ? <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-600 ring-2 ring-white" /> : null}
                   </button>
@@ -252,7 +294,7 @@ export function Shell({
                   ) : null}
                 </div>
                 <div className="relative">
-                  <button type="button" className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 hover:bg-slate-100 sm:pr-2" aria-label="Conta" onClick={() => setProfileOpen((value) => !value)}>
+                  <button type="button" className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-1.5 hover:bg-slate-100 sm:pr-2" aria-label="Conta" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}>
                     <Avatar name={profileName} showPhoto={showAvatar} />
                     <span className="hidden text-left sm:block">
                       <span className="block text-xs font-semibold leading-tight text-slate-900">{profileName}</span>
@@ -305,11 +347,11 @@ export function Shell({
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden print:hidden" aria-label="Menu">
         <BottomLink href="/" label="Início" icon={Home} on={active("/")} />
         <BottomLink href="/receber" label="A receber" icon={Wallet} on={active("/receber")} badge={lateCount} />
-        <Link href={newSaleHref} className="relative flex flex-col items-center gap-0.5 text-[11px] font-semibold text-teal-800">
+        <Link href="/produtos" className="relative flex flex-col items-center gap-0.5 text-[11px] font-semibold text-teal-800">
           <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-teal-700 text-white shadow-lg">
-            <Plus className="h-6 w-6" />
+            <Package className="h-6 w-6" />
           </span>
-          Vender
+          Produtos
         </Link>
         <BottomLink href="/vendas" label="Vendas" icon={ShoppingCart} on={active("/vendas") && pathname !== "/vendas/nova"} />
         <BottomLink href="/mais" label="Configurações" icon={Settings} on={active("/mais")} />

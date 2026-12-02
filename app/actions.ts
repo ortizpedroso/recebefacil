@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { allowedInDemo, can, isRole, type Permission } from "../lib/access";
+import { allowedInDemo, can, canMember, isRole, type Permission } from "../lib/access";
 import { AsaasError } from "../lib/asaas";
 import { linkMerchantAccount, setReceivingMode, unlinkMerchantAccount } from "../lib/asaas-merchant";
 import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
@@ -13,18 +13,23 @@ import { DomainError } from "../lib/errors";
 import { cancelSale, changeDueDate, createCharge, createContractForSale, createSale, deleteSale, endSubscription, updateSale, type SaleInput } from "../lib/ledger";
 import { lateSettingsError } from "../lib/late";
 import { cents, parsePercentBp, parseReais } from "../lib/money";
+import { productPayUrl, requestOrigin } from "../lib/pay-link";
+import { createReceipt, deleteReceipt, duplicateReceipt, MAX_RECEIPT_TEXT, updateReceipt } from "../lib/recibo-avulso";
+import { parseLogo, removeLogo, saveLogo } from "../lib/logo";
 import { parsePhoto, saveCatalogPhoto } from "../lib/photos";
 import { isPlatformOwner } from "../lib/platform-owner";
-import { generateWebhookToken, parsePlatformForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
+import { generateWebhookToken, parsePlatformForm, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
 import { requireSession } from "../lib/session";
 import { cancelPlan, choosePlan } from "../lib/subscription";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets } from "../lib/schema";
-import { removeMember, updateMember } from "../lib/team";
+import { removeMember, requireExtraPermissions, serializePermissions, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
+import { issueFiscalDocument } from "../lib/fiscal";
+import { eraseLead } from "../lib/lead";
 import { eraseClient } from "../lib/privacy";
 import { loadPlatformSettings } from "../lib/platform-settings";
 import { insertCatalog, insertClient, resetOrganization, updateCatalog, updateClient } from "../lib/tenant";
@@ -38,7 +43,8 @@ function fail(error: unknown) {
 
 async function allow(permission: Permission) {
   const session = await requireSession();
-  if (!can(session.role, permission)) throw new DomainError("Seu papel não pode fazer esta ação.");
+  // O papel decide; as permissões extras do membro (hoje só "Fazer recibo") somam por cima.
+  if (!canMember(session, permission)) throw new DomainError("Seu papel não pode fazer esta ação.");
   if (session.publicDemo && !allowedInDemo(permission)) throw new DomainError("Na demonstração esta ação fica desligada. Entre com a sua conta para usar.");
   return session;
 }
@@ -116,7 +122,10 @@ export async function saveCatalogAction(formData: FormData) {
     // A foto é conferida antes de gravar o item, para uma foto ruim não deixar um item pela metade.
     const photo = file instanceof File && file.size > 0 ? parsePhoto(new Uint8Array(await file.arrayBuffer())) : null;
     const { stock, ...item } = parsed.data;
-    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock) };
+    // Campo ausente não mexe no parcelamento; o que vier é validado (inteiro de 1 a 12) em tenant.ts.
+    const rawInstallments = formData.get("maxInstallments");
+    const maxInstallments = rawInstallments === null || rawInstallments === "" ? undefined : Number(rawInstallments);
+    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments };
     const existing = String(formData.get("id") || "");
     let itemId = existing;
     if (existing) await updateCatalog(db, org.id, existing, input);
@@ -124,6 +133,16 @@ export async function saveCatalogAction(formData: FormData) {
     if (photo) await saveCatalogPhoto(db, org.id, itemId, photo);
     revalidatePath("/produtos");
     return { ok: true as const, itemId };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// O token do link nasce aqui, no servidor, e só para produto ativo da própria empresa.
+export async function productLinkAction(id: string) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    return { ok: true as const, url: await productPayUrl(db, org.id, id, await requestOrigin()) };
   } catch (error) {
     return fail(error);
   }
@@ -178,6 +197,70 @@ export async function createSaleAction(raw: unknown) {
   }
 }
 
+type ReceiptForm = { clientName: string; clientDocument: string; amount: string; description: string; paidOn: string; text?: string };
+
+function receiptInput(raw: ReceiptForm, fallbackText: string) {
+  let amountCents = 0;
+  try {
+    amountCents = parseReais(String(raw.amount ?? ""));
+  } catch {
+    throw new DomainError("Informe o valor, por exemplo 150,00.");
+  }
+  return {
+    clientName: String(raw.clientName ?? ""),
+    clientDocument: String(raw.clientDocument ?? ""),
+    amountCents,
+    description: String(raw.description ?? ""),
+    paidOn: String(raw.paidOn ?? ""),
+    // Sem o campo, vale o texto padrão da empresa. Com o campo (mesmo vazio), vale o que a pessoa deixou.
+    text: raw.text === undefined ? fallbackText : String(raw.text),
+  };
+}
+
+export async function createReceiptAction(raw: ReceiptForm) {
+  try {
+    const { db, org } = await allow("recibos.criar");
+    const id = await createReceipt(db, org.id, receiptInput(raw, org.receiptText));
+    revalidatePath("/recibos");
+    return { ok: true as const, id };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function updateReceiptAction(id: string, raw: ReceiptForm) {
+  try {
+    const { db, org } = await allow("recibos.criar");
+    // Sem o campo "text", o recibo fica com o texto vazio e volta a usar o padrão da empresa.
+    await updateReceipt(db, org.id, String(id), receiptInput(raw, ""));
+    revalidatePath("/recibos");
+    revalidatePath(`/recibos/${id}`);
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function duplicateReceiptAction(id: string) {
+  try {
+    const { db, org } = await allow("recibos.criar");
+    const newId = await duplicateReceipt(db, org.id, String(id));
+    revalidatePath("/recibos");
+    return { ok: true as const, id: newId };
+  } catch (error) {
+    return fail(error);
+  }
+}
+export async function deleteReceiptAction(id: string) {
+  try {
+    const { db, org } = await allow("recibos.criar");
+    await deleteReceipt(db, org.id, String(id));
+    revalidatePath("/recibos");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
 export async function updateSaleAction(saleId: string, raw: unknown) {
   const parsed = saleSchema.safeParse(raw);
   if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message || "Revise a venda." };
@@ -321,6 +404,10 @@ export async function companyAction(formData: FormData) {
     if (lateError) return { ok: false as const, error: lateError };
     const tradeName = String(formData.get("tradeName") || "").trim();
     if (tradeName.length < 2) return { ok: false as const, error: "Informe o nome da empresa." };
+    const receiptText = String(formData.get("receiptText") || "").trim();
+    if (receiptText.length > MAX_RECEIPT_TEXT) return { ok: false as const, error: `O texto padrão do recibo passa de ${MAX_RECEIPT_TEXT} letras.` };
+    const file = formData.get("logo");
+    const logo = file instanceof File && file.size > 0 ? parseLogo(new Uint8Array(await file.arrayBuffer())) : null;
     await db
       .update(organizations)
       .set({
@@ -332,8 +419,11 @@ export async function companyAction(formData: FormData) {
         phone: String(formData.get("phone") || "").trim(),
         address: String(formData.get("address") || "").trim(),
         timezone,
+        receiptText,
       })
       .where(eq(organizations.id, org.id));
+    if (logo) await saveLogo(db, org.id, logo);
+    else if (formData.get("removeLogo")) await removeLogo(db, org.id);
     revalidatePath("/", "layout");
     return { ok: true as const };
   } catch (error) {
@@ -416,6 +506,8 @@ export async function savePlatformAction(formData: FormData) {
       apiKey: formData.get("apiKey") ?? "",
       webhookToken: formData.get("webhookToken") ?? "",
       fee: formData.get("fee"),
+      marginPercent: formData.get("marginPercent"),
+      marginFixed: formData.get("marginFixed"),
       planGestao: formData.get("planGestao"),
       planIntegrado: formData.get("planIntegrado"),
     });
@@ -423,6 +515,27 @@ export async function savePlatformAction(formData: FormData) {
     const connection = (await loadPlatformSettings(db)).asaasApiKeyEnc ? await connectPlatform(db) : null;
     revalidatePath("/", "layout");
     return { ok: true as const, connection };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Credenciais do WhatsApp (Meta) são únicas da plataforma: só o dono grava. Campo secreto em branco mantém o valor salvo.
+export async function saveWhatsAppAction(formData: FormData) {
+  try {
+    const { db, viewerEmail, userName } = await owner();
+    await saveWhatsAppForm(
+      db,
+      {
+        accessToken: formData.get("whatsappAccessToken") ?? "",
+        phoneNumberId: formData.get("whatsappPhoneNumberId") ?? "",
+        appSecret: formData.get("whatsappAppSecret") ?? "",
+        verifyToken: formData.get("whatsappVerifyToken") ?? "",
+      },
+      viewerEmail || userName,
+    );
+    revalidatePath("/plataforma");
+    return { ok: true as const };
   } catch (error) {
     return fail(error);
   }
@@ -467,8 +580,9 @@ export async function inviteAction(formData: FormData) {
     const name = String(formData.get("name") || "").trim();
     const email = String(formData.get("email") || "").trim().toLowerCase();
     const role = String(formData.get("role") || "");
-    if (name.length < 2 || !email.includes("@") || !isRole(role)) return { ok: false as const, error: "Revise o convite." };
-    await db.insert(members).values({ id: crypto.randomUUID(), organizationId: org.id, name, email, role, active: true });
+    if (name.length < 2 || !email.includes("@") || !isRole(role)) return { ok: false as const, error: "Revise os dados da pessoa." };
+    const permissions = requireExtraPermissions(serializePermissions(formData.getAll("permissions").map(String)));
+    await db.insert(members).values({ id: crypto.randomUUID(), organizationId: org.id, name, email, role, permissions, active: true });
     revalidatePath("/equipe");
     return { ok: true as const };
   } catch (error) {
@@ -476,7 +590,7 @@ export async function inviteAction(formData: FormData) {
   }
 }
 
-export async function updateMemberAction(memberId: string, input: { name: string; email: string; role: string }) {
+export async function updateMemberAction(memberId: string, input: { name: string; email: string; role: string; permissions?: string[] }) {
   try {
     const { db, org } = await allow("equipe.convidar");
     await updateMember(db, org.id, memberId, input);
@@ -494,6 +608,16 @@ export async function eraseClientAction(clientId: string) {
     const outcome = await eraseClient(db, org.id, clientId);
     revalidatePath("/clientes");
     return { ok: true as const, outcome };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function eraseLeadAction(leadId: string) {
+  try {
+    const { db, org } = await allow("clientes.dados");
+    await eraseLead(db, org.id, leadId);
+    return { ok: true as const };
   } catch (error) {
     return fail(error);
   }
@@ -536,25 +660,9 @@ export async function cancelPlanAction() {
 
 export async function issueFiscalAction(saleId: string) {
   try {
-    const { db, org } = await allow("fiscal.emitir");
-    const [sale] = await db.select().from(sales).where(and(eq(sales.organizationId, org.id), eq(sales.id, saleId)));
-    if (!sale || sale.status === "cancelada") return { ok: false as const, error: "Venda indisponível para nota." };
-    const existing = await db.select().from(fiscalDocuments).where(and(eq(fiscalDocuments.organizationId, org.id), eq(fiscalDocuments.saleId, saleId)));
-    if (existing.some((document) => document.status === "emitida")) return { ok: false as const, error: "Esta venda já tem nota emitida." };
-    const issued = await db.select().from(fiscalDocuments).where(eq(fiscalDocuments.organizationId, org.id));
-    const number = issued.reduce((max, document) => Math.max(max, document.number), 0) + 1;
-    const accessKey = `00${String(number).padStart(8, "0")}${org.id.replace(/\D/g, "").padEnd(34, "0")}`.slice(0, 44);
-    await db.insert(fiscalDocuments).values({
-      id: crypto.randomUUID(),
-      organizationId: org.id,
-      saleId,
-      number,
-      series: "1",
-      status: "emitida",
-      totalCents: sale.totalCents,
-      accessKey,
-      issuedAt: new Date().toISOString(),
-    });
+    const { db, org, role } = await allow("fiscal.emitir");
+    const result = await issueFiscalDocument(db, org.id, saleId, { role });
+    if (!result.ok) return result;
     revalidatePath("/fiscal");
     return { ok: true as const };
   } catch (error) {

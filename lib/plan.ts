@@ -27,6 +27,12 @@ export type SaleInput = {
   makeContract: boolean;
   items: ItemInput[];
   paidNow?: { method: string; paidOn: string };
+  // Venda do link de produto: o estoque baixa na confirmação do pagamento, não na criação.
+  source?: "manual" | "link";
+  // Parcelas a cada N dias a partir de firstDue (venda de link), em vez da periodicidade.
+  intervalDays?: number;
+  // Acréscimo de parcelamento no cartão (venda de link): entra no total, sem ser item nem desconto.
+  surchargeCents?: Cents;
 };
 
 export type SalePlan = {
@@ -43,7 +49,7 @@ export type SalePlan = {
 export function planSale(input: SaleInput): SalePlan {
   const itemsTotal = input.items.reduce((sum, item) => sum + item.quantity * item.unitCents, 0);
   if (itemsTotal <= input.discountCents) throw new DomainError("O desconto zera a venda.");
-  const total = cents(itemsTotal - input.discountCents);
+  const total = cents(itemsTotal - input.discountCents + (input.surchargeCents ?? 0));
   if (input.mode === "avista") {
     const rows = [{ number: 1, label: "À vista", dueOn: input.soldOn, amountCents: total }];
     return { total, entry: cents(0), count: 1, interestBp: 0, adjustBp: 0, periodicity: null, rows };
@@ -77,6 +83,7 @@ export function planSale(input: SaleInput): SalePlan {
     periodicity: input.periodicity,
     interestMonthlyBp: interestBp,
     adjustYearlyBp: adjustBp,
+    intervalDays: input.intervalDays,
   });
   if (rows.some((row) => row.amountCents <= 0)) throw new DomainError("O saldo é pequeno demais para essa quantidade de parcelas.");
   return { total, entry, count, interestBp, adjustBp, periodicity: input.periodicity, rows };

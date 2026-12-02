@@ -19,12 +19,15 @@ import {
   campaignRecipients,
   campaigns,
   catalogImages,
+  organizationLogos,
   errorEvents,
   fiscalDocuments,
+  leads,
   members,
   organizations,
   payments,
   platformInvoices,
+  receipts,
   recurrences,
   saleItems,
   sales,
@@ -43,23 +46,38 @@ export type CatalogInput = {
   sku: string;
   priceCents: Cents;
   stockQuantity?: number | null;
+  // Parcelamento máximo no link de produto: 1 (à vista) a 12. Omitido vale 1.
+  maxInstallments?: number;
 };
+
+export const MAX_LINK_INSTALLMENTS = 12;
+
+function maxInstallmentsOf(input: CatalogInput): number {
+  const value = input.maxInstallments ?? 1;
+  if (!Number.isInteger(value) || value < 1 || value > MAX_LINK_INSTALLMENTS) {
+    throw new DomainError(`O parcelamento vai de À vista até ${MAX_LINK_INSTALLMENTS} parcelas.`);
+  }
+  return value;
+}
 
 // billing é só o espelho do tipo, para quem lê o banco direto.
 const billingOf = (kind: CatalogKind) => (kind === "mensalidade" ? "recorrente" : "pontual");
 
 export async function insertCatalog(db: DB, organizationId: string, input: CatalogInput) {
   const id = randomUUID();
+  const maxInstallments = maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
-  await db.insert(catalogItems).values({ id, organizationId, ...input, billing: billingOf(input.kind), stockQuantity, active: true });
+  await db.insert(catalogItems).values({ id, organizationId, ...input, maxInstallments, billing: billingOf(input.kind), stockQuantity, active: true });
   return id;
 }
 
 export async function updateCatalog(db: DB, organizationId: string, itemId: string, input: CatalogInput) {
   const [row] = await db.select().from(catalogItems).where(and(eq(catalogItems.organizationId, organizationId), eq(catalogItems.id, itemId)));
   if (!row) throw new DomainError("Item não encontrado.");
+  // Edição que não informa o parcelamento mantém o que o produto já tinha.
+  const maxInstallments = input.maxInstallments === undefined ? row.maxInstallments : maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
-  await db.update(catalogItems).set({ ...input, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
+  await db.update(catalogItems).set({ ...input, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
   if (stockQuantity !== null && stockQuantity !== row.stockQuantity) {
     await db.insert(stockMoves).values({ id: randomUUID(), organizationId, catalogItemId: itemId, saleId: null, quantity: stockQuantity - (row.stockQuantity ?? 0), reason: "ajuste", createdAt: new Date().toISOString() });
   }
@@ -294,7 +312,7 @@ export async function ensureOrganization(db: DB, viewerKey: string, userName: st
 export async function resetOrganization(db: DB, organizationId: string, userName: string) {
   await db.transaction(async (tx) => {
     const scoped = tx as unknown as DB;
-    const rows = [campaignRecipients, campaigns, stockMoves, fiscalDocuments, platformInvoices, subscriptions, supportTickets, errorEvents, payments, contacts, dueChanges, charges, recurrences, saleItems, contracts, sales, catalogImages, catalogItems, clients, members];
+    const rows = [receipts, campaignRecipients, campaigns, stockMoves, fiscalDocuments, platformInvoices, subscriptions, supportTickets, errorEvents, payments, contacts, dueChanges, charges, recurrences, saleItems, contracts, sales, catalogImages, organizationLogos, leads, catalogItems, clients, members];
     for (const table of rows) {
       await scoped.delete(table).where(eq(table.organizationId, organizationId));
     }

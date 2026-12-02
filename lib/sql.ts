@@ -22,8 +22,10 @@ create table if not exists members (
   name text not null,
   email text not null,
   role text not null,
+  permissions text not null default '[]',
   active boolean not null
 );
+alter table members add column if not exists permissions text not null default '[]';
 create index if not exists members_org on members (organization_id);
 create table if not exists clients (
   id text primary key,
@@ -189,6 +191,7 @@ create table if not exists integration_events (
   description text not null
 );
 alter table catalog_items add column if not exists stock_quantity integer;
+alter table catalog_items add column if not exists max_installments integer not null default 1;
 create table if not exists subscriptions (
   id text primary key,
   organization_id text not null references organizations(id),
@@ -210,12 +213,13 @@ create table if not exists fiscal_documents (
   id text primary key,
   organization_id text not null references organizations(id),
   sale_id text not null references sales(id),
-  number integer not null,
-  series text not null,
+  number integer,
+  series text,
   status text not null,
   total_cents integer not null,
-  access_key text not null,
-  issued_at text not null
+  access_key text,
+  issued_at text,
+  client_document text
 );
 create table if not exists stock_moves (
   id text primary key,
@@ -315,6 +319,8 @@ create table if not exists platform_settings (
   updated_by text not null default ''
 );
 insert into platform_settings (id) values ('default') on conflict (id) do nothing;
+alter table platform_settings add column if not exists margin_bp integer not null default 100 check (margin_bp between 0 and 1000);
+alter table platform_settings add column if not exists margin_fixed_cents integer not null default 50 check (margin_fixed_cents between 0 and 1000);
 create table if not exists asaas_webhook_events (
   id text primary key,
   event text not null,
@@ -345,7 +351,57 @@ create table if not exists withdrawals (
   updated_at text not null
 );
 create index if not exists withdrawals_org on withdrawals (organization_id, created_at);
+alter table sales add column if not exists source text not null default 'manual' check (source in ('manual', 'link'));
+alter table clients add column if not exists opt_out_reminders boolean not null default false;
+create table if not exists leads (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  catalog_item_id text not null references catalog_items(id),
+  name text not null,
+  whatsapp text not null,
+  message text not null,
+  created_at text not null
+);
+create index if not exists leads_org on leads (organization_id, created_at);
 create unique index if not exists withdrawals_asaas_transfer on withdrawals (asaas_transfer_id) where asaas_transfer_id is not null;
+alter table platform_settings add column if not exists whatsapp_access_token_enc text not null default '';
+alter table platform_settings add column if not exists whatsapp_phone_number_id text not null default '';
+alter table platform_settings add column if not exists whatsapp_app_secret_enc text not null default '';
+alter table platform_settings add column if not exists whatsapp_verify_token_enc text not null default '';
+create table if not exists reminder_log (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  charge_id text not null,
+  stage text not null check (stage in ('antes', 'no_dia', 'depois')),
+  status text not null default 'pendente' check (status in ('pendente', 'enviado', 'entregue', 'lido', 'falhou')),
+  attempts integer not null default 0 check (attempts >= 0),
+  message_id text,
+  error text not null default '',
+  created_at text not null,
+  updated_at text not null
+);
+create unique index if not exists reminder_log_charge_stage on reminder_log (charge_id, stage);
+create index if not exists reminder_log_org on reminder_log (organization_id, created_at);
+create index if not exists reminder_log_message on reminder_log (message_id);
+create table if not exists receipts (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  client_name text not null,
+  client_document text not null default '',
+  amount_cents integer not null check (amount_cents > 0),
+  description text not null,
+  paid_on text not null,
+  created_at text not null
+);
+create index if not exists receipts_org on receipts (organization_id, created_at);
+alter table receipts add column if not exists text text not null default '';
+alter table organizations add column if not exists receipt_text text not null default '';
+create table if not exists organization_logos (
+  organization_id text primary key references organizations(id),
+  mime text not null,
+  bytes text not null,
+  created_at text not null
+);
 `;
 
 // Blocos com ponto e vírgula interno rodam inteiros, na ordem, depois do SCHEMA_SQL.
@@ -378,7 +434,14 @@ export const MIGRATION_STATEMENTS = [
   "create unique index if not exists sales_org_code on sales (organization_id, code)",
   "create unique index if not exists charges_org_code on charges (organization_id, code)",
   "create unique index if not exists contracts_org_number on contracts (organization_id, number)",
-  bestEffortUnique("create unique index if not exists fiscal_documents_org_series_number on fiscal_documents (organization_id, series, number)"),
+  // Fase 3: a nota pendente não tem número, série, chave nem data. Banco antigo converte; o índice só vale com número.
+  "alter table fiscal_documents alter column number drop not null",
+  "alter table fiscal_documents alter column series drop not null",
+  "alter table fiscal_documents alter column access_key drop not null",
+  "alter table fiscal_documents alter column issued_at drop not null",
+  "alter table fiscal_documents add column if not exists client_document text",
+  "drop index if exists fiscal_documents_org_series_number",
+  bestEffortUnique("create unique index fiscal_documents_org_series_number on fiscal_documents (organization_id, series, number) where number is not null"),
   bestEffortUnique("create unique index if not exists charges_recurrence_due on charges (recurrence_id, due_on) where recurrence_id is not null"),
   // "Mensalidade" virou um tipo do catálogo. A coluna billing fica só como espelho do tipo.
   `update catalog_items set kind = 'mensalidade' where billing = 'recorrente' and kind <> 'mensalidade'`,

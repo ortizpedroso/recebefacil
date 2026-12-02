@@ -49,7 +49,7 @@ export default async function InicioPage() {
               <li key={step.key}>
                 <Link href={step.href} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50">
                   <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${step.done ? "border-teal-700 bg-teal-700 text-white" : "border-slate-300"}`}>{step.done ? <Check className="h-3 w-3" strokeWidth={3} /> : null}</span>
-                  <span className={step.done ? "text-slate-400 line-through" : "font-medium text-slate-900"}>{step.label}</span>
+                  <span className={step.done ? "text-slate-500 line-through" : "font-medium text-slate-900"}>{step.label}</span>
                 </Link>
               </li>
             ))}

@@ -22,6 +22,9 @@ export type FakePayment = {
   paymentDate: string | null;
   deleted: boolean;
   subscription: string | null;
+  // Cartão parcelado: uma cobrança só, com o total em value (reais) e o número de parcelas.
+  installmentCount?: number;
+  installmentValue?: number;
 };
 
 export type FakeSubscription = {
@@ -77,6 +80,8 @@ export function fakeAsaas(options: Options = {}) {
     bankSlipUrl: payment.billingType === "PIX" ? null : `https://sandbox.asaas.com/b/pdf/${payment.id}`,
     deleted: payment.deleted,
     subscription: payment.subscription,
+    installmentCount: payment.installmentCount ?? null,
+    installmentValue: payment.installmentValue ?? null,
   });
   const subscriptionView = (subscription: FakeSubscription) => ({ object: "subscription", ...subscription });
   const addPayment = (fields: Pick<FakePayment, "customer" | "value" | "billingType" | "dueDate" | "externalReference" | "description"> & Partial<FakePayment>) => {
@@ -290,7 +295,7 @@ export const VALID_CPF = "390.533.447-05";
 
 // Devolve o token do webhook, que só existe em texto puro neste momento.
 export async function configurePlatform(db: DB): Promise<string> {
-  await savePlatformSettings(db, { environment: "sandbox", apiKey: "test-key", webhookToken: null, feeBp: 150, planGestaoCents: 4990, planIntegradoCents: 3990 }, "teste");
+  await savePlatformSettings(db, { environment: "sandbox", apiKey: "test-key", webhookToken: null, feeBp: 150, marginBp: 100, marginFixedCents: 50, planGestaoCents: 4990, planIntegradoCents: 3990 }, "teste");
   const token = await generateWebhookToken(db, "teste");
   await db.update(platformSettings).set({ asaasWalletId: PLATFORM_WALLET, asaasAccountName: "Plataforma" }).where(eq(platformSettings.id, "default"));
   return token;

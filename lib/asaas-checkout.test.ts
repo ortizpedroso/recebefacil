@@ -25,10 +25,22 @@ async function database() {
   return db;
 }
 
-test("a divisão manda ao lojista tudo menos a taxa, com quatro casas", () => {
-  assert.deepEqual(splitFor("w", 150), [{ walletId: "w", percentualValue: 98.5 }]);
-  assert.deepEqual(splitFor("w", 0), [{ walletId: "w", percentualValue: 100 }]);
-  assert.deepEqual(splitFor("w", 333), [{ walletId: "w", percentualValue: 96.67 }]);
+const MARGIN = { marginBp: 100, marginFixedCents: 50 };
+
+test("a divisão manda ao lojista, em valor fixo, o que sobra depois da taxa do Asaas e da margem", () => {
+  // Pix de R$ 200,00: 200,00 - 1,99 (Asaas) - 0,50 (margem fixa) = 197,51.
+  assert.deepEqual(splitFor("w", { grossCents: 20_000, method: "pix", ...MARGIN }), [{ walletId: "w", fixedValue: 197.51 }]);
+  assert.deepEqual(splitFor("w", { grossCents: 20_000, method: "boleto", ...MARGIN }), [{ walletId: "w", fixedValue: 197.51 }]);
+  // Cartão à vista de R$ 200,00: Asaas 0,49 + 2,99% = 6,47; margem 0,50 + 1% = 2,50; sobra 191,03.
+  assert.deepEqual(splitFor("w", { grossCents: 20_000, method: "cartao", installments: 1, ...MARGIN }), [{ walletId: "w", fixedValue: 191.03 }]);
+  // Margem zerada: só a taxa do Asaas sai.
+  assert.deepEqual(splitFor("w", { grossCents: 20_000, method: "pix", marginBp: 0, marginFixedCents: 0 }), [{ walletId: "w", fixedValue: 198.01 }]);
+});
+
+test("cartão parcelado manda o total fixo das parcelas, com a faixa de parcelas do Asaas e a margem", () => {
+  // R$ 300,00 em 3x: Asaas 0,49 + 3,49% = 10,96; margem 0,50 + 1% = 3,50;
+  // antecipação 1,70% x (3+1)/2 meses sobre 289,04 = 9,83; sobra 300,00 - 10,96 - 9,83 - 3,50 = 275,71.
+  assert.deepEqual(splitFor("w", { grossCents: 30_000, method: "cartao", installments: 3, ...MARGIN }), [{ walletId: "w", totalFixedValue: 275.71 }]);
 });
 
 test("Pix: a cobrança nasce na conta da plataforma com valor em reais, referência, vencimento de hoje e divisão para o lojista", async () => {
@@ -46,7 +58,7 @@ test("Pix: a cobrança nasce na conta da plataforma com valor em reais, referên
     dueDate: "2026-11-17",
     description: "Empresa de Teste - Cobrança avulsa",
     externalReference: chargeId,
-    split: [{ walletId: MERCHANT_WALLET, percentualValue: 98.5 }],
+    split: [{ walletId: MERCHANT_WALLET, fixedValue: 1232.07 }],
   });
   assert.equal(view.kind, "pix");
   if (view.kind !== "pix") return;

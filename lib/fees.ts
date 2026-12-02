@@ -29,7 +29,20 @@ export type FeeQuote = {
   lines: { label: string; cents: number }[];
 };
 
+// Margem da plataforma: soma R$ 0,50 onde o Asaas cobra valor fixo (Pix, boleto e a parte fixa do cartão) e 1 ponto
+// percentual onde ele cobra porcentagem (só o cartão). O dono configura os dois valores em Plataforma.
+export const DEFAULT_MARGIN_BP = 100;
+export const DEFAULT_MARGIN_FIXED_CENTS = 50;
+
+export type PlatformMargin = { marginBp: number; marginFixedCents: number };
+
 const percentOf = (cents: number, bp: number) => Math.round((cents * bp) / 10_000);
+
+export function marginCents(grossCents: number, method: PayMethod, margin: Partial<PlatformMargin> = {}): number {
+  const fixed = margin.marginFixedCents ?? DEFAULT_MARGIN_FIXED_CENTS;
+  const bp = margin.marginBp ?? DEFAULT_MARGIN_BP;
+  return fixed + (method === "cartao" ? percentOf(grossCents, bp) : 0);
+}
 
 export function cardTier(installments: number) {
   return ASAAS_FEES.card.find((tier) => installments <= tier.upTo) ?? ASAAS_FEES.card[ASAAS_FEES.card.length - 1];
@@ -41,8 +54,9 @@ export function anticipationCents(baseCents: number, installments: number): numb
   return Math.round((baseCents * ASAAS_FEES.anticipation.installmentMonthlyBp * (installments + 1)) / 2 / 10_000);
 }
 
-// Quanto do pagamento chega na subconta. A taxa da plataforma é um percentual do valor pago, além das taxas do Asaas.
-export function quoteFees(input: { grossCents: Cents | number; method: PayMethod; installments?: number; anticipate?: boolean; platformFeeBp: number }): FeeQuote {
+// Quanto do pagamento chega na subconta: o valor pago menos a taxa do Asaas e a margem da plataforma.
+// platformFeeBp é legado (a taxa percentual antiga) e é ignorado; quem manda é marginBp/marginFixedCents.
+export function quoteFees(input: { grossCents: Cents | number; method: PayMethod; installments?: number; anticipate?: boolean; platformFeeBp?: number; marginBp?: number; marginFixedCents?: number }): FeeQuote {
   const gross = Math.max(0, Math.round(input.grossCents));
   const installments = input.method === "cartao" ? Math.min(21, Math.max(1, Math.round(input.installments ?? 1))) : 1;
   const lines: FeeQuote["lines"] = [];
@@ -59,10 +73,11 @@ export function quoteFees(input: { grossCents: Cents | number; method: PayMethod
     lines.push({ label: `Taxa do Asaas (${tier.label.toLowerCase()})`, cents: asaas });
   }
   asaas = Math.min(asaas, gross);
+  lines[0] = { ...lines[0], cents: asaas };
   const anticipation = input.method === "cartao" && input.anticipate ? anticipationCents(gross - asaas, installments) : 0;
   if (anticipation > 0) lines.push({ label: "Antecipação do cartão (Asaas)", cents: anticipation });
-  const platform = percentOf(gross, input.platformFeeBp);
-  lines.push({ label: "Taxa da plataforma", cents: platform });
+  const platform = Math.max(0, Math.min(marginCents(gross, input.method, input), gross - asaas));
+  lines.push({ label: "Margem da plataforma", cents: platform });
   const net = Math.max(0, gross - asaas - anticipation - platform);
   return { grossCents: gross, asaasCents: asaas, anticipationCents: anticipation, platformCents: platform, netCents: net, lines };
 }

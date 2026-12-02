@@ -10,6 +10,8 @@ export function ConfirmAction({
   action,
   className,
   danger = false,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   label: string;
   message: string;
@@ -17,9 +19,18 @@ export function ConfirmAction({
   action: () => Promise<unknown>;
   className?: string;
   danger?: boolean;
+  // Controlado por quem usa (ex.: item de menu): sem o botão próprio, o pai abre e fecha a confirmação.
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const [innerOpen, setInnerOpen] = useState(false);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : innerOpen;
+  const setOpen = (value: boolean) => {
+    if (!controlled) setInnerOpen(value);
+    onOpenChange?.(value);
+  };
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -39,7 +50,7 @@ export function ConfirmAction({
 
   return (
     <>
-      <button type="button" className={className} onClick={() => setOpen(true)}>{label}</button>
+      {controlled ? null : <button type="button" className={className} onClick={() => setOpen(true)}>{label}</button>}
       {open ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button className="absolute inset-0 bg-slate-900/40" aria-label="Fechar" onClick={() => setOpen(false)} />

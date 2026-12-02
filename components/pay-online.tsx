@@ -3,7 +3,7 @@
 import { Barcode, CheckCircle2, CreditCard, QrCode } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { startPaymentAction } from "@/app/pagar/[token]/actions";
-import type { CheckoutView } from "@/lib/asaas-checkout";
+import type { CheckoutView, PayMethod } from "@/lib/asaas-checkout";
 import { formatDateBR } from "@/lib/dates";
 import { documentKind } from "@/lib/documents";
 import { maskCpfOrCnpj } from "@/lib/masks";
@@ -11,12 +11,12 @@ import { CopyButton } from "./copy-button";
 import { FormError } from "./dialog";
 import { Field, inputClass, money, secondaryButtonClass } from "./ui";
 
-type Method = "pix" | "boleto" | "cartao";
+type Method = PayMethod;
 type Screen = { kind: "choose" } | { kind: "loading"; method: Method } | CheckoutView;
 
 const POLL_MS = 4000;
 
-export function PayOnline({ token, valueCents, needsDocument }: { token: string; valueCents: number; needsDocument: boolean }) {
+export function PayOnline({ token, valueCents, needsDocument, methods }: { token: string; valueCents: number; needsDocument: boolean; methods: readonly Method[] }) {
   const [screen, setScreen] = useState<Screen>({ kind: "choose" });
   const [document, setDocument] = useState("");
   const [askDocument, setAskDocument] = useState(needsDocument);
@@ -65,7 +65,7 @@ export function PayOnline({ token, valueCents, needsDocument }: { token: string;
         </Field>
       ) : null}
       <div className="grid gap-2">
-        {options.map(({ method, label, hint, icon: Icon }) => (
+        {options.filter((option) => methods.includes(option.method)).map(({ method, label, hint, icon: Icon }) => (
           <button
             key={method}
             type="button"

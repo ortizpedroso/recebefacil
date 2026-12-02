@@ -43,7 +43,7 @@ Chave de API e token do Asaas não vão em variável de ambiente, nem no código
 
 ### Como o dinheiro anda
 
-A cobrança é criada na conta Asaas da plataforma. Um split manda para a carteira do lojista tudo menos a taxa da plataforma (padrão 1,5%), e a taxa é o que fica na conta da plataforma. O lojista não entrega a chave dele: cola uma vez, o app descobre a carteira e descarta a chave. O cartão é digitado no site do Asaas, nunca aqui. Dinheiro é inteiro em centavos por dentro e só vira reais na chamada ao Asaas.
+A cobrança é criada na conta Asaas da plataforma. Um split manda para a carteira do lojista tudo menos a margem da plataforma (padrão 1% no cartão mais R$ 0,50 por cobrança), e a margem é o que fica na conta da plataforma. O lojista não entrega a chave dele: cola uma vez, o app descobre a carteira e descarta a chave. O cartão é digitado no site do Asaas, nunca aqui. Dinheiro é inteiro em centavos por dentro e só vira reais na chamada ao Asaas.
 
 ### Configuração pelo dono da plataforma
 
@@ -66,7 +66,7 @@ O RecebeFácil cobra uma mensalidade de cada lojista, pela mesma conta Asaas da 
 | Plano | O que é | Preço |
 | --- | --- | --- |
 | Gestão | O lojista recebe do jeito dele e marca Recebi. Só a mensalidade. | `plan_gestao_cents` |
-| Integrado | O cliente paga por Pix, boleto ou cartão e a baixa é automática. Mensalidade mais a taxa da plataforma por pagamento recebido pelo sistema. | `plan_integrado_cents` mais `platform_fee_bp` |
+| Integrado | O cliente paga por Pix, boleto ou cartão e a baixa é automática. Mensalidade mais a margem da plataforma por pagamento recebido (1% no cartão + R$ 0,50 por cobrança). | `plan_integrado_cents` mais `margin_bp` e `margin_fixed_cents` |
 
 Os preços e a taxa são editados em Mais, Plataforma. A página pública `/planos` (sem login) mostra os dois planos com esses valores, e o botão Contratar leva a `/assinatura?plano=gestao` ou `/assinatura?plano=integrado`.
 

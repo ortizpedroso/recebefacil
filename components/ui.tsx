@@ -19,7 +19,7 @@ export function Title({ children, hint, action }: { children: React.ReactNode; h
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <section className={`rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm ${className}`}>{children}</section>;
+  return <section className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`}>{children}</section>;
 }
 
 export function Pill({ badge }: { badge: Badge }) {
@@ -28,7 +28,7 @@ export function Pill({ badge }: { badge: Badge }) {
 
 export function Table({ children }: { children: React.ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-[#E2E8F0] bg-white">
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
       <table className="min-w-full text-left text-sm">{children}</table>
     </div>
   );
@@ -37,7 +37,7 @@ export function Table({ children }: { children: React.ReactNode }) {
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block font-medium text-[#0F172B]">
+      <span className="mb-1 block font-medium text-slate-900">
         {label}
         {hint ? <span className="ml-1.5 font-normal text-slate-500">{hint}</span> : null}
       </span>
@@ -47,11 +47,11 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 export const inputClass = "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15";
-export const buttonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60";
-export const secondaryButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60";
-export const smallButtonClass = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-800 hover:border-slate-300 hover:bg-slate-50";
-export const smallPrimaryClass = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-teal-800";
-export const dangerButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60";
+export const buttonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+export const secondaryButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
+export const smallButtonClass = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 focus-visible:ring-offset-2";
+export const smallPrimaryClass = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-teal-700 px-3 py-1.5 text-[13px] font-semibold text-white transition-colors hover:bg-teal-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 focus-visible:ring-offset-2";
+export const dangerButtonClass = "inline-flex items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600/40 focus-visible:ring-offset-2 disabled:opacity-60";
 
 export function Avatar({ name, className = "h-10 w-10 text-sm" }: { name: string; className?: string }) {
   const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -90,9 +90,9 @@ export function Empty({ title, children, action }: { title?: string; children: R
       action
     );
   return (
-    <div className="rounded-xl border border-dashed border-[#E2E8F0] bg-white p-8 text-center">
+    <div className="rounded-xl border border-dashed border-slate-200 bg-white p-8 text-center">
       {title ? <p className="text-sm font-semibold text-slate-900">{title}</p> : null}
-      <p className={`mx-auto max-w-md text-sm text-[#64748B] ${title ? "mt-1" : ""}`}>{children}</p>
+      <p className={`mx-auto max-w-md text-sm text-slate-500 ${title ? "mt-1" : ""}`}>{children}</p>
       {button ? <div className="mt-4 flex justify-center">{button}</div> : null}
     </div>
   );

@@ -1,7 +1,10 @@
 import { headers } from "next/headers";
 import { can } from "./access";
 import { todayIn, whatsAppHref } from "./dates";
+import type { DB } from "./db";
+import { DomainError } from "./errors";
 import { collectionMessage } from "./messages";
+import { findLinkProduct, PRODUCT_PREFIX } from "./pay-page";
 import type { ReceivableRow } from "./receivables";
 import { signToken } from "./secret";
 import type { Session } from "./session";
@@ -17,6 +20,13 @@ export async function requestOrigin(): Promise<string> {
 
 export function payUrl(origin: string, chargeId: string): string {
   return `${origin}/pagar/${signToken(chargeId)}`;
+}
+
+// Link de produto: o token nasce no servidor e assina "produto:" + id. Produto inativo, inexistente ou de outra empresa não gera link.
+export async function productPayUrl(db: DB, organizationId: string, productId: string, origin: string): Promise<string> {
+  const product = await findLinkProduct(db, productId, organizationId);
+  if (!product) throw new DomainError("Produto não encontrado ou inativo.");
+  return `${origin}/pagar/${signToken(`${PRODUCT_PREFIX}${product.id}`)}`;
 }
 
 // Tudo que o botão da linha precisa, já pronto: o cliente da tela só abre o link ou copia o texto.

@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 export function Menu({ trigger, label, className = "", align = "right", children }: { trigger: React.ReactNode; label: string; className?: string; align?: "left" | "right"; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -23,13 +25,36 @@ export function Menu({ trigger, label, className = "", align = "right", children
     };
   }, [open]);
 
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      box.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    } else if (wasOpen.current) {
+      wasOpen.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [open]);
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Tab") return;
+    event.preventDefault();
+    const list = Array.from(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    const index = list.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "Tab") {
+      setOpen(false);
+      return;
+    }
+    const next = event.key === "ArrowDown" ? (index + 1) % list.length : (index - 1 + list.length) % list.length;
+    list[next]?.focus();
+  };
+
   return (
     <div ref={box} className="relative inline-block">
-      <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} className={className} onClick={() => setOpen((value) => !value)}>
+      <button ref={triggerRef} type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} className={className} onClick={() => setOpen((value) => !value)}>
         {trigger}
       </button>
       {open ? (
-        <div role="menu" onClick={() => setOpen(false)} className={`absolute z-40 mt-1 min-w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
+        <div role="menu" onKeyDown={onKeyDown} onClick={() => setOpen(false)} className={`absolute z-40 mt-1 min-w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
           {children}
         </div>
       ) : null}

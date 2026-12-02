@@ -74,11 +74,16 @@ const paymentSchema = z
     invoiceUrl: text,
     bankSlipUrl: text,
     deleted: z.boolean().nullish(),
+    installmentCount: z.number().nullish(),
+    installmentValue: z.number().nullish(),
   })
   .transform((raw) => ({
     id: raw.id,
     customerId: raw.customer ?? null,
     valueCents: fromReais(raw.value),
+    // Cartão parcelado: uma cobrança só no Asaas, com o total em valueCents e o número de parcelas aqui. installmentValue vem em centavos.
+    installmentCount: raw.installmentCount ?? null,
+    installmentValue: raw.installmentValue == null ? null : fromReais(raw.installmentValue),
     billingType: raw.billingType,
     status: raw.status,
     dueDate: raw.dueDate ?? null,
@@ -187,11 +192,15 @@ export type NewAccount = {
   province: string;
   postalCode: string;
 };
-export type SplitShare = { walletId: string; percentualValue: number };
+// Quanto da cobrança vai para a carteira: percentual do valor, valor fixo em reais, ou (parcelado no cartão) o total fixo das parcelas.
+export type SplitShare = { walletId: string } & ({ percentualValue: number } | { fixedValue: number } | { totalFixedValue: number });
 export type NewPayment = {
   customer: string;
-  billingType: "PIX" | "BOLETO" | "UNDEFINED";
+  billingType: "PIX" | "BOLETO" | "CREDIT_CARD" | "UNDEFINED";
   valueCents: Cents;
+  // Cartão parcelado: o Asaas recebe installmentCount com o total da compra (totalValue), no lugar de value.
+  installmentCount?: number;
+  totalValueCents?: Cents;
   dueDate: string;
   description: string;
   externalReference: string;
@@ -368,7 +377,9 @@ export function createAsaasClient(deps: AsaasDeps) {
           body: {
             customer: input.customer,
             billingType: input.billingType,
-            value: toReais(input.valueCents),
+            ...(input.installmentCount && input.installmentCount > 1
+              ? { installmentCount: input.installmentCount, totalValue: toReais(input.totalValueCents ?? input.valueCents) }
+              : { value: toReais(input.valueCents) }),
             dueDate: input.dueDate,
             description: input.description.slice(0, 500),
             externalReference: input.externalReference,

@@ -3,6 +3,7 @@ import { boolean, index, integer, pgTable, text, uniqueIndex } from "drizzle-orm
 
 export type SubaccountStatus = "" | "pendente" | "em_analise" | "aprovada" | "reprovada";
 export type WithdrawalStatus = "pendente" | "processando" | "pago" | "falhou" | "cancelado";
+export type SaleSource = "manual" | "link";
 
 export const organizations = pgTable(
   "organizations",
@@ -20,6 +21,8 @@ export const organizations = pgTable(
     lateInterestMonthlyBp: integer("late_interest_monthly_bp").notNull().default(100),
     pixKey: text("pix_key").notNull().default(""),
     paymentInstructions: text("payment_instructions").notNull().default(""),
+    // Texto padrão dos recibos avulsos (agradecimento, quitação). Cada recibo guarda a sua própria cópia.
+    receiptText: text("receipt_text").notNull().default(""),
     receivingMode: text("receiving_mode").$type<"gestao" | "integrado">().notNull().default("gestao"),
     asaasWalletId: text("asaas_wallet_id").notNull().default(""),
     asaasAccountName: text("asaas_account_name").notNull().default(""),
@@ -41,6 +44,8 @@ export const members = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     role: text("role").notNull(),
+    // Lista JSON de permissões extras, além do papel. Veja parsePermissions em access.ts.
+    permissions: text("permissions").notNull().default("[]"),
     active: boolean("active").notNull(),
   },
   (table) => [index("members_org").on(table.organizationId)],
@@ -67,6 +72,8 @@ export const clients = pgTable(
     notes: text("notes").notNull(),
     active: boolean("active").notNull(),
     asaasCustomerId: text("asaas_customer_id"),
+    // Quem pediu para não receber lembretes. A régua da fase 2 lê esta coluna.
+    optOutReminders: boolean("opt_out_reminders").notNull().default(false),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("clients_org_name").on(table.organizationId, table.name)],
@@ -85,6 +92,8 @@ export const catalogItems = pgTable(
     priceCents: integer("price_cents").notNull(),
     billing: text("billing").notNull().default("pontual"),
     stockQuantity: integer("stock_quantity"),
+    // Parcelamento máximo no link de produto: 1 = à vista, 2 a 12 = "Até N parcelas".
+    maxInstallments: integer("max_installments").notNull().default(1),
     active: boolean("active").notNull(),
   },
   (table) => [index("catalog_org").on(table.organizationId)],
@@ -102,6 +111,14 @@ export const catalogImages = pgTable(
   },
   (table) => [uniqueIndex("catalog_images_item").on(table.catalogItemId)],
 );
+
+// Logo da empresa, uma por empresa. Fica fora de organizations para a imagem não ser lida a cada requisição.
+export const organizationLogos = pgTable("organization_logos", {
+  organizationId: text("organization_id").primaryKey(),
+  mime: text("mime").notNull(),
+  bytes: text("bytes").notNull(),
+  createdAt: text("created_at").notNull(),
+});
 
 export const sales = pgTable(
   "sales",
@@ -121,12 +138,28 @@ export const sales = pgTable(
     interestMonthlyBp: integer("interest_monthly_bp").notNull().default(0),
     adjustYearlyBp: integer("adjust_yearly_bp").notNull().default(0),
     entryCents: integer("entry_cents").notNull().default(0),
+    // De onde a venda veio: lançada no painel (manual) ou pelo link de produto (link).
+    source: text("source").$type<SaleSource>().notNull().default("manual"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [
     index("sales_org_date").on(table.organizationId, table.soldOn),
     uniqueIndex("sales_org_code").on(table.organizationId, table.code),
   ],
+);
+
+export const leads = pgTable(
+  "leads",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    catalogItemId: text("catalog_item_id").notNull(),
+    name: text("name").notNull(),
+    whatsapp: text("whatsapp").notNull(),
+    message: text("message").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("leads_org").on(table.organizationId, table.createdAt)],
 );
 
 export const saleItems = pgTable(
@@ -303,14 +336,15 @@ export const fiscalDocuments = pgTable(
     id: text("id").primaryKey(),
     organizationId: text("organization_id").notNull(),
     saleId: text("sale_id").notNull(),
-    number: integer("number").notNull(),
-    series: text("series").notNull(),
+    number: integer("number"),
+    series: text("series"),
     status: text("status").notNull(),
     totalCents: integer("total_cents").notNull(),
-    accessKey: text("access_key").notNull(),
-    issuedAt: text("issued_at").notNull(),
+    accessKey: text("access_key"),
+    issuedAt: text("issued_at"),
+    clientDocument: text("client_document"),
   },
-  (table) => [uniqueIndex("fiscal_documents_org_series_number").on(table.organizationId, table.series, table.number)],
+  (table) => [uniqueIndex("fiscal_documents_org_series_number").on(table.organizationId, table.series, table.number).where(sql`${table.number} is not null`)],
 );
 
 export const stockMoves = pgTable("stock_moves", {
@@ -367,11 +401,44 @@ export const platformSettings = pgTable("platform_settings", {
   asaasWebhookTokenEnc: text("asaas_webhook_token_enc").notNull().default(""),
   asaasWebhookTokenHint: text("asaas_webhook_token_hint").notNull().default(""),
   platformFeeBp: integer("platform_fee_bp").notNull().default(150),
+  // Margem da plataforma sobre as taxas do Asaas: pontos-base onde o Asaas cobra percentual (cartão) e centavos onde cobra valor fixo.
+  marginBp: integer("margin_bp").notNull().default(100),
+  marginFixedCents: integer("margin_fixed_cents").notNull().default(50),
   planGestaoCents: integer("plan_gestao_cents").notNull().default(4990),
   planIntegradoCents: integer("plan_integrado_cents").notNull().default(3990),
+  // WhatsApp Cloud API da Meta (régua de cobrança). Token, segredo do app e token de verificação ficam cifrados.
+  whatsappAccessTokenEnc: text("whatsapp_access_token_enc").notNull().default(""),
+  whatsappPhoneNumberId: text("whatsapp_phone_number_id").notNull().default(""),
+  whatsappAppSecretEnc: text("whatsapp_app_secret_enc").notNull().default(""),
+  whatsappVerifyTokenEnc: text("whatsapp_verify_token_enc").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),
 });
+
+export type ReminderStage = "antes" | "no_dia" | "depois";
+export type ReminderStatus = "pendente" | "enviado" | "entregue" | "lido" | "falhou";
+
+// Um lembrete por cobrança e etapa (índice único): é o que impede o envio em dobro.
+export const reminderLog = pgTable(
+  "reminder_log",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    chargeId: text("charge_id").notNull(),
+    stage: text("stage").$type<ReminderStage>().notNull(),
+    status: text("status").$type<ReminderStatus>().notNull().default("pendente"),
+    attempts: integer("attempts").notNull().default(0),
+    messageId: text("message_id"),
+    error: text("error").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("reminder_log_charge_stage").on(table.chargeId, table.stage),
+    index("reminder_log_org").on(table.organizationId, table.createdAt),
+    index("reminder_log_message").on(table.messageId),
+  ],
+);
 
 export const asaasWebhookEvents = pgTable("asaas_webhook_events", {
   id: text("id").primaryKey(),
@@ -397,4 +464,22 @@ export const withdrawals = pgTable(
     updatedAt: text("updated_at").notNull(),
   },
   (table) => [index("withdrawals_org").on(table.organizationId, table.createdAt)],
+);
+
+// Recibo avulso: nasce na hora, sem venda nem cobrança. Guarda o que foi digitado, não aponta para cliente cadastrado.
+export const receipts = pgTable(
+  "receipts",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    clientName: text("client_name").notNull(),
+    clientDocument: text("client_document").notNull().default(""),
+    amountCents: integer("amount_cents").notNull(),
+    description: text("description").notNull(),
+    // Texto do recibo gravado na emissão: mudar o texto padrão depois não altera recibos já emitidos.
+    text: text("text").notNull().default(""),
+    paidOn: text("paid_on").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("receipts_org").on(table.organizationId, table.createdAt)],
 );

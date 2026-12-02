@@ -30,12 +30,14 @@ async function freshDb() {
   return db;
 }
 
-const base: PlatformSettingsInput = { environment: "sandbox", apiKey: "test-key-1234", webhookToken: null, feeBp: 150, planGestaoCents: 4990, planIntegradoCents: 3990 };
+const base: PlatformSettingsInput = { environment: "sandbox", apiKey: "test-key-1234", webhookToken: null, feeBp: 150, marginBp: 100, marginFixedCents: 50, planGestaoCents: 4990, planIntegradoCents: 3990 };
 
-test("a plataforma nasce com taxa de 1,5% e os planos de R$ 49,90 e R$ 39,90, sem nada configurado", async () => {
+test("a plataforma nasce com taxa de 1,5%, margem de 1 ponto + R$ 0,50 e os planos de R$ 49,90 e R$ 39,90, sem nada configurado", async () => {
   const db = await freshDb();
   const view = platformSettingsView(await loadPlatformSettings(db));
   assert.equal(view.feeBp, 150);
+  assert.equal(view.marginBp, 100);
+  assert.equal(view.marginFixedCents, 50);
   assert.equal(view.planGestaoCents, 4990);
   assert.equal(view.planIntegradoCents, 3990);
   assert.equal(view.environment, "sandbox");
@@ -74,6 +76,11 @@ test("campo em branco mantém o segredo salvo e um valor novo substitui", async 
   assert.equal(fake.calls.at(-1)?.token, "test-key-1234");
   assert.equal((await loadPlatformSettings(db)).platformFeeBp, 200);
 
+  await savePlatformSettings(db, { ...base, apiKey: null, marginBp: 250, marginFixedCents: 75 }, "dono");
+  const saved = await loadPlatformSettings(db);
+  assert.deepEqual([saved.marginBp, saved.marginFixedCents], [250, 75], "a margem é salva junto da taxa");
+  assert.deepEqual([platformSettingsView(saved).marginBp, platformSettingsView(saved).marginFixedCents], [250, 75]);
+
   await savePlatformSettings(db, { ...base, apiKey: "test-key-9999" }, "dono");
   const next = fakeAsaas({ apiKey: "test-key-9999" });
   await platformClientFor(await loadPlatformSettings(db), next.fetch).getWallets();
@@ -95,8 +102,14 @@ function platformSettingsRow() {
     asaasWebhookTokenEnc: "",
     asaasWebhookTokenHint: "",
     platformFeeBp: 150,
+    marginBp: 100,
+    marginFixedCents: 50,
     planGestaoCents: 4990,
     planIntegradoCents: 3990,
+    whatsappAccessTokenEnc: "",
+    whatsappPhoneNumberId: "",
+    whatsappAppSecretEnc: "",
+    whatsappVerifyTokenEnc: "",
     updatedAt: "",
     updatedBy: "",
   };
@@ -179,9 +192,18 @@ test("mudar de ambiente solta o que o ambiente anterior conhecia e preserva o qu
 });
 
 test("o formulário converte percentual e reais, e recusa o que não faz sentido", () => {
-  const ok = parsePlatformForm({ environment: "producao", apiKey: "", webhookToken: "", fee: "1,5", planGestao: "49,90", planIntegrado: "39,90" });
-  assert.deepEqual(ok, { environment: "producao", apiKey: null, webhookToken: null, feeBp: 150, planGestaoCents: 4990, planIntegradoCents: 3990 });
-  const form = { environment: "sandbox", apiKey: "", webhookToken: "", fee: "1,5", planGestao: "49,90", planIntegrado: "39,90" };
+  const ok = parsePlatformForm({ environment: "producao", apiKey: "", webhookToken: "", fee: "1,5", marginPercent: "1", marginFixed: "0,50", planGestao: "49,90", planIntegrado: "39,90" });
+  assert.deepEqual(ok, { environment: "producao", apiKey: null, webhookToken: null, feeBp: 150, marginBp: 100, marginFixedCents: 50, planGestaoCents: 4990, planIntegradoCents: 3990 });
+  const form = { environment: "sandbox", apiKey: "", webhookToken: "", fee: "1,5", marginPercent: "1", marginFixed: "0,50", planGestao: "49,90", planIntegrado: "39,90" };
+  assert.deepEqual(
+    (({ marginBp, marginFixedCents }) => ({ marginBp, marginFixedCents }))(parsePlatformForm({ ...form, marginPercent: "2,5", marginFixed: "1,25" })),
+    { marginBp: 250, marginFixedCents: 125 },
+  );
+  assert.equal(parsePlatformForm({ ...form, marginPercent: "0", marginFixed: "0" }).marginFixedCents, 0, "margem zero é permitida");
+  assert.throws(() => parsePlatformForm({ ...form, marginPercent: "11" }), /0 a 10 pontos/);
+  assert.throws(() => parsePlatformForm({ ...form, marginPercent: "abc" }), /margem percentual/);
+  assert.throws(() => parsePlatformForm({ ...form, marginFixed: "10,01" }), /R\$ 10,00/);
+  assert.throws(() => parsePlatformForm({ ...form, marginFixed: "" }), /margem fixa/);
   assert.throws(() => parsePlatformForm({ ...form, fee: "25" }), /0% a 20%/);
   assert.throws(() => parsePlatformForm({ ...form, fee: "abc" }), /percentual/);
   assert.throws(() => parsePlatformForm({ ...form, planGestao: "grátis" }), /Gestão/);

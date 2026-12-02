@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { generateWebhookTokenAction, savePlatformAction, testPlatformConnectionAction } from "@/app/actions";
+import { generateWebhookTokenAction, savePlatformAction, saveWhatsAppAction, testPlatformConnectionAction } from "@/app/actions";
 import { maskMoney } from "@/lib/masks";
 import { formatPercentBp } from "@/lib/money";
 import type { PlatformSettingsView } from "@/lib/platform-settings";
@@ -18,7 +18,84 @@ function secretPlaceholder(secret: PlatformSettingsView["apiKey"], empty: string
   return secret.configured ? `configurada ••••${secret.hint}` : empty;
 }
 
-export function PlatformForm({ view, webhookUrl, events }: { view: PlatformSettingsView; webhookUrl: string; events: string[] }) {
+function WhatsAppSection({ view, webhookUrl }: { view: PlatformSettingsView["whatsapp"]; webhookUrl: string }) {
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const stored = (saved: boolean, empty: string) => (saved ? "configurado ••••••••" : empty);
+
+  return (
+    <Card>
+      <form
+        className="space-y-4"
+        autoComplete="off"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          setPending(true);
+          setError("");
+          const result = await saveWhatsAppAction(new FormData(form));
+          setPending(false);
+          if (!result.ok) {
+            setError(result.error);
+            return;
+          }
+          // Os segredos voltam em branco: o que foi salvo nunca volta para a tela.
+          form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((input) => (input.value = ""));
+          toast("Configuração do WhatsApp salva.");
+          router.refresh();
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold text-slate-900">WhatsApp (lembretes de cobrança)</h2>
+          <span
+            data-testid="whatsapp-status"
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${view.configured ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
+          >
+            {view.configured ? "Configurado" : "Não configurado"}
+          </span>
+        </div>
+        <p className="text-sm text-slate-600">Credenciais da API de Nuvem do WhatsApp (Meta), únicas da plataforma. Ficam cifradas e nunca voltam para a tela. Campo de segredo em branco mantém o valor salvo.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Token de acesso" hint="deixe em branco para manter">
+            <input name="whatsappAccessToken" type="password" autoComplete="new-password" className={inputClass} placeholder={stored(view.accessToken, "cole o token de acesso permanente")} />
+          </Field>
+          <Field label="Phone number ID" hint="só dígitos">
+            <input name="whatsappPhoneNumberId" inputMode="numeric" className={inputClass} defaultValue={view.phoneNumberId} placeholder="ID do número na Meta" />
+          </Field>
+          <Field label="App secret" hint="deixe em branco para manter; confere a assinatura do webhook">
+            <input name="whatsappAppSecret" type="password" autoComplete="new-password" className={inputClass} placeholder={stored(view.appSecret, "segredo do app na Meta")} />
+          </Field>
+          <Field label="Verify token" hint="deixe em branco para manter; você escolhe o texto">
+            <input name="whatsappVerifyToken" type="password" autoComplete="new-password" className={inputClass} placeholder={stored(view.verifyToken, "texto que você também informa na Meta")} />
+          </Field>
+        </div>
+        <FormError message={error} />
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="submit" className={buttonClass} disabled={pending}>
+            {pending ? "Salvando..." : "Salvar WhatsApp"}
+          </button>
+          <p className="text-sm text-slate-500">
+            {view.configured ? "Pronto para enviar lembretes." : "Informe o token de acesso e o phone number ID para ligar o envio."}
+            {view.configured && !view.appSecret ? " Falta o app secret: sem ele os avisos de entrega da Meta são recusados." : ""}
+            {view.configured && !view.verifyToken ? " Falta o verify token: a Meta não consegue verificar o webhook." : ""}
+          </p>
+        </div>
+        <div className="space-y-2 border-t border-slate-100 pt-3">
+          <p className="text-sm text-slate-600">No painel da Meta, em WhatsApp, Configuração, Webhook, use este endereço e o verify token acima, e assine o campo messages.</p>
+          <div className="flex gap-2">
+            <input readOnly value={webhookUrl} aria-label="Endereço do webhook do WhatsApp" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800" />
+            <CopyButton text={webhookUrl} className={secondaryButtonClass} doneMessage="Endereço copiado">
+              Copiar
+            </CopyButton>
+          </div>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+export function PlatformForm({ view, webhookUrl, whatsappWebhookUrl, events }: { view: PlatformSettingsView; webhookUrl: string; whatsappWebhookUrl: string; events: string[] }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -169,6 +246,8 @@ export function PlatformForm({ view, webhookUrl, events }: { view: PlatformSetti
           ))}
         </ul>
       </Card>
+
+      <WhatsAppSection view={view.whatsapp} webhookUrl={whatsappWebhookUrl} />
     </div>
   );
 }

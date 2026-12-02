@@ -2,19 +2,20 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { companyAction, connectAsaasAction, disconnectAsaasAction, inviteAction, receivingAction, removeMemberAction, supportAction, updateMemberAction } from "@/app/actions";
-import { roleLabel, roles } from "@/lib/access";
+import { grantablePermissions, roleLabel, roles } from "@/lib/access";
 import { BRAZIL_ZONES, isBrazilZone } from "@/lib/zones";
 import { maskCpfOrCnpj, maskPhone } from "@/lib/masks";
 import { formatPercent, formatPercentBp } from "@/lib/money";
+import { DEFAULT_RECEIPT_TEXT } from "@/lib/receipt-default-text";
 import { ConfirmAction } from "./confirm-action";
 import { FormError, Modal } from "./dialog";
 import { SubaccountForm } from "./subaccount-form";
 import { toast } from "./toast";
 import { buttonClass, Field, inputClass, secondaryButtonClass } from "./ui";
 
-export function CompanyForm({ company }: { company: { tradeName: string; legalName: string; document: string; email: string; phone: string; address: string; timezone: string; lateFineBp: number; lateInterestMonthlyBp: number } }) {
+export function CompanyForm({ company }: { company: { tradeName: string; legalName: string; document: string; email: string; phone: string; address: string; timezone: string; lateFineBp: number; lateInterestMonthlyBp: number; receiptText: string; logoVersion: string | null } }) {
   const router = useRouter();
   const [document, setDocument] = useState(maskCpfOrCnpj(company.document));
   const [phone, setPhone] = useState(maskPhone(company.phone));
@@ -63,8 +64,29 @@ export function CompanyForm({ company }: { company: { tradeName: string; legalNa
         </select>
       </Field>
       <div className="sm:col-span-2">
-        <Field label="Endereço" hint="opcional">
+        <Field label="Endereço" hint="opcional, ex.: Rua A, 10, Centro, Manaus - AM (a cidade vai no texto do recibo)">
           <input name="address" className={inputClass} defaultValue={company.address} />
+        </Field>
+      </div>
+      <div className="space-y-2 sm:col-span-2">
+        <Field label="Logo da empresa" hint="opcional, JPG ou PNG de até 1 MB, aparece no topo do recibo">
+          <input name="logo" type="file" accept="image/jpeg,image/png" className={inputClass} />
+        </Field>
+        {company.logoVersion ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/logo?v=${encodeURIComponent(company.logoVersion)}`} alt="Logo atual da empresa" className="h-14 max-w-48 rounded border border-[#E2E8F0] bg-white object-contain p-1" />
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" name="removeLogo" /> Remover o logo atual
+            </label>
+          </div>
+        ) : (
+          <p className="text-[13px] text-slate-500">Sem logo, o recibo mostra o nome da empresa no topo.</p>
+        )}
+      </div>
+      <div className="sm:col-span-2">
+        <Field label="Texto padrão do recibo" hint="texto corrido com lacunas: {cliente}, {documento}, {valor}, {valor_extenso}, {referente}, {data}, {cidade}. Vazio usa o texto padrão">
+          <textarea name="receiptText" className={inputClass} rows={5} maxLength={1000} defaultValue={company.receiptText} placeholder={DEFAULT_RECEIPT_TEXT} />
         </Field>
       </div>
       <Field label="Multa por atraso (%)" hint="a lei limita a 2%">
@@ -186,7 +208,7 @@ export function ReceivingForm({ pixKey, instructions, initialMode, link, offer, 
 
       {integratedOn && usable ? (
         <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-4">
-          <p className="text-sm text-slate-700">Você recebe direto na sua conta Asaas. A plataforma fica com {formatPercent(offer.feeBp)}% de cada pagamento.</p>
+          <p className="text-sm text-slate-700">Você recebe direto na sua conta Asaas. A plataforma cobra uma margem por pagamento: 1% no cartão mais R$ 0,50 por cobrança (Pix, boleto e cartão).</p>
           {offer.environment === "sandbox" ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Ambiente de testes: use uma conta e uma chave do sandbox. Nenhum dinheiro de verdade se move.</p> : null}
           {link?.subaccountLabel ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -265,9 +287,54 @@ export function ReceivingForm({ pixKey, instructions, initialMode, link, offer, 
   );
 }
 
+const EXTRAS_REQUIRED = "Marque pelo menos uma permissão extra.";
+
+// Sanfona "Permissões extras", fechada por padrão. Cada caixa vira um valor "permissions" no formulário.
+// As caixas ficam no DOM mesmo fechadas (só ocultas), então o envio do formulário sempre leva a seleção.
+// Escolher ao menos uma é obrigatório: com `invalid` a sanfona abre sozinha e mostra o erro.
+function ExtraPermissions({ checked, onToggle, invalid }: { checked: string[]; onToggle: (value: string, on: boolean) => void; invalid?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const expanded = open || Boolean(invalid);
+  const panelId = useId();
+  return (
+    <div className="grid gap-1">
+      <button
+        type="button"
+        id={`${panelId}-botao`}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        onClick={() => setOpen(!expanded)}
+      >
+        <span>
+          Permissões extras <span className="font-normal text-slate-500">({checked.length ? `${checked.length} de ${grantablePermissions.length} marcadas` : "obrigatório, marque ao menos uma"})</span>
+        </span>
+        <span aria-hidden="true" className={`text-slate-400 transition-transform ${expanded ? "rotate-180" : ""}`}>
+          ▾
+        </span>
+      </button>
+      <div id={panelId} role="group" aria-labelledby={`${panelId}-botao`} hidden={!expanded} className="grid gap-1 rounded-lg border border-slate-100 p-3 sm:grid-cols-2">
+        <p className="text-[13px] text-slate-500 sm:col-span-2">Além do que o papel já permite.</p>
+        {grantablePermissions.map((item) => (
+          <label key={item.value} className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="permissions" value={item.value} checked={checked.includes(item.value)} onChange={(event) => onToggle(item.value, event.target.checked)} />
+            {item.label}
+          </label>
+        ))}
+      </div>
+      {invalid ? (
+        <p role="alert" className="text-[13px] font-semibold text-red-600">
+          {EXTRAS_REQUIRED}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 export function InviteForm() {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [extras, setExtras] = useState<string[]>([]);
+  const [extrasMissing, setExtrasMissing] = useState(false);
   return (
     <form
       className="grid gap-3 sm:grid-cols-[1fr_1fr_10rem_auto] sm:items-end"
@@ -275,12 +342,18 @@ export function InviteForm() {
         event.preventDefault();
         const form = event.currentTarget;
         setError("");
+        if (extras.length === 0) {
+          setExtrasMissing(true);
+          return;
+        }
+        setExtrasMissing(false);
         const result = await inviteAction(new FormData(form));
         if (!result.ok) {
           setError(result.error);
           return;
         }
         form.reset();
+        setExtras([]);
         toast("Pessoa adicionada à equipe.");
         router.refresh();
       }}
@@ -301,8 +374,15 @@ export function InviteForm() {
         </select>
       </Field>
       <button type="submit" className={buttonClass}>
-        Convidar
+        Adicionar
       </button>
+      <div className="sm:col-span-4">
+        <ExtraPermissions
+          checked={extras}
+          invalid={extrasMissing && extras.length === 0}
+          onToggle={(value, on) => setExtras((current) => (on ? [...current.filter((item) => item !== value), value] : current.filter((item) => item !== value)))}
+        />
+      </div>
       <div className="sm:col-span-4">
         <FormError message={error} />
       </div>
@@ -310,7 +390,7 @@ export function InviteForm() {
   );
 }
 
-type MemberView = { id: string; name: string; email: string; role: string };
+type MemberView = { id: string; name: string; email: string; role: string; permissions: string[] };
 
 // Editar e excluir pedem confirmação: mexer na equipe muda o que outra pessoa consegue fazer.
 export function MemberActions({ member }: { member: MemberView }) {
@@ -320,8 +400,10 @@ export function MemberActions({ member }: { member: MemberView }) {
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [extrasMissing, setExtrasMissing] = useState(false);
 
   function start() {
+    setExtrasMissing(false);
     setDraft(member);
     setConfirming(false);
     setError("");
@@ -331,7 +413,7 @@ export function MemberActions({ member }: { member: MemberView }) {
   async function save() {
     setPending(true);
     setError("");
-    const result = await updateMemberAction(member.id, { name: draft.name, email: draft.email, role: draft.role });
+    const result = await updateMemberAction(member.id, { name: draft.name, email: draft.email, role: draft.role, permissions: draft.permissions });
     setPending(false);
     if (!result.ok) {
       setError(result.error);
@@ -343,7 +425,8 @@ export function MemberActions({ member }: { member: MemberView }) {
     router.refresh();
   }
 
-  const changed = draft.name !== member.name || draft.email !== member.email || draft.role !== member.role;
+  const permissionsChanged = [...draft.permissions].sort().join() !== [...member.permissions].sort().join();
+  const changed = draft.name !== member.name || draft.email !== member.email || draft.role !== member.role || permissionsChanged;
 
   return (
     <div className="flex items-center gap-2">
@@ -363,7 +446,8 @@ export function MemberActions({ member }: { member: MemberView }) {
         {confirming ? (
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
-              Salvar as alterações de {member.name}? {draft.role !== member.role ? `O acesso passa a ser de ${roleLabel(draft.role as (typeof roles)[number])}.` : ""}
+              Salvar as alterações de {member.name}? {draft.role !== member.role ? `O acesso passa a ser de ${roleLabel(draft.role as (typeof roles)[number])}.` : ""}{" "}
+              {permissionsChanged ? `Permissões extras: ${draft.permissions.length ? grantablePermissions.filter((item) => draft.permissions.includes(item.value)).map((item) => item.label).join(", ") : "nenhuma"}.` : ""}
             </p>
             <FormError message={error} />
             <div className="flex justify-end gap-2">
@@ -380,6 +464,10 @@ export function MemberActions({ member }: { member: MemberView }) {
             className="grid gap-3"
             onSubmit={(event) => {
               event.preventDefault();
+              if (draft.permissions.length === 0) {
+                setExtrasMissing(true);
+                return;
+              }
               setConfirming(true);
             }}
           >
@@ -398,6 +486,11 @@ export function MemberActions({ member }: { member: MemberView }) {
                 ))}
               </select>
             </Field>
+            <ExtraPermissions
+              checked={draft.permissions}
+              invalid={extrasMissing && draft.permissions.length === 0}
+              onToggle={(value, on) => setDraft({ ...draft, permissions: on ? [...draft.permissions.filter((item) => item !== value), value] : draft.permissions.filter((item) => item !== value) })}
+            />
             <FormError message={error} />
             <div className="flex justify-end gap-2">
               <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>

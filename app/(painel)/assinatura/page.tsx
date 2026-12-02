@@ -11,7 +11,6 @@ import { isPlan, loadAccess, PLAN_LABEL, planPriceCents, type Access, type PlanC
 import { formatDateBR } from "@/lib/dates";
 import { documentKind } from "@/lib/documents";
 import { logWarning } from "@/lib/log";
-import { formatPercent } from "@/lib/money";
 import { loadPlatformSettings, platformReady } from "@/lib/platform-settings";
 import { platformInvoices, type InvoiceStatus } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
@@ -124,7 +123,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
           <div id="confirmar">
             <h2 className="font-bold text-slate-900">Plano {PLAN_LABEL[chosen]}</h2>
             <p className="text-sm text-slate-600">
-              {money(planPriceCents(settings, chosen))} por mês{chosen === "integrado" ? `, mais ${formatPercent(settings.platformFeeBp)}% por pagamento recebido pelo sistema` : ""}.
+              {money(planPriceCents(settings, chosen))} por mês{chosen === "integrado" ? ", mais a margem da plataforma por pagamento recebido (1% no cartão + R$ 0,50 por cobrança)" : ""}.
             </p>
           </div>
           {!mayManage ? (

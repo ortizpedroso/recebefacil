@@ -166,6 +166,13 @@ function DueForm({ data, onDone }: { data: RowActionData; onDone: () => void }) 
   );
 }
 
+// Sem pagamento ainda: leva ao recibo avulso já com cliente, valor e referente preenchidos.
+function receiptPrefillHref(data: RowActionData) {
+  const params = new URLSearchParams({ cliente: data.clientName, referente: data.title });
+  if (data.openCents > 0) params.set("valor", reais(data.openCents));
+  return `/recibos?${params.toString()}`;
+}
+
 type Dialogs = "pay" | "undo" | "due" | "nophone" | null;
 
 export function RowActions({ data, today, perms }: { data: RowActionData; today: string; perms: Perms }) {

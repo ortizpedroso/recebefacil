@@ -3,10 +3,11 @@
 import { MoreHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { saveCatalogAction, toggleCatalogAction } from "@/app/actions";
-import { CATALOG_KINDS, kindLabel, tracksStock, type CatalogKind } from "@/lib/labels";
+import { productLinkAction, saveCatalogAction, toggleCatalogAction } from "@/app/actions";
+import { CATEGORIES, categoryById, categoryIdOf, kindLabel, tracksStock, type CatalogKind, type CategoryId } from "@/lib/labels";
 import { maskMoney } from "@/lib/masks";
 import { MAX_PHOTO_BYTES } from "@/lib/photo-limits";
+import { copyText } from "./copy-button";
 import { FormError, Modal } from "./dialog";
 import { Menu, MenuItem } from "./menu";
 import { toast } from "./toast";
@@ -21,12 +22,18 @@ export type ProductData = {
   category: string;
   sku: string;
   stock: string;
+  maxInstallments: number;
   photoId: string | null;
 };
 
-function ProductForm({ product, onDone }: { product?: ProductData; onDone: () => void }) {
+// À vista (1) e "Até N parcelas" (2 a 12), o mesmo intervalo que o servidor aceita.
+const INSTALLMENT_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+export function ProductForm({ product, onDone }: { product?: ProductData; onDone: () => void }) {
   const router = useRouter();
-  const [kind, setKind] = useState<CatalogKind>(product?.kind ?? "produto");
+  const [categoria, setCategoria] = useState<CategoryId>(product ? categoryIdOf(product.kind, product.category) : "produto");
+  const kind = categoryById(categoria).kind;
+  const category = categoryById(categoria).category;
   const [price, setPrice] = useState(product?.price ?? "");
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -92,24 +99,32 @@ function ProductForm({ product, onDone }: { product?: ProductData; onDone: () =>
           <input name="price" className={inputClass} inputMode="numeric" placeholder="0,00" value={price} onChange={(event) => setPrice(maskMoney(event.target.value))} required />
         </Field>
       </div>
-      <Field label="Tipo">
-        <select name="kind" className={inputClass} value={kind} onChange={(event) => setKind(event.target.value as CatalogKind)}>
-          {CATALOG_KINDS.map((option) => (
-            <option key={option} value={option}>
-              {kindLabel(option)}
+      <Field label="Categoria" hint="O que você está vendendo">
+        <select name="categoria" className={inputClass} value={categoria} onChange={(event) => setCategoria(event.target.value as CategoryId)}>
+          {CATEGORIES.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
             </option>
           ))}
         </select>
       </Field>
+      <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="category" value={category} />
       <Field label="Descrição" hint="opcional">
         <textarea name="description" className={inputClass} rows={2} defaultValue={product?.description} placeholder="Ex.: Corte feminino com lavagem e secagem." />
+      </Field>
+      <Field label="Parcelamento" hint="no link de venda">
+        <select name="maxInstallments" className={inputClass} defaultValue={String(product?.maxInstallments ?? 1)}>
+          {INSTALLMENT_OPTIONS.map((count) => (
+            <option key={count} value={count}>
+              {count === 1 ? "À vista" : `Até ${count} parcelas`}
+            </option>
+          ))}
+        </select>
       </Field>
       <details className="rounded-lg border border-slate-200">
         <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-slate-700">Mais opções (categoria, código, estoque)</summary>
         <div className="grid gap-3 border-t border-slate-100 p-3 sm:grid-cols-2">
-          <Field label="Categoria" hint="opcional">
-            <input name="category" className={inputClass} defaultValue={product?.category} />
-          </Field>
           <Field label="Código" hint="opcional">
             <input name="sku" className={inputClass} defaultValue={product?.sku} />
           </Field>
@@ -156,6 +171,20 @@ export function ProductMenu({ product, active }: { product: ProductData; active:
     <>
       <Menu label={`Mais opções de ${product.name}`} className="rounded-lg bg-white/90 p-1.5 text-slate-600 shadow-sm hover:bg-white" trigger={<MoreHorizontal className="h-4 w-4" />}>
         <MenuItem onSelect={() => setEditing(true)}>Editar</MenuItem>
+        {active && product.kind !== "mensalidade" ? (
+          <MenuItem
+            onSelect={async () => {
+              const result = await productLinkAction(product.id);
+              if (!result.ok) {
+                toast(result.error);
+                return;
+              }
+              toast((await copyText(result.url)) ? "Link de venda copiado." : "Não deu para copiar o link.");
+            }}
+          >
+            Copiar link
+          </MenuItem>
+        ) : null}
         <MenuItem
           onSelect={async () => {
             const result = await toggleCatalogAction(product.id, !active);
