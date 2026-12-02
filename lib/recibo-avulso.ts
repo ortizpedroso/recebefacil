@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { DB } from "./db";
+import { documentKind } from "./documents";
 import { DomainError } from "./errors";
 import { receiptNumber } from "./receipt";
 import { organizations, receipts } from "./schema";
@@ -23,7 +24,8 @@ export type ReceiptInput = {
 
 export const MAX_RECEIPT_TEXT = 1000;
 
-const MAX_AMOUNT_CENTS = 99_999_999_999_999; // 14 dígitos, o mesmo limite da máscara de valor.
+// Teto do int4 (2^31 - 1): receipts.amount_cents é integer no banco, então valores maiores estouram a coluna no INSERT.
+const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 function isIsoDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -42,6 +44,7 @@ function cleanReceipt(input: ReceiptInput) {
   if (!clientName) throw new DomainError("Informe o nome do cliente.");
   if (clientName.length > 120) throw new DomainError("O nome do cliente passa de 120 letras.");
   if (clientDocument.length > 30) throw new DomainError("Revise o CPF ou CNPJ.");
+  if (clientDocument && documentKind(clientDocument) === null) throw new DomainError("CPF ou CNPJ inválido.");
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new DomainError("Informe um valor maior que zero.");
   if (input.amountCents > MAX_AMOUNT_CENTS) throw new DomainError("O valor é alto demais para um recibo.");
   if (!description) throw new DomainError("Informe a que se refere o recibo.");

@@ -410,10 +410,15 @@ export function MemberActions({ member }: { member: MemberView }) {
     setOpen(true);
   }
 
+  const permissionsChanged = [...draft.permissions].sort().join() !== [...member.permissions].sort().join();
+  const changed = draft.name !== member.name || draft.email !== member.email || draft.role !== member.role || permissionsChanged;
+
   async function save() {
     setPending(true);
     setError("");
-    const result = await updateMemberAction(member.id, { name: draft.name, email: draft.email, role: draft.role, permissions: draft.permissions });
+    // Edição do próprio nome (ou qualquer mudança que não mexe nas extras) não manda a lista:
+    // mandá-la igual à atual esbarraria em "marque ao menos uma permissão extra".
+    const result = await updateMemberAction(member.id, { name: draft.name, email: draft.email, role: draft.role, ...(permissionsChanged ? { permissions: draft.permissions } : {}) });
     setPending(false);
     if (!result.ok) {
       setError(result.error);
@@ -424,9 +429,6 @@ export function MemberActions({ member }: { member: MemberView }) {
     toast("Pessoa atualizada.");
     router.refresh();
   }
-
-  const permissionsChanged = [...draft.permissions].sort().join() !== [...member.permissions].sort().join();
-  const changed = draft.name !== member.name || draft.email !== member.email || draft.role !== member.role || permissionsChanged;
 
   return (
     <div className="flex items-center gap-2">
@@ -464,7 +466,7 @@ export function MemberActions({ member }: { member: MemberView }) {
             className="grid gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              if (draft.permissions.length === 0) {
+              if (permissionsChanged && draft.permissions.length === 0) {
                 setExtrasMissing(true);
                 return;
               }

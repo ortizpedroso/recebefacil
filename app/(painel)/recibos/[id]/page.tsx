@@ -7,6 +7,7 @@ import { PrintButton } from "@/components/print-button";
 import { secondaryButtonClass } from "@/components/ui";
 import { canMember } from "@/lib/access";
 import { formatDateBR } from "@/lib/dates";
+import { documentLabel } from "@/lib/documents";
 import { logoVersion } from "@/lib/logo";
 import { DEFAULT_RECEIPT_TEXT } from "@/lib/receipt-default-text";
 import { receiptBody, receiptNumber } from "@/lib/recibo-avulso";
@@ -51,7 +52,7 @@ export default async function ReciboAvulsoPage({ params }: { params: Promise<{ i
             <h1 className="text-xl font-bold text-slate-900">{org.tradeName}</h1>
           )}
           {org.legalName && (logo || org.legalName !== org.tradeName) ? <p className="text-sm text-slate-600">{org.legalName}</p> : null}
-          {org.document ? <p className="text-sm text-slate-600">CNPJ {org.document}</p> : null}
+          {org.document ? <p className="text-sm text-slate-600">{documentLabel(org.document)} {org.document}</p> : null}
           {org.address ? <p className="text-sm text-slate-600">{org.address}</p> : null}
           {org.phone ? <p className="text-sm text-slate-600">{org.phone}</p> : null}
         </header>
@@ -63,7 +64,7 @@ export default async function ReciboAvulsoPage({ params }: { params: Promise<{ i
         <div className="flex flex-col items-center pt-16 text-center">
           <div className="w-64 border-t border-slate-900" />
           <p className="mt-1 text-sm font-semibold text-slate-900">{org.tradeName}</p>
-          {org.document ? <p className="text-[13px] text-slate-600">CNPJ {org.document}</p> : null}
+          {org.document ? <p className="text-[13px] text-slate-600">{documentLabel(org.document)} {org.document}</p> : null}
           <p className="text-[13px] text-slate-600">{formatDateBR(receipt.paidOn)}</p>
         </div>
       </article>

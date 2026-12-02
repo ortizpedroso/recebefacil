@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { can, type Role } from "./access";
+import { canMember, type Role } from "./access";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { clients, fiscalDocuments, sales } from "./schema";
@@ -50,8 +50,8 @@ export async function createPendingFiscalDocument(tx: DB, organizationId: string
 }
 
 // Emissão manual: converte a nota pendente da venda em emitida (mesmo id). Só quem tem fiscal.emitir emite.
-export async function issueFiscalDocument(db: DB, organizationId: string, saleId: string, ctx: { role: Role; now?: Date }): Promise<IssueResult> {
-  if (!can(ctx.role, "fiscal.emitir")) return { ok: false, error: "Seu papel não pode fazer esta ação." };
+export async function issueFiscalDocument(db: DB, organizationId: string, saleId: string, ctx: { role: Role; permissions?: string | null; now?: Date }): Promise<IssueResult> {
+  if (!canMember(ctx, "fiscal.emitir")) return { ok: false, error: "Seu papel não pode fazer esta ação." };
   const issuedAt = (ctx.now ?? new Date()).toISOString();
   try {
     return await db.transaction(async (transaction): Promise<IssueResult> => {
@@ -83,12 +83,13 @@ export async function issueFiscalDocument(db: DB, organizationId: string, saleId
   }
 }
 
-export async function loadFiscalScreen(db: DB, organizationId: string, role: Role): Promise<{ documents: FiscalRow[]; canAct: boolean; salesWithoutNota: { id: string; totalCents: number; status: string }[] }> {
+export async function loadFiscalScreen(db: DB, organizationId: string, role: Role, permissions?: string | null): Promise<{ documents: FiscalRow[]; canAct: boolean; salesWithoutNota: { id: string; totalCents: number; status: string }[] }> {
   const [rows, saleRows, emittedRows] = await Promise.all([
     db.select().from(fiscalDocuments).where(eq(fiscalDocuments.organizationId, organizationId)),
     db.select({ id: sales.id, totalCents: sales.totalCents, status: sales.status }).from(sales).where(and(eq(sales.organizationId, organizationId), ne(sales.status, "cancelada"))),
     db.select({ saleId: fiscalDocuments.saleId }).from(fiscalDocuments).where(and(eq(fiscalDocuments.organizationId, organizationId), eq(fiscalDocuments.status, "emitida"))),
   ]);
+  const member = { role, permissions };
   const emitted = new Set(emittedRows.map((row) => row.saleId));
   const documents: FiscalRow[] = rows.map((row) => ({
     id: row.id,
@@ -99,7 +100,7 @@ export async function loadFiscalScreen(db: DB, organizationId: string, role: Rol
     accessKey: row.accessKey,
     issuedAt: row.issuedAt,
     totalCents: row.totalCents,
-    clientDocument: can(role, "clientes.dados") ? row.clientDocument : null,
+    clientDocument: canMember(member, "clientes.dados") ? row.clientDocument : null,
   }));
-  return { documents, canAct: can(role, "fiscal.emitir"), salesWithoutNota: saleRows.filter((sale) => !emitted.has(sale.id)) };
+  return { documents, canAct: canMember(member, "fiscal.emitir"), salesWithoutNota: saleRows.filter((sale) => !emitted.has(sale.id)) };
 }

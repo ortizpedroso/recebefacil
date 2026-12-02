@@ -23,3 +23,10 @@ test("renderReceiptPdf embute o logo e aceita recibo sem texto", async () => {
   assert.equal(comLogo.subarray(0, 5).toString("latin1"), "%PDF-");
   assert.ok(comLogo.length > semLogo.length);
 });
+
+test("renderReceiptPdf não derruba com logo corrompido: cai para o nome da empresa", async () => {
+  const corrompido = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const pdf = await renderReceiptPdf({ ...data, logo: { mime: "image/png", bytes: corrompido } });
+  assert.equal(pdf.subarray(0, 5).toString("latin1"), "%PDF-");
+  assert.ok(pdf.length > 1000);
+});

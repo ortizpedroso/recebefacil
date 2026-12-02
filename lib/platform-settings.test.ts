@@ -9,10 +9,12 @@ import { cents } from "./money";
 import {
   checkWebhookToken,
   generateWebhookToken,
+  loadJevApiKey,
   loadPlatformSettings,
   parsePlatformForm,
   platformClientFor,
   platformSettingsView,
+  saveJevApiKey,
   savePlatformSettings,
   testPlatformConnection,
   type PlatformSettingsInput,
@@ -110,6 +112,8 @@ function platformSettingsRow() {
     whatsappPhoneNumberId: "",
     whatsappAppSecretEnc: "",
     whatsappVerifyTokenEnc: "",
+    jevsApiKeyEnc: "",
+    jevsApiKeyHint: "",
     updatedAt: "",
     updatedBy: "",
   };
@@ -215,4 +219,24 @@ test("o formulário converte percentual e reais, e recusa o que não faz sentido
   assert.throws(() => parsePlatformForm({ ...form, environment: "producao", apiKey: "$aact_hmlg_000abcdef" }), /Escolha o ambiente Sandbox/);
   assert.equal(parsePlatformForm({ ...form, apiKey: "$aact_hmlg_000abcdef" }).apiKey, "$aact_hmlg_000abcdef");
   assert.equal(parsePlatformForm({ ...form, apiKey: "$aact_YTU5YTE0M2M2" }).apiKey, "$aact_YTU5YTE0M2M2", "chave antiga, sem marca de ambiente, passa");
+});
+
+test("a chave do Jev fica cifrada no banco, é lida de volta e segredo ilegível conta como não configurada", async () => {
+  const db = await freshDb();
+  await saveJevApiKey(db, "jev-secret-1234", "dono");
+  const row = await loadPlatformSettings(db);
+  const stored = JSON.stringify(row);
+  assert.ok(!stored.includes("jev-secret-1234"), "a chave do Jev não pode estar em texto puro");
+  assert.match(row.jevsApiKeyEnc, /^v1:/);
+  assert.equal(row.jevsApiKeyHint, "1234");
+  assert.deepEqual(platformSettingsView(row).jevsApiKey, { configured: true, hint: "1234" });
+  assert.equal(await loadJevApiKey(db), "jev-secret-1234");
+
+  // Outro segredo mestre torna a chave ilegível: conta como não configurada, sem derrubar.
+  process.env.RECEBEFACIL_SECRET = "q".repeat(40);
+  try {
+    assert.equal(await loadJevApiKey(db), "");
+  } finally {
+    process.env.RECEBEFACIL_SECRET = "p".repeat(40);
+  }
 });

@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { getIdentity } from "../cursor/identity";
-import { isRole, type Role } from "./access";
+import { actorMember } from "./actor";
+import { type Role } from "./access";
 import { getDb, type DB } from "./db";
-import { members, type organizations } from "./schema";
+import { type organizations } from "./schema";
 import { ensureOrganization } from "./tenant";
 
 export type Session = {
@@ -19,6 +19,8 @@ export type Session = {
   // Permissões extras do membro (JSON), além do papel. Use canMember(session, ...) para checar.
   permissions: string;
   viewerEmail: string;
+  // E-mail que casa com a linha de membro ativa (usado para reconhecer o ator ao editar/excluir a equipe).
+  actorEmail: string;
   simulatedViewer: boolean;
 };
 
@@ -34,13 +36,6 @@ function profileFor(name: string, demo: boolean) {
   };
 }
 
-async function actorMember(db: DB, organizationId: string, email: string): Promise<{ role: Role; permissions: string }> {
-  const rows = await db.select().from(members).where(eq(members.organizationId, organizationId));
-  const match = rows.find((row) => row.active && row.email.toLowerCase() === email.toLowerCase());
-  if (match && isRole(match.role)) return { role: match.role, permissions: match.permissions };
-  return { role: "administrador", permissions: "[]" };
-}
-
 export async function requireSession(): Promise<Session> {
   const headerList = await headers();
   const identity = await getIdentity({ headers: { get: (name: string) => headerList.get(name) } });
@@ -49,12 +44,15 @@ export async function requireSession(): Promise<Session> {
     const org = await ensureOrganization(db, "public:demonstracao", "Visitante");
     if (!org) throw new Error("Organização indisponível.");
     const { role, permissions } = await actorMember(db, org.id, "camila@exemplo.com");
-    return { db, org, userName: "Visitante", publicDemo: true, role, permissions, viewerEmail: "", simulatedViewer: false, ...profileFor("Visitante", true) };
+    return { db, org, userName: "Visitante", publicDemo: true, role, permissions, viewerEmail: "", actorEmail: "camila@exemplo.com", simulatedViewer: false, ...profileFor("Visitante", true) };
   }
-  const org = await ensureOrganization(db, `${identity.stage}:${identity.sub}`, identity.name || identity.email || "Conta", identity.email || undefined);
+  const viewerKey = `${identity.stage}:${identity.sub}`;
+  const userEmail = identity.email || "voce@exemplo.com";
+  const org = await ensureOrganization(db, viewerKey, identity.name || identity.email || "Conta", userEmail);
   if (!org) throw new Error("Organização indisponível.");
   const userName = identity.name || identity.email || "Conta";
-  const actorEmail = identity.simulated ? "camila@exemplo.com" : identity.email || "";
-  const { role, permissions } = await actorMember(db, org.id, actorEmail);
-  return { db, org, userName, publicDemo: false, role, permissions, viewerEmail: identity.email, simulatedViewer: identity.simulated, ...profileFor(userName, identity.simulated) };
+  const actorEmail = userEmail;
+  // O dono é quem criou a organização (viewerKey = stage:sub). Nunca é rebaixado por e-mail trocado ou ausente.
+  const { role, permissions } = await actorMember(db, org.id, actorEmail, org.viewerKey === viewerKey);
+  return { db, org, userName, publicDemo: false, role, permissions, viewerEmail: identity.email, actorEmail, simulatedViewer: identity.simulated, ...profileFor(userName, identity.simulated) };
 }

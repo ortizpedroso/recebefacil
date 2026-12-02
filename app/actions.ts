@@ -2,7 +2,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { allowedInDemo, can, canMember, isRole, type Permission } from "../lib/access";
+import { allowedInDemo, canMember, type Permission } from "../lib/access";
 import { AsaasError } from "../lib/asaas";
 import { linkMerchantAccount, setReceivingMode, unlinkMerchantAccount } from "../lib/asaas-merchant";
 import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
@@ -18,14 +18,14 @@ import { createReceipt, deleteReceipt, duplicateReceipt, MAX_RECEIPT_TEXT, updat
 import { parseLogo, removeLogo, saveLogo } from "../lib/logo";
 import { parsePhoto, saveCatalogPhoto } from "../lib/photos";
 import { isPlatformOwner } from "../lib/platform-owner";
-import { generateWebhookToken, parsePlatformForm, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
-import { requireSession } from "../lib/session";
+import { generateWebhookToken, parsePlatformForm, saveJevApiKey, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
+import { requireSession, type Session } from "../lib/session";
 import { cancelPlan, choosePlan } from "../lib/subscription";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets } from "../lib/schema";
-import { removeMember, requireExtraPermissions, serializePermissions, updateMember } from "../lib/team";
+import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
 import { issueFiscalDocument } from "../lib/fiscal";
@@ -47,6 +47,11 @@ async function allow(permission: Permission) {
   if (!canMember(session, permission)) throw new DomainError("Seu papel não pode fazer esta ação.");
   if (session.publicDemo && !allowedInDemo(permission)) throw new DomainError("Na demonstração esta ação fica desligada. Entre com a sua conta para usar.");
   return session;
+}
+
+// O ator da ação de equipe: o e-mail da linha de membro ativa e o papel + extras que a sessão resolveu.
+function actorOf(session: Session) {
+  return { email: session.actorEmail, role: session.role, permissions: session.permissions };
 }
 
 // Só o dono da plataforma mexe nas credenciais. Quem não é dono recebe a mesma recusa de quem não tem papel.
@@ -186,8 +191,8 @@ export async function createSaleAction(raw: unknown) {
     const session = await allow("vendas.criar");
     await assertCanSell(session.db, session.org);
     const { newClient, paidNow } = parsed.data;
-    if (newClient && !can(session.role, "clientes.gravar")) throw new DomainError("Seu papel não pode cadastrar clientes.");
-    if (paidNow && !can(session.role, "pagamentos.registrar")) throw new DomainError("Seu papel não pode registrar recebimentos.");
+    if (newClient && !canMember(session, "clientes.gravar")) throw new DomainError("Seu papel não pode cadastrar clientes.");
+    if (paidNow && !canMember(session, "pagamentos.registrar")) throw new DomainError("Seu papel não pode registrar recebimentos.");
     const client = newClient ? toClientInput({ ...newClient, email: "", zip: "", state: "", city: "", district: "", street: "", number: "", complement: "", notes: "" }) : undefined;
     const saleId = await createSale(session.db, session.org.id, toSaleInput(parsed.data), client);
     refreshMoney();
@@ -520,6 +525,19 @@ export async function savePlatformAction(formData: FormData) {
   }
 }
 
+// Chave do Jev (TypeSafe AI): opcional e só do dono. Em branco mantém a chave salva, como os demais segredos.
+export async function jevsKeyAction(formData: FormData) {
+  try {
+    const { db, viewerEmail, userName } = await owner();
+    const given = String(formData.get("jevsApiKey") ?? "").trim();
+    if (given) await saveJevApiKey(db, given, viewerEmail || userName);
+    revalidatePath("/plataforma");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
 // Credenciais do WhatsApp (Meta) são únicas da plataforma: só o dono grava. Campo secreto em branco mantém o valor salvo.
 export async function saveWhatsAppAction(formData: FormData) {
   try {
@@ -576,13 +594,13 @@ export async function testPlatformConnectionAction() {
 
 export async function inviteAction(formData: FormData) {
   try {
-    const { db, org } = await allow("equipe.convidar");
-    const name = String(formData.get("name") || "").trim();
-    const email = String(formData.get("email") || "").trim().toLowerCase();
-    const role = String(formData.get("role") || "");
-    if (name.length < 2 || !email.includes("@") || !isRole(role)) return { ok: false as const, error: "Revise os dados da pessoa." };
-    const permissions = requireExtraPermissions(serializePermissions(formData.getAll("permissions").map(String)));
-    await db.insert(members).values({ id: crypto.randomUUID(), organizationId: org.id, name, email, role, permissions, active: true });
+    const session = await allow("equipe.convidar");
+    await inviteMember(session.db, session.org.id, actorOf(session), {
+      name: String(formData.get("name") || ""),
+      email: String(formData.get("email") || ""),
+      role: String(formData.get("role") || ""),
+      permissions: formData.getAll("permissions").map(String),
+    });
     revalidatePath("/equipe");
     return { ok: true as const };
   } catch (error) {
@@ -592,8 +610,8 @@ export async function inviteAction(formData: FormData) {
 
 export async function updateMemberAction(memberId: string, input: { name: string; email: string; role: string; permissions?: string[] }) {
   try {
-    const { db, org } = await allow("equipe.convidar");
-    await updateMember(db, org.id, memberId, input);
+    const session = await allow("equipe.convidar");
+    await updateMember(session.db, session.org.id, actorOf(session), memberId, input);
     revalidatePath("/equipe");
     return { ok: true as const };
   } catch (error) {
@@ -625,8 +643,8 @@ export async function eraseLeadAction(leadId: string) {
 
 export async function removeMemberAction(memberId: string) {
   try {
-    const { db, org, viewerEmail } = await allow("equipe.convidar");
-    await removeMember(db, org.id, memberId, viewerEmail);
+    const session = await allow("equipe.convidar");
+    await removeMember(session.db, session.org.id, actorOf(session), memberId);
     revalidatePath("/equipe");
     return { ok: true as const };
   } catch (error) {
@@ -660,8 +678,8 @@ export async function cancelPlanAction() {
 
 export async function issueFiscalAction(saleId: string) {
   try {
-    const { db, org, role } = await allow("fiscal.emitir");
-    const result = await issueFiscalDocument(db, org.id, saleId, { role });
+    const { db, org, role, permissions } = await allow("fiscal.emitir");
+    const result = await issueFiscalDocument(db, org.id, saleId, { role, permissions });
     if (!result.ok) return result;
     revalidatePath("/fiscal");
     return { ok: true as const };

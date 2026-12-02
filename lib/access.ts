@@ -53,6 +53,13 @@ export function can(role: Role, permission: Permission) {
   return allowed === "*" || allowed.includes(permission);
 }
 
+// Tudo o que um papel concede, na ordem de acesso: "*" vira a lista completa de permissões.
+// Usado para impedir que alguém conceda um papel (ou extra) cujas permissões não possui.
+export function roleGrants(role: Role): readonly Permission[] {
+  const allowed = grants[role];
+  return allowed === "*" ? permissions : allowed;
+}
+
 // Permissões que o administrador pode dar a uma pessoa além do papel: todas, cada uma com rótulo em português.
 // Só valores desta lista são aceitos ao salvar. Dar "equipe.convidar" ou "assinatura.gerir" equivale a subir de papel,
 // por isso a tela exige escolha explícita e a ação continua restrita a quem tem "equipe.convidar".

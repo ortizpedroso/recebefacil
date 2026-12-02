@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, money, Table } from "@/components/ui";
 import { FeeSimulator, WithdrawForm } from "@/components/withdraw";
-import { can } from "@/lib/access";
+import { canMember } from "@/lib/access";
 import { formatDateTimeBR } from "@/lib/dates";
 import { ASAAS_FEES } from "@/lib/fees";
 import { formatPercentBp } from "@/lib/money";
@@ -59,7 +59,7 @@ export default async function SaquePage() {
               </p>
             </div>
             {status === "aprovada" && wallet && wallet.balanceCents !== null ? (
-              can(session.role, "saque.solicitar") ? (
+              canMember(session, "saque.solicitar") ? (
                 <WithdrawForm balanceCents={wallet.balanceCents} feeCents={wallet.nextFeeCents} defaultPixKey={org.pixKey} />
               ) : (
                 <p className="text-sm text-slate-600">Só um administrador pode pedir saque.</p>

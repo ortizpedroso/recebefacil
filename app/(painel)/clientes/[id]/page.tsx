@@ -13,7 +13,7 @@ import { rowContext } from "@/lib/pay-link";
 import { chargeCount, clientSummaries, itemsSummary, listReceivables, saleSummaries } from "@/lib/receivables";
 import { clients, saleItems, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
-import { allowedInDemo, can } from "@/lib/access";
+import { allowedInDemo, canMember } from "@/lib/access";
 
 const OPEN_PAGE = 15;
 const DONE_PAGE = 5;
@@ -81,7 +81,7 @@ export default async function ClientePage({ params, searchParams }: { params: Pr
             <EditClientButton
               client={{ id: client.id, name: client.name, whatsapp: client.whatsapp || client.phone, document: client.document, email: client.email, zip: client.zip, state: client.state, city: client.city, district: client.district, street: client.street, number: client.number, complement: client.complement, notes: client.notes }}
             />
-            {can(session.role, "clientes.dados") && (!session.publicDemo || allowedInDemo("clientes.dados")) ? <ClientPrivacyActions clientId={client.id} clientName={client.name} /> : null}
+            {canMember(session, "clientes.dados") && (!session.publicDemo || allowedInDemo("clientes.dados")) ? <ClientPrivacyActions clientId={client.id} clientName={client.name} /> : null}
           </div>
         </div>
       </div>

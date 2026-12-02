@@ -1,4 +1,4 @@
-import { allowedInDemo, can } from "@/lib/access";
+import { allowedInDemo, canMember } from "@/lib/access";
 import { DomainError } from "@/lib/ledger";
 import { exportClient } from "@/lib/privacy";
 import { requireSession } from "@/lib/session";
@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/session";
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const session = await requireSession();
-  if (!can(session.role, "clientes.dados") || (session.publicDemo && !allowedInDemo("clientes.dados"))) {
+  if (!canMember(session, "clientes.dados") || (session.publicDemo && !allowedInDemo("clientes.dados"))) {
     return Response.json({ error: "Seu papel não pode exportar dados de cliente." }, { status: 403 });
   }
   try {

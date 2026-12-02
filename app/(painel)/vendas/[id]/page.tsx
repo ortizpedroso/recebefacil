@@ -7,7 +7,7 @@ import { ReceivableLine } from "@/components/receivable-row";
 import { SaleCreatedDialog } from "@/components/sale-created-dialog";
 import { SaleMenu } from "@/components/sale-menu";
 import { Avatar, Card, money, Pill, ProductPhoto, secondaryButtonClass, smallButtonClass } from "@/components/ui";
-import { can } from "@/lib/access";
+import { canMember } from "@/lib/access";
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { periodLabel, planLabel, saleBadge } from "@/lib/labels";
 import { formatPercentBp } from "@/lib/money";
@@ -64,11 +64,11 @@ export default async function VendaPage({ params, searchParams }: { params: Prom
   const monthly = sale.mode === "recorrente";
   const evenPlan = sale.interestMonthlyBp === 0 && sale.adjustYearlyBp === 0;
   const permissions = {
-    edit: can(session.role, "vendas.editar"),
-    delete: can(session.role, "vendas.excluir"),
-    cancel: can(session.role, "vendas.cancelar"),
-    contract: can(session.role, "contratos.alterar"),
-    end: can(session.role, "recorrencias.alterar"),
+    edit: canMember(session, "vendas.editar"),
+    delete: canMember(session, "vendas.excluir"),
+    cancel: canMember(session, "vendas.cancelar"),
+    contract: canMember(session, "contratos.alterar"),
+    end: canMember(session, "recorrencias.alterar"),
   };
   return (
     <div className="space-y-5">
