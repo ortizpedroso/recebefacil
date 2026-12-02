@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { DomainError } from "./ledger";
-import { campaignRecipients, charges, clients, contacts, contracts, recurrences, sales } from "./schema";
+import { campaignRecipients, charges, clients, contacts, contracts, fiscalDocuments, recurrences, sales } from "./schema";
 
 async function findClient(db: DB, organizationId: string, clientId: string) {
   const [client] = await db.select().from(clients).where(and(eq(clients.organizationId, organizationId), eq(clients.id, clientId)));
@@ -29,6 +29,11 @@ export async function eraseClient(db: DB, organizationId: string, clientId: stri
   await findClient(db, organizationId, clientId);
   return db.transaction(async (tx) => {
     await tx.delete(contacts).where(and(eq(contacts.organizationId, organizationId), eq(contacts.clientId, clientId)));
+    // A nota fica por retenção legal (status, total, número, série, chave); só o documento do cliente some.
+    await tx
+      .update(fiscalDocuments)
+      .set({ clientDocument: null })
+      .where(and(eq(fiscalDocuments.organizationId, organizationId), sql`${fiscalDocuments.saleId} in (select id from sales where organization_id = ${organizationId} and client_id = ${clientId})`));
     await tx.delete(campaignRecipients).where(and(eq(campaignRecipients.organizationId, organizationId), eq(campaignRecipients.clientId, clientId)));
     const history = await Promise.all([
       tx.select({ id: sales.id }).from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.clientId, clientId))).limit(1),
@@ -43,7 +48,7 @@ export async function eraseClient(db: DB, organizationId: string, clientId: stri
     }
     await tx
       .update(clients)
-      .set({ name: "Cliente removido", document: "", email: "", phone: "", whatsapp: "", zip: "", state: "", city: "", district: "", street: "", number: "", complement: "", notes: "", active: false })
+      .set({ name: "Cliente removido", document: "", email: "", phone: "", whatsapp: "", zip: "", state: "", city: "", district: "", street: "", number: "", complement: "", notes: "", active: false, optOutReminders: true })
       .where(client);
     return "anonimizado";
   });

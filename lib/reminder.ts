@@ -1,0 +1,160 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { daysLate, shiftDays, todayIn } from "./dates";
+import { loadAccess } from "./billing";
+import type { DB } from "./db";
+import { chargeTitle } from "./labels";
+import { lateCharges } from "./late";
+import { collectionMessage } from "./messages";
+import { PUBLIC_DEMO_KEY } from "./onboarding";
+import { charges, clients, organizations, reminderLog, sales, type ReminderStage, type ReminderStatus } from "./schema";
+import { signToken } from "./secret";
+import { isOpen } from "./status";
+import { MAX_ATTEMPTS, NOT_CONFIGURED, sendWhatsApp, validWhatsApp } from "./whatsapp";
+
+export type ReminderReport = { generated: number; sent: number; failed: number };
+export type ReminderRow = { chargeId: string; stage: ReminderStage; status: ReminderStatus; attempts: number; messageId: string | null };
+export type RunDeps = { now: Date; origin: string; fetch: typeof fetch };
+
+// `offset` é o dia da etapa em relação ao vencimento. `until` é o dia (também em relação ao vencimento) em que as
+// novas tentativas dessa etapa deixam de fazer sentido, porque a etapa seguinte já assumiu.
+const STAGES: readonly { stage: ReminderStage; offset: number; until: number }[] = [
+  { stage: "antes", offset: -3, until: 0 },
+  { stage: "no_dia", offset: 0, until: 2 },
+  { stage: "depois", offset: 2, until: 9 },
+];
+const STAGE_RANK: Record<ReminderStage, number> = { antes: 0, no_dia: 1, depois: 2 };
+// Se a rotina não rodou no dia da etapa, ela ainda recupera no dia seguinte.
+const RECOVERY_DAYS = 1;
+// Cobranças mais antigas que isto já não têm etapa nem tentativa pendente.
+const LOOKBACK_DAYS = 9;
+const LOOKAHEAD_DAYS = 3;
+
+export async function listReminders(db: DB, organizationId: string): Promise<ReminderRow[]> {
+  const rows = await db.select().from(reminderLog).where(eq(reminderLog.organizationId, organizationId));
+  return rows
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || STAGE_RANK[a.stage] - STAGE_RANK[b.stage] || a.id.localeCompare(b.id))
+    .map((row) => ({ chargeId: row.chargeId, stage: row.stage, status: row.status, attempts: row.attempts, messageId: row.messageId }));
+}
+
+type Org = typeof organizations.$inferSelect;
+type Candidate = {
+  charge: typeof charges.$inferSelect;
+  client: typeof clients.$inferSelect;
+};
+
+// Cobrança aberta, de cliente com WhatsApp válido e sem opt-out, que não nasceu do link de produto.
+async function candidatesOf(db: DB, org: Org, today: string): Promise<Candidate[]> {
+  const rows = await db
+    .select({ charge: charges, client: clients, source: sales.source })
+    .from(charges)
+    .innerJoin(clients, and(eq(clients.id, charges.clientId), eq(clients.organizationId, charges.organizationId)))
+    .leftJoin(sales, and(eq(sales.id, charges.saleId), eq(sales.organizationId, charges.organizationId)))
+    .where(
+      and(
+        eq(charges.organizationId, org.id),
+        ne(charges.status, "cancelada"),
+        gte(charges.dueOn, shiftDays(today, -LOOKBACK_DAYS)),
+        lte(charges.dueOn, shiftDays(today, LOOKAHEAD_DAYS)),
+        eq(clients.optOutReminders, false),
+      ),
+    );
+  return rows.filter((row) => isOpen(row.charge) && row.source !== "link" && validWhatsApp(row.client.whatsapp)).map(({ charge, client }) => ({ charge, client }));
+}
+
+// O texto sai com o total do dia do envio: principal em aberto mais multa e juros de mora até hoje.
+function bodyOf(org: Org, candidate: Candidate, today: string, origin: string): string {
+  const { charge, client } = candidate;
+  const open = charge.amountCents - charge.paidCents;
+  const fees = lateCharges(open, charge.dueOn, today, org);
+  return collectionMessage({
+    clientName: client.name,
+    company: org.tradeName,
+    title: chargeTitle(charge),
+    dueOn: charge.dueOn,
+    openCents: open + fees.fineCents + fees.interestCents,
+    late: Math.max(0, daysLate(charge.dueOn, today)),
+    link: `${origin}/pagar/${signToken(charge.id)}`,
+  });
+}
+
+async function attempt(db: DB, reminder: typeof reminderLog.$inferSelect, body: string, to: string, deps: RunDeps, report: ReminderReport) {
+  const at = deps.now.toISOString();
+  // Reserva a tentativa antes de enviar: duas rotinas ao mesmo tempo não enviam o mesmo lembrete duas vezes.
+  const claimed = await db
+    .update(reminderLog)
+    .set({ attempts: reminder.attempts + 1, updatedAt: at })
+    .where(and(eq(reminderLog.id, reminder.id), eq(reminderLog.status, "pendente"), eq(reminderLog.attempts, reminder.attempts)))
+    .returning({ id: reminderLog.id });
+  if (claimed.length === 0) return;
+  const result = await sendWhatsApp(db, { to, body }, { fetch: deps.fetch });
+  if (result.ok) {
+    await db.update(reminderLog).set({ status: "enviado", messageId: result.messageId, error: "", updatedAt: at }).where(eq(reminderLog.id, reminder.id));
+    report.sent += 1;
+    return;
+  }
+  report.failed += 1;
+  if (result.error === NOT_CONFIGURED) {
+    // Não é falha do cliente nem da Meta: não queima tentativa e continua "pendente". Quando a plataforma configurar o WhatsApp,
+    // a próxima rotina envia a etapa (enquanto ela ainda estiver na janela). "falhou" é terminal e fica só para tentativas esgotadas.
+    await db.update(reminderLog).set({ status: "pendente", attempts: reminder.attempts, error: result.error, updatedAt: at }).where(eq(reminderLog.id, reminder.id));
+    return;
+  }
+  const attempts = reminder.attempts + 1;
+  await db
+    .update(reminderLog)
+    .set({ status: attempts >= MAX_ATTEMPTS ? "falhou" : "pendente", error: result.error, updatedAt: at })
+    .where(eq(reminderLog.id, reminder.id));
+}
+
+async function remindOrganization(db: DB, org: Org, deps: RunDeps, report: ReminderReport) {
+  // A demonstração pública não assina nada e nunca recebe lembrete. Plano bloqueado também não.
+  if (org.viewerKey === PUBLIC_DEMO_KEY) return;
+  const { access, today } = await loadAccess(db, org, deps.now);
+  if (!access.canSell) return;
+  const candidates = await candidatesOf(db, org, today);
+  if (candidates.length === 0) return;
+  const existing = await db
+    .select()
+    .from(reminderLog)
+    .where(and(eq(reminderLog.organizationId, org.id), inArray(reminderLog.chargeId, candidates.map((candidate) => candidate.charge.id))));
+  const known = new Map(existing.map((row) => [`${row.chargeId}:${row.stage}`, row]));
+
+  for (const candidate of candidates) {
+    const { charge, client } = candidate;
+    for (const { stage, offset, until } of STAGES) {
+      const stageDay = shiftDays(charge.dueOn, offset);
+      let reminder = known.get(`${charge.id}:${stage}`);
+      if (!reminder) {
+        if (today < stageDay || today > shiftDays(stageDay, RECOVERY_DAYS)) continue;
+        const at = deps.now.toISOString();
+        const [created] = await db
+          .insert(reminderLog)
+          .values({ id: randomUUID(), organizationId: org.id, chargeId: charge.id, stage, createdAt: at, updatedAt: at })
+          .onConflictDoNothing()
+          .returning();
+        if (!created) continue;
+        report.generated += 1;
+        reminder = created;
+      } else if (reminder.status !== "pendente" || reminder.attempts >= MAX_ATTEMPTS || today < stageDay || today >= shiftDays(charge.dueOn, until)) {
+        continue;
+      }
+      await attempt(db, reminder, bodyOf(org, candidate, today, deps.origin), client.whatsapp, deps, report);
+    }
+  }
+}
+
+// Varre cada organização no fuso dela, gera os lembretes devidos (um por cobrança e etapa) e envia cada um pelo WhatsApp.
+export async function runReminders(db: DB, deps: RunDeps): Promise<ReminderReport> {
+  const report: ReminderReport = { generated: 0, sent: 0, failed: 0 };
+  for (const org of await db.select().from(organizations)) {
+    // `todayIn` falha com fuso inválido: uma organização com cadastro ruim não derruba as demais.
+    try {
+      todayIn(org.timezone, deps.now);
+    } catch {
+      continue;
+    }
+    await remindOrganization(db, org, deps, report);
+  }
+  return report;
+}

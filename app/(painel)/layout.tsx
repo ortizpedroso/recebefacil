@@ -6,7 +6,8 @@ import { loadAccess } from "@/lib/billing";
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { advanceRecurrences } from "@/lib/ledger";
 import { alertRows } from "@/lib/receivables";
-import { clients, sales } from "@/lib/schema";
+import { isRealEstate } from "@/lib/pay-page";
+import { catalogItems, clients, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { normalize } from "@/lib/text";
 
@@ -18,12 +19,14 @@ export default async function PainelLayout({ children }: { children: React.React
   const { db, org } = session;
   const today = todayIn(org.timezone);
   await advanceRecurrences(db, org.id, today);
-  const [people, saleRows, alertData, { access }] = await Promise.all([
+  const [people, saleRows, alertData, { access }, catalog] = await Promise.all([
     db.select({ id: clients.id, name: clients.name, document: clients.document, phone: clients.whatsapp }).from(clients).where(eq(clients.organizationId, org.id)),
     db.select({ id: sales.id, code: sales.code, clientId: sales.clientId, total: sales.totalCents }).from(sales).where(eq(sales.organizationId, org.id)),
     alertRows(db, org.id, today),
     loadAccess(db, org),
+    db.select({ category: catalogItems.category }).from(catalogItems).where(eq(catalogItems.organizationId, org.id)),
   ]);
+  const hasRealEstate = catalog.some((item) => isRealEstate(item.category));
   const names = new Map(people.map((client) => [client.id, client.name]));
   const search: ShellSearch[] = [
     ...people.map((client) => ({
@@ -71,6 +74,7 @@ export default async function PainelLayout({ children }: { children: React.React
       search={search}
       alerts={alerts}
       plan={{ banner: access.banner ?? null, blocked: !access.canSell }}
+      hasRealEstate={hasRealEstate}
     >
       {children}
     </Shell>

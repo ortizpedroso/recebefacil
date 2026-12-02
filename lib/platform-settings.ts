@@ -13,6 +13,8 @@ import { CHARGE_STATES } from "./status";
 export type PlatformSettingsRow = typeof platformSettings.$inferSelect;
 
 export const MAX_PLATFORM_FEE_BP = 2000;
+export const MAX_MARGIN_BP = 1000;
+export const MAX_MARGIN_FIXED_CENTS = 1000;
 const MAX_PLAN_CENTS = 1_000_000;
 const OPEN_STATUSES = CHARGE_STATES.filter((state) => state.open).map((state) => state.status);
 
@@ -26,12 +28,35 @@ export type PlatformSettingsView = {
   walletId: string;
   accountName: string;
   feeBp: number;
+  marginBp: number;
+  marginFixedCents: number;
   planGestaoCents: number;
   planIntegradoCents: number;
   updatedAt: string;
   updatedBy: string;
   ready: boolean;
+  whatsapp: WhatsAppView;
 };
+
+// O WhatsApp só diz se cada peça existe. O phone_number_id é um identificador público da Meta, não um segredo.
+export type WhatsAppView = {
+  configured: boolean;
+  phoneNumberId: string;
+  accessToken: boolean;
+  appSecret: boolean;
+  verifyToken: boolean;
+};
+
+// Mesma condição que o envio exige (lib/whatsapp.ts): token de acesso e phone_number_id.
+export function whatsAppView(row: PlatformSettingsRow): WhatsAppView {
+  return {
+    configured: Boolean(row.whatsappAccessTokenEnc && row.whatsappPhoneNumberId),
+    phoneNumberId: row.whatsappPhoneNumberId,
+    accessToken: Boolean(row.whatsappAccessTokenEnc),
+    appSecret: Boolean(row.whatsappAppSecretEnc),
+    verifyToken: Boolean(row.whatsappVerifyTokenEnc),
+  };
+}
 
 export function platformReady(row: PlatformSettingsRow): boolean {
   return Boolean(row.asaasApiKeyEnc && row.asaasWalletId && row.asaasWebhookTokenEnc);
@@ -50,11 +75,14 @@ export function platformSettingsView(row: PlatformSettingsRow): PlatformSettings
     walletId: row.asaasWalletId,
     accountName: row.asaasAccountName,
     feeBp: row.platformFeeBp,
+    marginBp: row.marginBp,
+    marginFixedCents: row.marginFixedCents,
     planGestaoCents: row.planGestaoCents,
     planIntegradoCents: row.planIntegradoCents,
     updatedAt: row.updatedAt,
     updatedBy: row.updatedBy,
     ready: platformReady(row),
+    whatsapp: whatsAppView(row),
   };
 }
 
@@ -73,6 +101,8 @@ export type PlatformSettingsInput = {
   apiKey: string | null;
   webhookToken: string | null;
   feeBp: number;
+  marginBp: number;
+  marginFixedCents: number;
   planGestaoCents: number;
   planIntegradoCents: number;
 };
@@ -82,6 +112,8 @@ const formSchema = z.object({
   apiKey: z.string().trim().max(300).default(""),
   webhookToken: z.string().trim().max(300).default(""),
   fee: z.string().trim(),
+  marginPercent: z.string().trim(),
+  marginFixed: z.string().trim(),
   planGestao: z.string().trim(),
   planIntegrado: z.string().trim(),
 });
@@ -108,6 +140,20 @@ export function parsePlatformForm(raw: Record<string, unknown>): PlatformSetting
     throw new DomainError("Informe a taxa como percentual, por exemplo 1,5.");
   }
   if (feeBp > MAX_PLATFORM_FEE_BP) throw new DomainError("A taxa da plataforma vai de 0% a 20%.");
+  let marginBp: number;
+  try {
+    marginBp = parsePercentBp(form.marginPercent);
+  } catch {
+    throw new DomainError("Informe a margem percentual do cartão, por exemplo 1.");
+  }
+  if (marginBp > MAX_MARGIN_BP) throw new DomainError("A margem percentual vai de 0 a 10 pontos.");
+  let marginFixedCents: number;
+  try {
+    marginFixedCents = parseReais(form.marginFixed);
+  } catch {
+    throw new DomainError("Informe a margem fixa em reais, por exemplo 0,50.");
+  }
+  if (marginFixedCents > MAX_MARGIN_FIXED_CENTS) throw new DomainError("A margem fixa vai de R$ 0,00 a R$ 10,00.");
   if (form.apiKey && form.apiKey.length < 6) throw new DomainError("A chave de API parece curta demais. Copie a chave inteira do Asaas.");
   const keyEnvironment = form.apiKey.includes("_prod_") ? "producao" : form.apiKey.includes("_hmlg_") ? "sandbox" : null;
   if (keyEnvironment && keyEnvironment !== form.environment) {
@@ -121,6 +167,8 @@ export function parsePlatformForm(raw: Record<string, unknown>): PlatformSetting
     apiKey: form.apiKey || null,
     webhookToken: form.webhookToken || null,
     feeBp,
+    marginBp,
+    marginFixedCents,
     planGestaoCents: reaisOrFail(form.planGestao, "Informe o preço do plano Gestão, por exemplo 49,90."),
     planIntegradoCents: reaisOrFail(form.planIntegrado, "Informe o preço do plano Integrado, por exemplo 39,90."),
   };
@@ -157,6 +205,8 @@ export async function savePlatformSettings(db: DB, input: PlatformSettingsInput,
         ...(input.webhookToken ? { asaasWebhookTokenEnc: encryptSecret(input.webhookToken), asaasWebhookTokenHint: hintOf(input.webhookToken) } : {}),
         ...(environmentChanged ? { asaasWalletId: "", asaasAccountName: "" } : {}),
         platformFeeBp: input.feeBp,
+        marginBp: input.marginBp,
+        marginFixedCents: input.marginFixedCents,
         planGestaoCents: input.planGestaoCents,
         planIntegradoCents: input.planIntegradoCents,
         updatedAt: now.toISOString(),
@@ -218,4 +268,61 @@ export function checkWebhookToken(row: PlatformSettingsRow, given: string): Webh
     throw error;
   }
   return safeEqual(given, expected) ? "match" : "mismatch";
+}
+
+export type WhatsAppSettingsInput = {
+  accessToken: string;
+  phoneNumberId: string;
+  // Em branco mantém o valor salvo, como nas demais credenciais.
+  appSecret?: string;
+  verifyToken?: string;
+};
+
+// Token, segredo do app e token de verificação da Meta são únicos da plataforma e ficam cifrados em repouso.
+export async function saveWhatsAppSettings(db: DB, input: WhatsAppSettingsInput, updatedBy: string, now: Date = new Date()): Promise<void> {
+  const accessToken = input.accessToken.trim();
+  const phoneNumberId = input.phoneNumberId.trim();
+  const appSecret = (input.appSecret ?? "").trim();
+  const verifyToken = (input.verifyToken ?? "").trim();
+  if (!accessToken) throw new DomainError("Informe o token de acesso do WhatsApp.");
+  if (!/^\d{5,30}$/.test(phoneNumberId)) throw new DomainError("O phone_number_id do WhatsApp tem só dígitos.");
+  await loadPlatformSettings(db);
+  await db
+    .update(platformSettings)
+    .set({
+      whatsappAccessTokenEnc: encryptSecret(accessToken),
+      whatsappPhoneNumberId: phoneNumberId,
+      ...(appSecret ? { whatsappAppSecretEnc: encryptSecret(appSecret) } : {}),
+      ...(verifyToken ? { whatsappVerifyTokenEnc: encryptSecret(verifyToken) } : {}),
+      updatedAt: now.toISOString(),
+      updatedBy,
+    })
+    .where(eq(platformSettings.id, "default"));
+}
+
+const whatsAppFormSchema = z.object({
+  accessToken: z.string().trim().max(1000).default(""),
+  phoneNumberId: z.string().trim().max(60).default(""),
+  appSecret: z.string().trim().max(300).default(""),
+  verifyToken: z.string().trim().max(300).default(""),
+});
+
+// Entrada da tela. Em branco, o token de acesso também mantém o salvo (saveWhatsAppSettings exige um token, então
+// o salvo é decifrado aqui só para ser regravado). Sem token salvo e legível, a validação de saveWhatsAppSettings recusa.
+export async function saveWhatsAppForm(db: DB, raw: Record<string, unknown>, updatedBy: string, now: Date = new Date()): Promise<void> {
+  const parsed = whatsAppFormSchema.safeParse(raw);
+  if (!parsed.success) throw new DomainError(parsed.error.issues[0]?.message || "Revise os campos.");
+  const form = parsed.data;
+  let accessToken = form.accessToken;
+  if (!accessToken) {
+    const current = await loadPlatformSettings(db);
+    if (current.whatsappAccessTokenEnc) {
+      try {
+        accessToken = decryptSecret(current.whatsappAccessTokenEnc);
+      } catch (error) {
+        if (!(error instanceof SecretUnreadableError)) throw error;
+      }
+    }
+  }
+  await saveWhatsAppSettings(db, { accessToken, phoneNumberId: form.phoneNumberId, appSecret: form.appSecret, verifyToken: form.verifyToken }, updatedBy, now);
 }

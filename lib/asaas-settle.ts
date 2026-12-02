@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, isNotNull, isNull, like, lt, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from "drizzle-orm";
 import { AsaasError, stageOf, type AsaasClient, type AsaasPayment } from "./asaas";
 import { NO_LINK } from "./asaas-link";
 import type { DB } from "./db";
 import { todayIn } from "./dates";
 import { logWarning } from "./log";
-import { registerPayment, reverseCharge } from "./ledger";
+import { cancelLinkSaleOnRefund, registerPayment, reverseCharge } from "./ledger";
 import { cents } from "./money";
 import { platformClient } from "./platform-settings";
 import { charges, organizations, payments } from "./schema";
@@ -39,15 +39,81 @@ async function chargeOf(tx: DB, remote: AsaasPayment) {
   return charge;
 }
 
+// Cartão parcelado: o Asaas tem UMA cobrança (valueCents = total, installmentCount = N) e o comprador já se comprometeu com tudo.
+// Aqui a venda tem N cobranças, então a confirmação liquida as N, cada uma com a sua chave (asaas:{paymentId}:{número}).
+export const asaasInstallmentKey = (paymentId: string, number: number | null) => `asaas:${paymentId}:${number ?? 0}`;
+
+const isInstallment = (remote: AsaasPayment) => (remote.installmentCount ?? 1) > 1;
+
+// Quanto cada parcela recebe: o installmentValue, ou o total repartido por N (as sobras de centavo vão para as primeiras).
+function installmentShares(remote: AsaasPayment, count: number): number[] {
+  if (remote.installmentValue && remote.installmentValue > 0) return Array.from({ length: count }, () => remote.installmentValue as number);
+  const base = Math.floor(remote.valueCents / count);
+  const extra = remote.valueCents - base * count;
+  return Array.from({ length: count }, (_, index) => base + (index < extra ? 1 : 0));
+}
+
+type InstallmentRow = { charge: typeof charges.$inferSelect; amountCents: number };
+
+// Cada parcela em aberto recebe a sua cota, no máximo o que ainda deve. O que sobrar do total (arredondamento) completa as parcelas que ainda têm saldo.
+function planInstallments(remote: AsaasPayment, rows: (typeof charges.$inferSelect)[]): InstallmentRow[] {
+  const count = remote.installmentCount ?? 1;
+  const shares = installmentShares(remote, count);
+  const target = Math.max(remote.valueCents, shares.reduce((sum, share) => sum + share, 0));
+  const plan = rows.slice(0, count).map((charge, index) => {
+    const open = Math.max(charge.amountCents - charge.paidCents, 0);
+    return { charge, open, amountCents: Math.min(open, shares[index] ?? 0) };
+  });
+  let leftover = target - plan.reduce((sum, row) => sum + row.amountCents, 0);
+  for (const row of plan) {
+    const take = Math.min(row.open - row.amountCents, Math.max(leftover, 0));
+    row.amountCents += take;
+    leftover -= take;
+  }
+  return plan.filter((row) => row.amountCents > 0).map(({ charge, amountCents }) => ({ charge, amountCents }));
+}
+
+async function liveChargesOfSale(tx: DB, organizationId: string, saleId: string) {
+  return tx
+    .select()
+    .from(charges)
+    .where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, saleId), ne(charges.status, "cancelada")))
+    .orderBy(asc(charges.number))
+    .for("update");
+}
+
+async function settleInstallments(tx: DB, remote: AsaasPayment, charge: typeof charges.$inferSelect & { saleId: string }, now: Date): Promise<SettleOutcome> {
+  const plan = planInstallments(remote, await liveChargesOfSale(tx, charge.organizationId, charge.saleId));
+  if (plan.length === 0) return "already";
+  const [org] = await tx.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, charge.organizationId));
+  const paidOn = remote.paidOn ?? todayIn(org?.timezone ?? "America/Sao_Paulo", now);
+  // O primeiro recebimento baixa o estoque da venda do link; as demais parcelas não baixam de novo (saldo líquido em takeLinkStock).
+  for (const row of plan) {
+    await registerPayment(tx, row.charge.organizationId, {
+      chargeId: row.charge.id,
+      amountCents: cents(row.amountCents),
+      feeCents: cents(0),
+      paidOn,
+      method: methodOf(remote),
+      note: "Pago pelo Asaas",
+      idempotencyKey: asaasInstallmentKey(remote.id, row.charge.number),
+    });
+  }
+  await tx.update(charges).set({ asaasSyncedAt: now.toISOString() }).where(inArray(charges.id, plan.map((row) => row.charge.id)));
+  return "settled";
+}
+
 export async function settleFromAsaas(db: DB, remote: AsaasPayment, now: Date): Promise<SettleOutcome> {
   return db.transaction(async (transaction) => {
     const tx = transaction as DB;
     const charge = await chargeOf(tx, remote);
     if (!charge || charge.status === "cancelada") return "ignored";
+    if (isInstallment(remote) && charge.saleId) return settleInstallments(tx, remote, { ...charge, saleId: charge.saleId }, now);
     const open = charge.amountCents - charge.paidCents;
     if (open <= 0) return "already";
     const [org] = await tx.select({ timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, charge.organizationId));
     const { amountCents, feeCents } = splitReceipt(remote.valueCents, open);
+    // Venda do link: o registro do recebimento também baixa o estoque, dentro de um savepoint (ver takeLinkStock em ledger.ts).
     await registerPayment(tx, charge.organizationId, {
       chargeId: charge.id,
       amountCents: cents(amountCents),
@@ -64,6 +130,30 @@ export async function settleFromAsaas(db: DB, remote: AsaasPayment, now: Date): 
 
 export type UndoOutcome = "undone" | "ignored";
 
+// Estorno do cartão parcelado: o dinheiro das N parcelas veio da mesma cobrança do Asaas, então as N voltam juntas.
+async function undoInstallments(tx: DB, remote: AsaasPayment, charge: typeof charges.$inferSelect & { saleId: string }): Promise<UndoOutcome> {
+  const rows = await liveChargesOfSale(tx, charge.organizationId, charge.saleId);
+  let undone = 0;
+  for (const row of rows) {
+    const received = await tx
+      .select({ id: payments.id })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.organizationId, row.organizationId),
+          eq(payments.chargeId, row.id),
+          isNull(payments.reversedAt),
+          inArray(payments.idempotencyKey, [asaasKey(remote.id), asaasCashKey(remote.id), asaasInstallmentKey(remote.id, row.number)]),
+        ),
+      );
+    await reverseCharge(tx, row.organizationId, row.id, received.map((payment) => payment.id));
+    undone += received.length;
+  }
+  if (stageOf(remote.status) === "dead" && charge.asaasPaymentId === remote.id) await tx.update(charges).set(NO_LINK).where(eq(charges.id, charge.id));
+  if (undone > 0 && stageOf(remote.status) === "dead") await cancelLinkSaleOnRefund(tx, charge.organizationId, charge.saleId);
+  return undone > 0 ? "undone" : "ignored";
+}
+
 // Estorno, chargeback ou recebimento em dinheiro desfeito: só o recebimento daquela cobrança do Asaas deixa de valer.
 export async function undoFromAsaas(db: DB, remote: AsaasPayment): Promise<UndoOutcome> {
   if (stageOf(remote.status) === "paid") return "ignored";
@@ -71,6 +161,7 @@ export async function undoFromAsaas(db: DB, remote: AsaasPayment): Promise<UndoO
     const tx = transaction as DB;
     const charge = await chargeOf(tx, remote);
     if (!charge) return "ignored";
+    if (isInstallment(remote) && charge.saleId) return undoInstallments(tx, remote, { ...charge, saleId: charge.saleId });
     const received = await tx
       .select({ id: payments.id })
       .from(payments)
@@ -85,6 +176,8 @@ export async function undoFromAsaas(db: DB, remote: AsaasPayment): Promise<UndoO
     await reverseCharge(tx, charge.organizationId, charge.id, received.map((row) => row.id));
     // Cobrança estornada não volta a valer. Já o dinheiro desfeito deixa a cobrança viva para o cliente pagar.
     if (stageOf(remote.status) === "dead" && charge.asaasPaymentId === remote.id) await tx.update(charges).set(NO_LINK).where(eq(charges.id, charge.id));
+    // Estorno real de venda do link: a venda cancela e o estoque baixado volta (só se houve baixa). Dinheiro desfeito não cancela nada.
+    if (received.length > 0 && charge.saleId && stageOf(remote.status) === "dead") await cancelLinkSaleOnRefund(tx, charge.organizationId, charge.saleId);
     return received.length > 0 ? "undone" : "ignored";
   });
 }

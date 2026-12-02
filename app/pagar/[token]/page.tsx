@@ -2,18 +2,60 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
 import { PayOnline } from "@/components/pay-online";
+import { BuyerForm, InterestForm } from "@/components/product-forms";
 import { Toaster } from "@/components/toast";
 import { ProductPhoto, secondaryButtonClass } from "@/components/ui";
 import { money } from "@/components/ui";
 import { formatDateBR } from "@/lib/dates";
 import { getDb } from "@/lib/db";
-import { loadPayPage, photoPath } from "@/lib/pay-page";
+import { loadPayPage, loadProductPage, photoPath, productIdOf, type ProductPage } from "@/lib/pay-page";
+import { loadPlatformSettings } from "@/lib/platform-settings";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Seu pagamento", robots: { index: false, follow: false } };
 
+// Link de produto: mostra o produto e o formulário. Cumprimenta de forma genérica, sem nome de cliente reaproveitado pelo documento.
+function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
+  const { company, product } = page;
+  const contact = [company.phone, company.email].filter(Boolean).join(" · ");
+  return (
+    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-8">
+      <header className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
+        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">{company.name.charAt(0).toUpperCase()}</span>
+        <h1 className="text-xl font-bold text-slate-900">{company.name}</h1>
+        <p className="text-sm text-slate-500">Olá!</p>
+        {page.demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
+      </header>
+
+      <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+        <ProductPhoto name={product.name} src={product.photoId ? photoPath(product.photoId) : undefined} className="aspect-[4/3] w-full rounded-[10px] text-3xl" />
+        <h2 className="text-lg font-bold text-slate-900">{product.name}</h2>
+        {product.description ? <p className="whitespace-pre-line text-sm text-slate-600">{product.description}</p> : null}
+        <p className="text-2xl font-bold tabular-nums text-slate-900">{money(product.priceCents)}</p>
+      </section>
+
+      {!page.available ? (
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">Produto indisponível no momento.</section>
+      ) : page.mode === "interest" ? (
+        <InterestForm token={token} />
+      ) : (
+        <BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} />
+      )}
+
+      <footer className="pt-2 text-center text-xs text-slate-400">{contact || company.name}</footer>
+      <Toaster />
+    </main>
+  );
+}
+
 export default async function PagarPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  if (productIdOf(token) !== null) {
+    const product = await loadProductPage(await getDb(), token);
+    if (!product) notFound();
+    const { marginBp, marginFixedCents } = await loadPlatformSettings(await getDb());
+    return <ProductView token={token} page={product} margin={{ marginBp, marginFixedCents }} />;
+  }
   const page = await loadPayPage(await getDb(), token);
   if (!page) notFound();
   const { company } = page;
@@ -61,7 +103,7 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm text-slate-600">Esta cobrança foi cancelada. Não é preciso pagar.</section>
       ) : null}
 
-      {page.state === "open" && page.online ? <PayOnline token={token} valueCents={page.totalCents} needsDocument={page.online.needsDocument} /> : null}
+      {page.state === "open" && page.online ? <PayOnline token={token} valueCents={page.totalCents} needsDocument={page.online.needsDocument} methods={page.payMethods} /> : null}
       {page.state === "open" && page.online && company.instructions ? <p className="whitespace-pre-line px-1 text-sm text-slate-600">{company.instructions}</p> : null}
 
       {page.state === "open" && !page.online ? (

@@ -1,4 +1,4 @@
-import { addPeriod, periodsPerYear, type Periodicity } from "./dates";
+import { addPeriod, periodsPerYear, shiftDays, type Periodicity } from "./dates";
 import { cents, splitBalance, type Cents } from "./money";
 
 export type ScheduleInput = {
@@ -10,6 +10,8 @@ export type ScheduleInput = {
   periodicity: Periodicity;
   interestMonthlyBp: number;
   adjustYearlyBp: number;
+  // Calendário fixo "a cada N dias" (venda de link): vale no lugar da periodicidade.
+  intervalDays?: number;
 };
 
 export const MAX_FINANCE_INTEREST_BP = 1000;
@@ -39,7 +41,7 @@ export function buildSchedule(input: ScheduleInput): ScheduleRow[] {
     rows.push({
       number: rows.length + 1,
       label: `Parcela ${index + 1} de ${input.count}`,
-      dueOn: addPeriod(input.firstDue, input.periodicity, index),
+      dueOn: input.intervalDays ? shiftDays(input.firstDue, input.intervalDays * index) : addPeriod(input.firstDue, input.periodicity, index),
       amountCents,
     });
   });

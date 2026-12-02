@@ -1,217 +1,290 @@
-# Documento de Requisitos do Produto (PRD): RecebeFácil
+---
+titulo: Venda por link, régua de cobrança e nota fiscal pendente
+tipo: mudanca
+status: aprovada
+data: 2026-11-29
+objetivo: "Vender por link de autoatendimento com baixa na confirmação, cobrar com lembretes automáticos por WhatsApp real, e criar nota fiscal pendente quando a venda quita. Execução em três fases."
+estado_atual: "A venda é feita em três passos e baixa estoque na criação via consumeStock (lib/ledger.ts:92, :151). Só produto rastreia estoque (lib/labels.ts:62). O checkout exige cobrança existente e usa externalReference igual ao id da cobrança (lib/asaas-checkout.ts:121, :167). O webhook baixa via settleFromAsaas e desfaz via undoFromAsaas (lib/asaas-webhook.ts:166, lib/asaas-settle.ts:42, :68). O status aberto é pendente ou parcial (lib/status.ts:21). A nota exige number, series, accessKey e issuedAt (lib/schema.ts:306). A multa é de até 2% e o juro é mensal rateado por 30 dias (lib/late.ts:21)."
+requisitos:
+  - id: REQ-001
+    fase: 1
+    titulo: Gerar link de produto
+    status: pendente
+    criterio: "Dado um produto ativo com preço de R$ 100,00 e permissão catalogo.gravar, quando o vendedor aciona copiar link, então o servidor gera uma URL /pagar/{token} cujo token assina 'produto:' + id do produto."
+    dados:
+      entrada: "CatalogItem { id, organizationId, name, priceCents, category }"
+      saida: "URL /pagar/{signToken('produto:' + id)}"
+    erros:
+      - status: 404
+        corpo: "produto inativo ou inexistente não gera link"
+    arquivos: [lib/pay-link.ts, components/product-dialog.tsx, app/(painel)/produtos/page.tsx]
+    regras: "O token nasce no servidor, nunca no cliente. Categoria imóvel também gera link; a página decide o formulário."
 
-Versão: 1.0 (estado atual do repositório, branch `main`, commit `82a7c88`)
+  - id: REQ-002
+    fase: 1
+    titulo: Página do link mostra produto e formulário
+    status: pendente
+    criterio: "Dado um token de produto válido, quando um visitante abre /pagar/{token}, então a página mostra foto, nome, descrição e o preço de R$ 100,00, e um formulário com nome, WhatsApp e CPF/CNPJ, com a dica 'Preencha para emitir sua nota fiscal'."
+    dados:
+      entrada: "token de produto assinado"
+      saida: "página com CatalogItem + formulário vazio"
+    erros:
+      - status: 404
+        corpo: "token inválido ou produto inativo devolve notFound"
+    arquivos: [app/pagar/[token]/page.tsx, lib/pay-page.ts, components/pay-online.tsx]
+    regras: "Lojista sem Asaas mostra a chave Pix manual (app/pagar/[token]/page.tsx:67). O prefixo 'produto:' desvia antes de tratar como chargeId (lib/pay-page.ts:40). A página cumprimenta 'Olá!' genericamente, sem mostrar o nome de um cliente reaproveitado por CPF."
 
-Este documento descreve o sistema como ele é hoje. Nenhuma informação foi alterada. Ele segue a estrutura do PRD do NoCode Folio, adaptada à realidade do RecebeFácil. As escolhas do modelo (int8, JSONB, Supabase, RLS) não se aplicam aqui. O RecebeFácil usa UUIDs em texto, valores em centavos inteiros, Postgres ou PGlite, Drizzle ORM e autorização por papéis na aplicação.
+  - id: REQ-003
+    fase: 1
+    titulo: Formulário cria cliente, venda e cobrança
+    status: pendente
+    criterio: "Dado o formulário com nome, WhatsApp válido, CPF/CNPJ válido e estoque suficiente, quando o comprador envia, então o servidor cria ou reusa o cliente por (organizationId, documento), cria a venda à vista de quantidade 1, vencimento hoje e origem 'link', sem baixar estoque, cria a cobrança pendente, e devolve o token da cobrança."
+    dados:
+      entrada: "BuyerInput { nome, whatsapp, document, catalogItemId }"
+      saida: "{ ok: true, chargeToken: signToken(chargeId) }"
+    erros:
+      - status: 400
+        corpo: "{ ok: false, error: 'dados incompletos' }"
+      - status: 400
+        corpo: "{ ok: false, error: 'CPF ou CNPJ inválido' }"
+      - status: 400
+        corpo: "{ ok: false, error: 'estoque insuficiente' }"
+      - status: 400
+        corpo: "{ ok: false, error: 'seu plano não permite vender agora' }"
+    arquivos: [app/pagar/[token]/actions.ts, lib/ledger.ts, lib/plan.ts, lib/billing.ts]
+    regras: "O valor vem do priceCents lido no servidor. Documento comparado com onlyDigits. Cliente existente mantém o WhatsApp já cadastrado. O estoque é pré-checado aqui e baixado só na confirmação (REQ-005). A criação da venda não chama consumeStock para origem 'link'."
 
+  - id: REQ-004
+    fase: 1
+    titulo: Checkout reaproveita startCheckout
+    status: pendente
+    criterio: "Dado o token da cobrança de R$ 100,00 e o método Pix, quando o comprador confirma, então o sistema chama startCheckout, cria a cobrança no Asaas de R$ 100,00 com externalReference igual ao id da cobrança e devolve o QR Code."
+    dados:
+      entrada: "{ chargeToken, method: pix|cartao, document }"
+      saida: "CheckoutView { kind: pix|card, valueCents }"
+    erros:
+      - status: 400
+        corpo: "{ ok: false, error: 'CPF ou CNPJ inválido. Confira os números.' }"
+    arquivos: [lib/asaas-checkout.ts, app/pagar/[token]/actions.ts, components/pay-online.tsx]
+    regras: "Boleto é removido do link de produto no código: PAY_METHODS do link vira só pix e cartao, e o cartão usa billingType CREDIT_CARD, não UNDEFINED (lib/asaas-checkout.ts:18, :26). O checkout exige o plano Integrado (lib/asaas-checkout.ts:129)."
+
+  - id: REQ-005
+    fase: 1
+    titulo: Webhook baixa a cobrança e o estoque
+    status: pendente
+    criterio: "Dado o webhook PAYMENT_RECEIVED ou PAYMENT_CONFIRMED de uma venda de origem 'link', quando o Asaas confirma, então settleFromAsaas registra o recebimento, a cobrança fica paga, e o produto tem o estoque reduzido em 1; se o estoque zerar, o produto deixa de aparecer disponível."
+    dados:
+      entrada: "chargeId + saleId"
+      saida: "cobrança paga + estoque reduzido ou produto indisponível"
+    arquivos: [lib/asaas-webhook.ts, lib/asaas-settle.ts, lib/ledger.ts]
+    regras: "A baixa usa consumeStock dentro de um savepoint: se falhar por corrida de estoque, o pagamento já registrado não desfaz, e o erro é registrado. Serviço e produto sem controle de estoque não baixam."
+
+  - id: REQ-006
+    fase: 1
+    titulo: Estorno reverte venda e estoque
+    status: pendente
+    criterio: "Dado o webhook PAYMENT_REFUNDED de uma venda de origem 'link' já baixada, quando o Asaas notifica, então reverseCharge reverte o recebimento, a venda cancela e o estoque baixado é devolvido uma única vez."
+    dados:
+      entrada: "evento undo com paymentId"
+      saida: "recebimento revertido + venda cancelada + estoque devolvido"
+    arquivos: [lib/asaas-settle.ts, lib/ledger.ts]
+    regras: "Os eventos CHARGEBACK_DISPUTE, AWAITING_CHARGEBACK_REVERSAL e RECEIVED_IN_CASH_UNDONE também desfazem. A devolução de estoque é idempotente: só devolve se houve baixa na confirmação, verificada pelo registro de stock_moves. Não toca nota fiscal, que é da fase 3."
+
+  - id: REQ-007
+    fase: 1
+    titulo: Categoria imóvel vira formulário de interesse
+    status: pendente
+    criterio: "Dado um produto de categoria imóvel, quando o visitante abre o link, então a página mostra o produto e um formulário de interesse com nome, WhatsApp e mensagem, sem iniciar pagamento, e grava o lead."
+    dados:
+      entrada: "LeadInput { nome, whatsapp, mensagem, organizationId, catalogItemId }"
+      saida: "lead gravado na tabela leads"
+    erros:
+      - status: 400
+        corpo: "{ ok: false, error: 'dados incompletos' }"
+    arquivos: [app/pagar/[token]/page.tsx, app/pagar/[token]/actions.ts, lib/lead.ts (novo), lib/schema.ts, lib/sql.ts]
+    regras: "O lead é listado no painel do vendedor. O vendedor lê nome, WhatsApp e mensagem; documento, se houver, é mascarado para quem não tem clientes.dados."
+
+  - id: REQ-008
+    fase: 1
+    titulo: Proteção do formulário público
+    status: pendente
+    criterio: "Dado um formulário público, quando um mesmo IP envia mais de 10 pedidos em uma hora, então os envios seguintes são recusados."
+    erros:
+      - status: 429
+        corpo: "{ ok: false, error: 'limite de envios atingido' }"
+    arquivos: [app/pagar/[token]/actions.ts, lib/rate-limit.ts (novo)]
+    regras: "Sem captcha nesta entrega. O limite é por IP, em memória."
+
+  - id: REQ-009
+    fase: 2
+    titulo: Rotina diária de lembretes
+    status: pendente
+    criterio: "Dado o endpoint POST /api/cron/reminders com x-cron-secret válido, quando a rotina roda uma vez por dia, então ela varre as cobranças abertas de cada organização no fuso dela e gera os lembretes devidos."
+    dados:
+      entrada: "header x-cron-secret"
+      saida: "relatório com contagem de lembretes"
+    erros:
+      - status: 401
+        corpo: "{ error: 'Não autorizado.' }"
+    arquivos: [app/api/cron/reminders/route.ts (novo), lib/reminder.ts (novo)]
+    regras: "O segredo reusa cronSecret (lib/secret.ts:51). A origem do link vem de uma variável de ambiente por deploy."
+
+  - id: REQ-010
+    fase: 2
+    titulo: Lembretes antes, no dia e depois
+    status: pendente
+    criterio: "Dado uma cobrança aberta de R$ 100,00, quando a rotina roda, então ela gera um lembrete 3 dias antes, um no dia e um 2 dias depois; o de depois mostra R$ 102,07, soma de multa de R$ 2,00 e juros de R$ 0,07."
+    arquivos: [lib/reminder.ts (novo), lib/messages.ts, lib/late.ts]
+    regras: "Cada etapa sai uma única vez por cobrança. Se a rotina falhar um dia, ela recupera as etapas vencidas no dia seguinte. O texto usa o total com multa e juros, não só o principal."
+
+  - id: REQ-011
+    fase: 2
+    titulo: Lembrete respeita cobrança fechada, sem WhatsApp e opt-out
+    status: pendente
+    criterio: "Dado uma cobrança paga, cancelada, de cliente sem WhatsApp válido, com opt-out ativo ou de venda de origem 'link', quando a rotina roda, então nenhum lembrete é gerado."
+    dados:
+      entrada: "Charge { status, clientId } + Clients { whatsapp, optOutReminders }"
+      saida: "nenhum lembrete"
+    arquivos: [lib/reminder.ts (novo), lib/schema.ts, lib/sql.ts]
+    regras: "Aberta significa isOpen (lib/status.ts:21). WhatsApp válido tem 10 dígitos ou mais. Dedupe por cobrança mais etapa, em tabela de lembretes."
+
+  - id: REQ-012
+    fase: 2
+    titulo: Elegibilidade da régua
+    status: pendente
+    criterio: "Dado uma organização com plano bloqueado ou a demonstração pública, quando a rotina roda, então nenhum lembrete é enviado para ela."
+    arquivos: [lib/reminder.ts (novo), lib/billing.ts, lib/onboarding.ts]
+
+  - id: REQ-017
+    fase: 2
+    titulo: Envio real pelo WhatsApp Cloud API
+    status: pendente
+    criterio: "Dado um lembrete gerado, quando a régua envia, então a mensagem sai pelo WhatsApp Cloud API da Meta usando o token e o phone_number_id da plataforma, com um template aprovado, e o status de entrega chega por webhook; falha entra em retry com limite de 3 tentativas."
+    dados:
+      entrada: "cliente.whatsapp + corpo + token + phone_number_id"
+      saida: "mensagem enviada + status de entrega"
+    erros:
+      - status: 400
+        corpo: "{ ok: false, error: 'WhatsApp não configurado' }"
+    arquivos: [lib/whatsapp.ts (novo), lib/reminder.ts (novo), lib/platform-settings.ts, lib/crypto.ts, app/api/webhooks/whatsapp/route.ts (novo)]
+    regras: "O token é único da plataforma, cifrado como as demais credenciais (lib/crypto.ts). O template é pré-aprovado pela Meta."
+
+  - id: REQ-013
+    fase: 1
+    titulo: Schema de origem, tabelas novas e nota
+    status: pendente
+    criterio: "Dado a migração aplicada, quando o schema sobe, então fiscal_documents aceita number, series, accessKey e issuedAt nulos e ganha clientDocument; sales ganha source; clients ganha optOutReminders; e as tabelas leads e reminder_log existem com seus índices únicos."
+    dados:
+      entrada: "migração em lib/sql.ts"
+      saida: "colunas, tabelas e índices aplicados"
+    arquivos: [lib/schema.ts, lib/sql.ts]
+    regras: "O índice único de fiscal_documents é recriado por drop e create, valendo só quando number não é nulo. leads e reminder_log carregam organization_id."
+
+  - id: REQ-014
+    fase: 3
+    titulo: Venda quitada cria nota pendente
+    status: pendente
+    criterio: "Dado o pagamento aplicado via applyPayment, quando a venda quita, então o sistema cria uma nota fiscal com status pendente, com o documento do cliente e o total da venda, uma única vez por venda."
+    dados:
+      entrada: "venda quitada + client.document"
+      saida: "fiscal_document com status pendente"
+    arquivos: [lib/ledger.ts, lib/fiscal.ts (novo), app/actions.ts]
+    regras: "A nota é por venda (saleId). A criação usa savepoint para não desfazer o pagamento se falhar. A emissão manual converte a nota pendente em emitida, sem criar segunda nota."
+
+  - id: REQ-015
+    fase: 3
+    titulo: Nota pendente na tela fiscal
+    status: pendente
+    criterio: "Dado uma nota pendente, quando um usuário abre a tela fiscal, então a nota aparece com status pendente e campos number, accessKey e issuedAt vazios, e só administrador ou financeiro com fiscal.emitir age sobre ela."
+    arquivos: [app/(painel)/fiscal/page.tsx, lib/fiscal.ts (novo)]
+
+  - id: REQ-016
+    fase: 3
+    titulo: Privacidade de lead e documento fiscal
+    status: pendente
+    criterio: "Dado um pedido de apagamento de um lead ou cliente, quando o dono da organização com clientes.dados aciona, então o lead é apagado, o documento fiscal é anonimizado, e o opt-out de lembrete impede novos envios."
+    dados:
+      entrada: "clienteId ou leadId"
+      saida: "lead apagado + documento anonimizado + optOutReminders ativado"
+    arquivos: [lib/privacy.ts, lib/lead.ts (novo), lib/fiscal.ts (novo)]
+    regras: "O apagamento segue a LGPD. O lead é apagado; o documento fiscal é mantido por retenção legal (lib/legal.ts:147), mas o opt-out é lido pela régua (REQ-011)."
+
+  - id: REQ-018
+    fase: 4
+    titulo: Parcelamento no link de produto
+    status: pendente
+    criterio: "Dado um produto com parcelamento máximo configurado de 1 a 12, quando o comprador escolhe N parcelas no link, então a venda de N=1 é à vista e a de N>1 é parcelada, com N cobranças iguais, a primeira vencendo hoje e as demais a cada 30 dias; Pix converte a venda parcelada para à vista com o total; cartão manda installmentCount=N ao Asaas."
+    dados:
+      entrada: "catalogItem.maxInstallments + BuyerInput.installments"
+      saida: "venda à vista ou parcelada com N cobranças"
+    arquivos: [lib/schema.ts, lib/sql.ts, lib/tenant.ts, lib/pay-buyer.ts, lib/plan.ts, lib/schedule.ts, components/product-dialog.tsx, components/product-forms.tsx, lib/asaas-checkout.ts]
+    regras: "O resto da divisão fica na primeira parcela. O estoque baixa na primeira parcela paga. O webhook do cartão parcelado liquida as N cobranças de uma vez (uma cobrança Asaas com installmentCount)."
+
+  - id: REQ-019
+    fase: 4
+    titulo: Taxas reais do Asaas e acréscimo de parcelamento
+    status: pendente
+    criterio: "Dada a tabela oficial do Asaas (Pix e boleto R$ 1,99; cartão R$ 0,49 mais 2,99% à vista, 3,49% de 2 a 6, 3,99% de 7 a 12 e 4,29% de 13 a 21; antecipação 1,25% a.m. à vista e 1,70% a.m. parcelado), quando o comprador parcela o cartão, então ele paga um acréscimo igual ao custo real do Asaas (delta de processamento mais antecipação) mais o que a margem da plataforma passa a cobrar sobre o acréscimo, de modo que o líquido COMPLETO do lojista (já descontadas as taxas do Asaas, a antecipação e a margem da plataforma) é igual ao de uma venda à vista."
+    dados:
+      entrada: "baseCents + installments + margem da plataforma (marginBp e marginFixedCents)"
+      saida: "acréscimo em centavos que equaliza o líquido, incluindo a margem da plataforma"
+    arquivos: [lib/fees.ts, lib/asaas-fees.ts (novo), lib/pay-buyer.ts, components/product-forms.tsx, app/pagar/[token]/page.tsx]
+    regras: "O acréscimo é o menor total T >= base tal que netReal(T, N) >= netReal(base, 1), com netReal(gross, n) = gross - processamento(gross, n) - antecipação(gross, n) - margem(gross), e margem(gross) = marginFixedCents + gross x marginBp / 10000 (a parte percentual só no cartão). Como a margem percentual cresce com o acréscimo, ela entra na equalização; sem isso o lojista recebe cerca de 1% do acréscimo a menos no parcelado. A margem vem de platform-settings (defaults 100 bp e R$ 0,50) e é a mesma no cálculo do servidor (lib/pay-buyer.ts) e no seletor de parcelas da página. Valores de referência para R$ 100 com a margem default: 2x R$ 1,86; 6x R$ 5,57; 7x R$ 7,10; 12x R$ 12,25, com tolerância de 1 centavo (sem a margem seriam R$ 1,84; R$ 5,52; R$ 7,02; R$ 12,11). À vista e Pix não têm acréscimo."
+
+  - id: REQ-020
+    fase: 4
+    titulo: Margem da plataforma embutida e visível
+    status: pendente
+    criterio: "Dada a margem da plataforma configurável (1 ponto percentual sobre taxas percentuais e R$ 0,50 sobre taxas fixas), quando qualquer valor é exibido, então o total já inclui a margem embutida, e o simulador mostra o detalhamento com a taxa do Asaas e a margem da plataforma separadas, sempre visíveis ao cliente."
+    dados:
+      entrada: "margem configurável (percentualBp + fixoCents)"
+      saida: "totais embutidos + detalhamento na simulação"
+    arquivos: [lib/fees.ts, lib/platform-settings.ts, components/platform-form.tsx, app/(painel)/(ajustes)/saque/page.tsx]
+    regras: "Pix e boleto somam R$ 0,50; cartão soma 1 ponto percentual mais R$ 0,50 na parte fixa. A margem é única da plataforma e configurável pelo dono. O comprador nunca vê a taxa como linha separada; o lojista vê o detalhamento no simulador. Pendência de validação no sandbox: na antecipação automática com split fixo, o Asaas considera a maior taxa aplicável ao cartão; conferir o valor líquido efetivo com a chave real antes de produção."
+premissas:
+  - "Premissa: o link de produto é privado, sem vitrine pública."
+  - "Premissa: o estoque baixa na confirmação do pagamento, não na criação, para a venda de origem 'link'."
+  - "Premissa: a venda por link é à vista ou parcelada, conforme a escolha do comprador; a régua não se aplica a ela."
+  - "Premissa: o checkout online exige o plano Integrado; o Gestão mostra a chave Pix manual."
+  - "Premissa: no estorno, a venda cancela e o estoque baixado é devolvido uma vez."
+  - "Premissa: o pagamento do link é Pix e cartão via Asaas; boleto fica de fora."
+  - "Premissa: a nota fiscal fica pendente e não é transmitida; a emissão via Asaas ou prefeitura fica para uma fase futura."
+  - "Premissa: o token do WhatsApp é único da plataforma, com template pré-aprovado pela Meta."
+  - "Premissa: a origem do link nos lembretes vem de uma variável de ambiente por deploy."
+  - "Premissa: as taxas do Asaas e a margem da plataforma são embutidas no preço; o detalhamento fica visível ao lojista no simulador."
+fora_de_escopo:
+  - Vitrine pública de produtos.
+  - Transmissão da NFS-e para prefeitura ou via Asaas.
+  - Order bump e contagem regressiva no checkout.
+  - Boleto no link de produto.
+  - Programa de afiliados.
+  - Captcha no formulário público.
+fontes:
+  - https://docs.asaas.com/reference/criar-nova-cobranca
+  - https://docs.asaas.com/reference/webhooks-para-cobrancas
+  - https://developers.facebook.com/docs/whatsapp/cloud-api
 ---
 
-## 1. Visão Geral (Overview)
+# Venda por link, régua de cobrança e nota fiscal pendente
 
-O RecebeFácil é uma aplicação web de gestão de vendas, parcelas e recebimentos, multi-inquilino, com integração demonstrativa ao Asaas (README.md:1). Os valores de demonstração são fictícios e o Asaas não cobra de verdade (README.md:3).
+O objetivo é fechar o ciclo Cobrar, Receber e Emitir Nota em cima do que já existe. A execução é em três fases. O estado atual está no código, resumido no cabeçalho.
 
-Cada usuário é mapeado para uma organização (`organizations`). Os dados de todas as tabelas de negócio carregam a coluna `organization_id`, que isola um inquilino do outro (lib/schema.ts). Sem a variável `DATABASE_URL`, o app grava em PGlite na pasta `data/recebefacil`; com ela, usa Postgres (README.md:7, lib/db.ts:32).
+## Estado atual
 
-O sistema cobre o ciclo completo: catálogo de produtos e serviços, vendas à vista, parceladas e recorrentes, contratos, parcelas, cobranças, recebimentos, inadimplência, notas fiscais, estoque, mensagens em massa, assinatura da plataforma e relatórios.
+O sistema é uma aplicação web de gestão de vendas, parcelas e recebimentos, multi-inquilino, com integração ao Asaas. O dinheiro é inteiro em centavos. As datas são texto ISO. O estoque baixa na criação da venda, só para produto, via consumeStock. O checkout do Asaas exige cobrança existente, e o webhook baixa ou desfaz via settle e undo. A nota fiscal é demonstrativa e exige número, série, chave e data.
 
-## 2. Metas do Projeto
+## Fase 1. Link de produto
 
-O sistema entrega estas capacidades. Cada uma tem a fonte no código.
+O vendedor cadastra o produto e ganha um botão de copiar link. O link leva a uma página com foto, nome, descrição e preço, e um formulário com nome, WhatsApp e CPF/CNPJ.
 
-- Vendas em três modos: `avista`, `parcelado` e `recorrente` (lib/schemas.ts:67). A venda gera parcelas, cobranças, contrato e baixa de estoque em uma transação (lib/ledger.ts:66).
-- Parcelas e recebimentos: cada parcela vira uma cobrança; o pagamento atualiza cobrança, parcela e o status da venda (lib/ledger.ts:167, lib/ledger.ts:253).
-- Métodos de cobrança: Pix, Boleto, Cartão de crédito e Transferência (lib/schemas.ts:20).
-- Contratos opcionais: criados quando a venda é parcelada, recorrente ou pede contrato explícito (lib/ledger.ts:131).
-- Recorrências: cobranças periódicas geradas automaticamente até a data atual (lib/ledger.ts:376).
-- Catálogo com estoque: produtos controlam quantidade, serviços não (lib/tenant.ts:103, lib/actions.ts:27).
-- Notas fiscais demonstrativas com chave de acesso e numeração sequencial (lib/actions.ts:354).
-- Inadimplência: cálculo de dias de atraso, faixa de atraso e histórico de contatos (lib/read.ts:173, lib/dates.ts:39).
-- Mensagens em massa por WhatsApp com interpolação de `{nome}` (lib/actions.ts:417).
-- Autorização por papéis com 4 papéis e 21 permissões (lib/access.ts).
-- Assinatura da plataforma com 3 planos e faturamento próprio (lib/billing.ts).
-- Painel com indicadores, gráfico mensal e próximos vencimentos (lib/read.ts:110).
-- Ambiente demonstrativo com dados fictícios e botão de reset (lib/tenant.ts:133, lib/actions.ts:271).
+A ordem importa. No envio do formulário, o servidor pré-checa o estoque, cria ou reusa o cliente pelo documento, cria a venda à vista de origem link e a cobrança pendente, sem baixar estoque. O checkout cria a cobrança no Asaas com o id dela como externalReference. O webhook baixa a cobrança e só então consome o estoque. Se zerar, o produto deixa de aparecer disponível. O estorno devolve o estoque uma única vez.
 
-### Regras de negócio centrais
+Para produto de categoria imóvel, o formulário vira de interesse, sem pagamento. O vendedor fecha pelo fluxo atual.
 
-- O desconto não pode zerar a venda; a entrada não pode passar do total; uma entrada que quita a venda deve usar o modo à vista (lib/ledger.ts:78, lib/ledger.ts:81, lib/ledger.ts:82).
-- O saldo parcelado é dividido entre as parcelas e o centavo restante fica na primeira parcela (lib/money.ts:32).
-- A soma das parcelas precisa fechar o total da venda (lib/ledger.ts:240).
-- Um pagamento não pode passar do saldo aberto da cobrança (lib/ledger.ts:277).
-- Pagamentos aceitam chave de idempotência; a mesma chave com outro valor é rejeitada (lib/ledger.ts:260).
-- Para cancelar uma venda é preciso estornar os recebimentos antes (lib/ledger.ts:365).
-- Parcela paga ou cancelada não muda de vencimento (lib/ledger.ts:337).
-- A troca de papel nunca deixa a empresa sem administrador (lib/actions.ts:320).
+## Fase 2. Régua de cobrança
 
-## 3. Stack Tecnológica
+Uma rotina diária, protegida por segredo, varre as cobranças abertas no fuso de cada empresa e envia lembretes pelo WhatsApp Cloud API da Meta. Três dias antes, no dia e dois dias depois com multa e juros. Cobranças fechadas, sem WhatsApp, com opt-out, de venda por link ou de empresa bloqueada ficam de fora. Cada etapa sai uma vez por cobrança.
 
-- Frontend: Next.js 16 (App Router), React 19, TypeScript (package.json:6).
-- Estilo: Tailwind CSS 4, shadcn/ui (Radix UI), `class-variance-authority`, `clsx`, `tailwind-merge` (package.json).
-- Formulários e validação: react-hook-form + zod (package.json:24, lib/schemas.ts).
-- Gráficos: recharts (package.json:27).
-- Ícones: lucide-react (package.json:21).
-- Banco de dados: Drizzle ORM sobre Postgres (`pg`) ou PGlite embutido (`@electric-sql/pglite`) (package.json:13, lib/db.ts).
-- Identidade: Cursor app identity v3, verifica token assinado no header `x-cursor-identity-v2` (cursor/identity.ts:1).
-- Testes: `tsx --test lib/*.test.ts` (package.json:9).
-- Verificação de tipos: `tsc --noEmit` (package.json:10).
-- CI: GitHub Actions, Node 22, `npm ci --legacy-peer-deps`, teste, tipo e build (`.github/workflows/ci.yml`).
-- Publicação: Cursor app com banco Postgres (`cursor-app.json`).
+## Fase 3. Nota fiscal pendente
 
-## 4. Estrutura de Páginas e Fluxo
-
-O app usa o grupo de rota `(painel)`, que compartilha o layout `app/(painel)/layout.tsx`. Esse layout carrega a sessão, avança as recorrências, monta o índice de busca e os alertas, e renderiza o `Shell` (app/(painel)/layout.tsx:10).
-
-### Navegação principal
-
-O menu está em `components/shell.tsx:33` (seção principal) e `components/shell.tsx:48` (rodapé).
-
-- `/` Visão geral: painel com indicadores, gráfico mensal e próximos vencimentos (app/(painel)/page.tsx).
-- `/clientes` Clientes: listagem e cadastro (app/(painel)/clientes/page.tsx).
-- `/clientes/[id]` Detalhe do cliente: finanças do cliente (app/(painel)/clientes/[id]/page.tsx).
-- `/produtos` Produtos e serviços: catálogo com estoque (app/(painel)/produtos/page.tsx).
-- `/vendas` Vendas: listagem (app/(painel)/vendas/page.tsx).
-- `/vendas/nova` Nova venda: assistente de venda (app/(painel)/vendas/nova/page.tsx).
-- `/contratos` Contratos (app/(painel)/contratos/page.tsx).
-- `/parcelas` Parcelas: paginação e alteração de vencimento (app/(painel)/parcelas/page.tsx).
-- `/recorrencias` Recorrências (app/(painel)/recorrencias/page.tsx).
-- `/cobrancas` Cobranças e recebimentos: lançamento e estorno (app/(painel)/cobrancas/page.tsx).
-- `/inadimplencia` Inadimplência: cobranças vencidas e registro de contato (app/(painel)/inadimplencia/page.tsx).
-- `/relatorios` Relatórios: filtros por período, cliente e status, com download CSV/PDF (app/(painel)/relatorios/page.tsx).
-- `/fiscal` Notas fiscais: emissão e cancelamento internos, sem transmissão para a SEFAZ (app/(painel)/fiscal/page.tsx).
-- `/mensagens` Mensagens: campanhas em massa enfileiradas (app/(painel)/mensagens/page.tsx).
-- `/integracoes` Integrações: conexão demonstrativa do Asaas com ambientes Demo, Sandbox e Produção (app/(painel)/integracoes/page.tsx).
-- `/assinatura` Assinatura: planos e faturas da plataforma (app/(painel)/assinatura/page.tsx).
-- `/configuracoes` Configurações: empresa e equipe (app/(painel)/configuracoes/page.tsx).
-- `/ajuda` Ajuda e suporte: abertura de chamado (app/(painel)/ajuda/page.tsx).
-- `/busca` Busca: pesquisa de clientes por nome ou documento (app/(painel)/busca/page.tsx).
-- `/termos`, `/privacidade` Páginas legais (app/(painel)/termos/page.tsx, app/(painel)/privacidade/page.tsx).
-
-### Rotas de API
-
-- `app/api/relatorios/route.ts` Relatórios em CSV ou PDF, a partir dos filtros de período, cliente e status (app/api/relatorios/route.ts:17).
-- `app/api/erros/route.ts` Recebe erros do `app/error.tsx` e os registra em `error_events` com escopo `tela` (app/api/erros/route.ts:5).
-- `app/health/route.ts` Health check que executa `select 1` (app/health/route.ts:4).
-
-### Fluxos principais
-
-- Nova venda: o usuário preenche o assistente (`components/sale-wizard.tsx`), que chama `createSaleAction`. A ação valida com `saleSchema` e delega para `createSale` (app/actions.ts:98). A venda cria parcelas, cobranças, contrato e baixa de estoque (lib/ledger.ts:84).
-- Recebimento: em `/cobrancas` o usuário lança um pagamento via `payAction`, que chama `registerPayment` (app/actions.ts:125). O pagamento atualiza cobrança, parcela e status da venda (lib/ledger.ts:291).
-- Inadimplência: `delinquency` cruza cobranças vencidas com dias de atraso e último contato (lib/read.ts:173). O usuário registra contato via `contactAction` (app/actions.ts:198).
-- Asaas: `asaasAction` apenas marca a organização como conectada ou altera o ambiente visual, sem guardar chave nem enviar cobrança (app/actions.ts:224).
-- Relatórios: filtros de período, cliente e status geram download em CSV ou PDF via `/api/relatorios` (app/(painel)/relatorios/page.tsx:45).
-- Fiscal: emissão e cancelamento de notas são internos e não transmitem para a SEFAZ (app/(painel)/fiscal/page.tsx:13).
-- Mensagens: a campanha é enfileirada em `campaigns` e `campaign_recipients`; não há provedor que envie de fato (app/actions.ts:427).
-
-## 5. Modelo de Dados (Schema do Banco)
-
-O schema é declarado em `lib/schema.ts` (Drizzle) e o DDL em `lib/sql.ts`. As migrações rodam a partir do SQL na inicialização (lib/db.ts:14).
-
-### Convenções
-
-- Chave primária: `id` em `text`, um UUID gerado na aplicação com `randomUUID` ou `crypto.randomUUID` (lib/tenant.ts:51, lib/actions.ts:204). Não é int8.
-- Chave estrangeira: `text` apontando para o `id` de outra tabela. O DDL declara `references` (lib/sql.ts). O schema Drizzle não declara relações.
-- Dinheiro: inteiro em centavos, em colunas `*_cents` (lib/money.ts:3).
-- Datas: texto no formato ISO `YYYY-MM-DD`. Registros de criação usam `new Date().toISOString()`.
-- Status e enums: `text`, validados pela aplicação, não pelo banco.
-- Multi-inquilino: toda tabela de negócio tem `organization_id`.
-
-### Tabelas
-
-**organizations**. O inquilino. `id`, `viewer_key` (única), `trade_name`, `legal_name`, `document`, `email`, `phone`, `address`, `timezone`, `asaas_environment`, `asaas_connected`, `asaas_synced_at`, `created_at` (lib/schema.ts:3).
-
-**members**. A equipe e os papéis. `id`, `organization_id`, `name`, `email`, `role`, `active` (lib/schema.ts:23).
-
-**clients**. Clientes. `id`, `organization_id`, `kind` (`pf`|`pj`), `name`, `document`, `email`, `phone`, `whatsapp`, `zip`, `state`, `city`, `district`, `street`, `number`, `complement`, `notes`, `active`, `created_at` (lib/schema.ts:36).
-
-**catalog_items**. Produtos e serviços. `id`, `organization_id`, `kind` (`produto`|`servico`), `name`, `description`, `category`, `sku`, `price_cents`, `billing` (`pontual`|`recorrente`), `stock_quantity`, `active` (lib/schema.ts:61).
-
-**sales**. Vendas. `id`, `organization_id`, `code`, `client_id`, `sold_on`, `discount_cents`, `total_cents`, `notes`, `mode` (`avista`|`parcelado`|`recorrente`), `status`, `created_at` (lib/schema.ts:79).
-
-**sale_items**. Itens da venda. `id`, `organization_id`, `sale_id`, `catalog_item_id`, `description`, `kind`, `quantity`, `unit_cents`, `total_cents` (lib/schema.ts:97).
-
-**contracts**. Contratos. `id`, `organization_id`, `number`, `client_id`, `sale_id`, `description`, `total_cents`, `starts_on`, `ends_on`, `status`, `terms` (lib/schema.ts:113).
-
-**installments**. Parcelas. `id`, `organization_id`, `sale_id`, `contract_id`, `client_id`, `number`, `count`, `label`, `due_on`, `amount_cents`, `paid_cents`, `status` (lib/schema.ts:131).
-
-**recurrences**. Recorrências. `id`, `organization_id`, `client_id`, `catalog_item_id`, `description`, `amount_cents`, `periodicity`, `starts_on`, `next_on`, `ends_on`, `status` (lib/schema.ts:150).
-
-**charges**. Cobranças. `id`, `organization_id`, `code`, `client_id`, `sale_id`, `contract_id`, `installment_id`, `recurrence_id`, `amount_cents`, `paid_cents`, `due_on`, `method`, `status`, `paid_on` (lib/schema.ts:168).
-
-**payments**. Recebimentos. `id`, `organization_id`, `charge_id`, `installment_id`, `amount_cents`, `paid_on`, `method`, `note`, `idempotency_key`, `reversed_at` (lib/schema.ts:189).
-
-**contacts**. Contatos de cobrança. `id`, `organization_id`, `client_id`, `charge_id`, `channel`, `summary`, `promise_on`, `created_at` (lib/schema.ts:206).
-
-**due_changes**. Histórico de mudança de vencimento. `id`, `organization_id`, `installment_id`, `previous_due`, `next_due`, `created_at` (lib/schema.ts:221).
-
-**integration_events**. Eventos de integração. `id`, `organization_id`, `happened_at`, `kind`, `status`, `description` (lib/schema.ts:230).
-
-**subscriptions**. Assinatura da plataforma. `id`, `organization_id`, `plan_code`, `status`, `trial_ends_on`, `period_ends_on` (lib/schema.ts:239).
-
-**platform_invoices**. Faturas da plataforma. `id`, `organization_id`, `subscription_id`, `amount_cents`, `status`, `due_on`, `paid_on` (lib/schema.ts:248).
-
-**fiscal_documents**. Notas fiscais. `id`, `organization_id`, `sale_id`, `number`, `series`, `status`, `total_cents`, `access_key`, `issued_at` (lib/schema.ts:258).
-
-**stock_moves**. Movimentos de estoque. `id`, `organization_id`, `catalog_item_id`, `sale_id`, `quantity`, `reason`, `created_at` (lib/schema.ts:270).
-
-**campaigns**. Campanhas de mensagem. `id`, `organization_id`, `body`, `status`, `created_at` (lib/schema.ts:280).
-
-**campaign_recipients**. Destinatários da campanha. `id`, `organization_id`, `campaign_id`, `client_id`, `phone`, `body`, `status` (lib/schema.ts:288).
-
-**support_tickets**. Chamados de suporte. `id`, `organization_id`, `contact`, `message`, `created_at` (lib/schema.ts:298).
-
-**error_events**. Erros registrados. `id`, `organization_id`, `scope`, `message`, `created_at` (lib/schema.ts:306).
-
-### Restrições e índices
-
-- `sales` exige `discount_cents >= 0` e `total_cents > 0` (lib/sql.ts:73).
-- `sale_items` exige `quantity > 0` e `unit_cents > 0` (lib/sql.ts:87).
-- `installments` e `charges` exigem `amount_cents > 0`, `paid_cents >= 0` e `paid_cents <= amount_cents` (lib/sql.ts:118, lib/sql.ts:152).
-- `payments` exige `amount_cents > 0` e unicidade em `(organization_id, idempotency_key)` (lib/sql.ts:168, lib/sql.ts:170).
-- `organizations.viewer_key` é única (lib/sql.ts:4).
-- `catalog_items.stock_quantity` é adicionada por `alter table ... add column if not exists` (lib/sql.ts:199).
-
-## 6. Segurança
-
-A segurança é por autorização na aplicação, não por RLS do banco.
-
-- Papéis: `administrador`, `financeiro`, `vendedor`, `operador` (lib/access.ts:1).
-- Permissões: 21 verbos nomeados, de `clientes.gravar` a `demo.resetar` (lib/access.ts:4).
-- Cada papel carrega um conjunto de permissões; o administrador tem todas (`*`) (lib/access.ts:27).
-- A função `can(role, permission)` decide o acesso (lib/access.ts:38).
-- Toda server action que escreve passa por `allow(permission)`, que recarrega a sessão e rejeita o papel sem a permissão (app/actions.ts:21).
-- O papel do usuário é resolvido pelo e-mail na tabela `members`, com padrão `administrador` quando não há correspondência (lib/session.ts:33).
-- A identidade vem do token assinado do Cursor no header `x-cursor-identity-v2`; localmente, sem `CURSOR_APP_ID` nem `VERCEL`, um viewer simulado é usado (cursor/identity.ts:137, cursor/identity.dev.ts:7).
-- O isolamento entre inquilinos é por filtro de `organization_id` em toda consulta (lib/read.ts:24, lib/tenant.ts:83). A criação do inquilino usa `pg_advisory_xact_lock` sobre a `viewer_key` para evitar corrida (lib/tenant.ts:314).
-- O modo demonstrativo usa a chave `public:demonstracao` quando não há identidade verificada (lib/session.ts:45).
-- Nenhuma chave do Asaas é armazenada; a tela de integrações não lê segredo (README.md:30, app/actions.ts:228).
-
-## 7. UI/UX Guidelines
-
-O tema é claro, não o Dark/Neon do modelo NoCode Folio.
-
-- Fundo da aplicação: `#f8fafc` (slate-50) no corpo e no painel; texto `#0f172a` (slate-900) (app/globals.css:3, components/shell.tsx:156).
-- Cor primária: `teal-700` para botões e destaque de foco (components/ui.tsx:50, components/shell.tsx:100).
-- Componentes base em `components/ui.tsx`: `Card` (fundo branco, borda `#E2E8F0`, `rounded-xl`, `shadow-sm`), `Status` (pílulas de status com tons emerald/red/amber/slate), `Table`, `Field`, `Title`, `Empty`.
-- Biblioteca de UI: shadcn/ui, estilo `new-york`, base `slate`, sem CSS variables (components.json:3).
-- Navegação: barra lateral fixa de 260px com menu principal e menu de rodapé, ícones lucide-react (components/shell.tsx:157, components/shell.tsx:33).
-- Cabeçalho: breadcrumb, busca global (cliente, venda, cobrança), sino de alertas e menu de perfil (components/shell.tsx:165).
-- Logo: quadrado `#0F766E` com check branco e o slogan "Venda. Receba. Acompanhe." (components/shell.tsx:293, app/layout.tsx:6).
-- Status visuais usam as classes de `Status` para `paga`, `vencida`, `parcial`, `cancelada`, `estornada`, `ativo`, `suspensa` (components/ui.tsx:20).
-- Fonte: a fonte padrão do navegador; o `layout` raiz não carrega fonte customizada (app/layout.tsx:9).
-
-## 8. Instruções para o Desenvolvedor
-
-- Dinheiro sempre em centavos inteiros (`Cents`). Nunca use `float`. Converta com `parseReais` e formate com `formatBRL` (lib/money.ts).
-- Datas em texto ISO. Use os helpers de `lib/dates.ts` (`todayIn`, `addPeriod`, `shiftDays`, `daysLate`). Não concatene datas à mão.
-- Toda consulta e escrita precisa filtrar `organization_id`. O padrão está em `lib/read.ts` e `lib/tenant.ts`.
-- Server actions que escrevem precisam passar por `allow(permission)` antes de tocar o banco (app/actions.ts:21).
-- Pagamentos devem aceitar chave de idempotência quando houver risco de reenvio (lib/ledger.ts:260).
-- A divisão de parcelas coloca o centavo restante na primeira parcela (`splitBalance`, lib/money.ts:32).
-- O status `vencida` é derivado na leitura por `displayStatus`, não gravado no banco (lib/read.ts:84).
-- Recorrências são avançadas por `advanceRecurrences`, chamado no layout do painel, com guarda de 24 iterações (app/(painel)/layout.tsx:12, lib/ledger.ts:381).
-- Cancelar venda exige estornar os recebimentos antes (lib/ledger.ts:365).
-- O status da venda começa em `aguardando`, enquanto parcela e cobrança sem pagamento ficam `pendente`; são semânticas diferentes (lib/ledger.ts:52, lib/ledger.ts:59).
-- O código de venda, cobrança e contrato usa o total de linhas (`length + 1`), não o maior código; remover linhas pode repetir um código (lib/ledger.ts:42).
-- O estoque só baixa quando o item tem `catalogItemId`; `stock_quantity` nulo não controla estoque (lib/ledger.ts:112, lib/ledger.ts:117).
-- Não coloque chave do Asaas no `.env`; a integração é apenas visual (README.md:30).
-- Comandos: `npm install --legacy-peer-deps`, `npm test`, `npm run dev` (porta 3000), `npm run build`, `npm start`. Verificação de tipos com `npx tsc --noEmit` (README.md:12, package.json:5).
+Quando a venda quita, o sistema cria a nota com o documento do cliente e o total, em estado pendente. Ela aparece na tela fiscal. A emissão real fica para uma fase futura.

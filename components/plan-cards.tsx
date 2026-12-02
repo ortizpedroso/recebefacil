@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { PLAN_CODES, PLAN_LABEL, planPriceCents, type PlanCode, type PlanPrices } from "@/lib/billing";
-import { cents, formatBRL, formatPercent } from "@/lib/money";
+import { cents, formatBRL } from "@/lib/money";
 
 const TAGLINE: Record<PlanCode, string> = {
   gestao: "Você recebe do seu jeito e marca quando o cliente pagou.",
@@ -45,7 +45,7 @@ export function PlanCards({ prices, feeBp, cta, current }: { prices: PlanPrices;
               <span className="text-3xl font-bold tabular-nums text-slate-900">{formatBRL(cents(planPriceCents(prices, code)))}</span>
               <span className="text-sm text-slate-500">por mês</span>
             </p>
-            <p className="mt-1 min-h-5 text-sm font-medium text-teal-800">{code === "integrado" ? `+ ${formatPercent(feeBp)}% por pagamento recebido pelo sistema` : "Sem taxa por pagamento"}</p>
+            <p className="mt-1 min-h-5 text-sm font-medium text-teal-800">{code === "integrado" ? "+ margem da plataforma por pagamento (1% no cartão + R$ 0,50 por cobrança)" : "Sem taxa por pagamento"}</p>
             <ul className="mt-4 flex-1 space-y-2">
               {INCLUDES[code].map((line) => (
                 <li key={line} className="flex items-start gap-2 text-sm text-slate-700">

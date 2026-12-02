@@ -5,10 +5,12 @@ import type { Periodicity } from "./dates";
 import { addPeriod, periodIndexOnOrAfter } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
+import { createPendingFiscalDocument } from "./fiscal";
+import { logError } from "./log";
 import { cents, type Cents } from "./money";
 import { planSale, type ItemInput, type SaleInput, type SalePlan } from "./plan";
 import { buildSchedule, scheduleTotal, type ScheduleRow } from "./schedule";
-import { catalogItems, charges, clients, contracts, dueChanges, fiscalDocuments, payments, recurrences, saleItems, sales, stockMoves } from "./schema";
+import { catalogItems, charges, clients, contracts, dueChanges, fiscalDocuments, payments, recurrences, reminderLog, saleItems, sales, stockMoves } from "./schema";
 import { isOpen, settleStatus } from "./status";
 
 export { DomainError };
@@ -89,7 +91,9 @@ async function insertScheduleCharges(tx: DB, organizationId: string, clientId: s
   await tx.insert(charges).values(rows.map((row, index) => chargeRow(organizationId, clientId, codes[index], origin, method, { ...row, count: rows.length })));
 }
 
-async function consumeStock(tx: DB, organizationId: string, saleId: string, item: ItemInput) {
+type StockItem = Pick<ItemInput, "catalogItemId" | "description" | "quantity">;
+
+async function consumeStock(tx: DB, organizationId: string, saleId: string, item: StockItem) {
   if (!item.catalogItemId) return;
   const [updated] = await tx
     .update(catalogItems)
@@ -104,19 +108,125 @@ async function consumeStock(tx: DB, organizationId: string, saleId: string, item
   await tx.insert(stockMoves).values({ id: id(), organizationId, catalogItemId: updated.id, saleId, quantity: -item.quantity, reason: "venda", createdAt: nowIso() });
 }
 
+// Quanto de cada produto esta venda já tirou do estoque, lido dos movimentos. É o registro que torna a devolução idempotente.
+async function stockTakenBy(tx: DB, organizationId: string, saleId: string) {
+  const rows = await tx
+    .select({ catalogItemId: stockMoves.catalogItemId, taken: sql<number>`coalesce(-sum(${stockMoves.quantity}), 0)::int` })
+    .from(stockMoves)
+    .where(and(eq(stockMoves.organizationId, organizationId), eq(stockMoves.saleId, saleId)))
+    .groupBy(stockMoves.catalogItemId);
+  return new Map(rows.map((row) => [row.catalogItemId, Number(row.taken)]));
+}
+
 async function restoreStock(tx: DB, organizationId: string, saleId: string, reason: string) {
+  const [sale] = await tx.select({ source: sales.source }).from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.id, saleId)));
   const items = await tx.select().from(saleItems).where(and(eq(saleItems.organizationId, organizationId), eq(saleItems.saleId, saleId)));
+  // Venda do link só baixa na confirmação do pagamento: devolve apenas o que os movimentos provam que saiu.
+  const taken = sale?.source === "link" ? await stockTakenBy(tx, organizationId, saleId) : null;
   for (const item of items) {
     if (!item.catalogItemId) continue;
+    const quantity = taken ? Math.min(item.quantity, taken.get(item.catalogItemId) ?? 0) : item.quantity;
+    if (quantity <= 0) continue;
     const [updated] = await tx
       .update(catalogItems)
-      .set({ stockQuantity: sql`${catalogItems.stockQuantity} + ${item.quantity}` })
+      .set({ stockQuantity: sql`${catalogItems.stockQuantity} + ${quantity}` })
       .where(and(eq(catalogItems.organizationId, organizationId), eq(catalogItems.id, item.catalogItemId), isNotNull(catalogItems.stockQuantity)))
       .returning({ id: catalogItems.id });
     if (updated) {
-      await tx.insert(stockMoves).values({ id: id(), organizationId, catalogItemId: updated.id, saleId, quantity: item.quantity, reason, createdAt: nowIso() });
+      await tx.insert(stockMoves).values({ id: id(), organizationId, catalogItemId: updated.id, saleId, quantity, reason, createdAt: nowIso() });
+      if (taken) taken.set(item.catalogItemId, (taken.get(item.catalogItemId) ?? 0) - quantity);
     }
   }
+}
+
+// Baixa do estoque de uma venda do link, feita uma única vez no primeiro pagamento confirmado. Só roda dentro de savepoint (ver takeLinkStock).
+async function consumeLinkStock(tx: DB, organizationId: string, saleId: string) {
+  // Idempotência pelo saldo líquido: só baixa se ainda não está baixado. Editar devolve o estoque e o saldo volta a zero, então repagar baixa de novo.
+  const moves = await tx.select({ quantity: stockMoves.quantity }).from(stockMoves).where(and(eq(stockMoves.organizationId, organizationId), eq(stockMoves.saleId, saleId)));
+  const net = moves.reduce((sum, move) => sum + move.quantity, 0);
+  if (net < 0) return;
+  const items = await tx.select().from(saleItems).where(and(eq(saleItems.organizationId, organizationId), eq(saleItems.saleId, saleId)));
+  for (const item of items) await consumeStock(tx, organizationId, saleId, item);
+}
+
+// Corrida de estoque (outro comprador levou a última unidade) não pode desfazer um pagamento que já entrou: o erro fica registrado e só.
+async function takeLinkStock(database: DB, organizationId: string, saleId: string) {
+  const [sale] = await database.select().from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.id, saleId)));
+  // Baixa no PRIMEIRO pagamento confirmado (o comprador se comprometeu, mesmo parcelado); a idempotência é o saldo líquido em consumeLinkStock.
+  if (!sale || sale.source !== "link") return;
+  try {
+    await database.transaction((savepoint) => consumeLinkStock(savepoint as DB, organizationId, saleId));
+  } catch (error) {
+    await logError(database, organizationId, "estoque.baixa", error);
+  }
+}
+
+// A venda quitada ganha uma nota pendente. Falha ao criar a nota não pode desfazer o pagamento: o erro fica registrado e só.
+async function createPendingFiscal(database: DB, organizationId: string, saleId: string) {
+  const [sale] = await database.select().from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.id, saleId)));
+  if (!sale || sale.status !== "paga") return;
+  try {
+    await database.transaction((savepoint) => createPendingFiscalDocument(savepoint as DB, organizationId, saleId));
+  } catch (error) {
+    // Não registre o erro cru do Drizzle: a mensagem traz os parâmetros, incluindo o documento do cliente.
+    await logError(database, organizationId, "fiscal.pendente", new Error("Falha ao criar a nota fiscal pendente."));
+  }
+}
+
+// Estorno de uma venda do link: a venda cancela e o estoque baixado volta uma vez só. Venda de outra origem fica como está.
+export async function cancelLinkSaleOnRefund(db: DB, organizationId: string, saleId: string) {
+  const [sale] = await db.select().from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.id, saleId)));
+  if (!sale || sale.source !== "link" || sale.status === "cancelada") return;
+  const rows = await db.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, saleId)));
+  // Ainda há dinheiro recebido por outro meio: a venda segue valendo.
+  if (rows.some((row) => row.paidCents > 0)) return;
+  await cancelSale(db, organizationId, saleId);
+}
+
+// A venda parcelada do link só vira à vista (Pix) enquanto nada a amarra: a cobrança indicada é a 1ª, nenhuma tem pagamento,
+// nenhuma está cancelada e nenhuma tem vínculo com o Asaas. Com pagamento ou cobrança viva no Asaas, colapsar destruiria dinheiro ou vínculo.
+function collapsibleLinkSale(sale: typeof sales.$inferSelect, rows: (typeof charges.$inferSelect)[], chargeId: string): boolean {
+  if (sale.source !== "link" || sale.mode !== "parcelado" || sale.status === "cancelada") return false;
+  if (rows.some((row) => row.paidCents > 0 || row.status === "cancelada" || row.asaasPaymentId !== null)) return false;
+  return rows.find((row) => row.number === 1)?.id === chargeId;
+}
+
+// Total à vista que o Pix cobraria se a venda do link fosse colapsada agora, ou null quando ela não se encaixa. Só lê, não altera nada.
+export async function linkSaleAvistaTotal(db: DB, organizationId: string, chargeId: string): Promise<number | null> {
+  const [charge] = await db.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.id, chargeId)));
+  if (!charge?.saleId) return null;
+  const [sale] = await db.select().from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.id, charge.saleId)));
+  if (!sale) return null;
+  const rows = await db.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, sale.id)));
+  return collapsibleLinkSale(sale, rows, chargeId) ? await baseTotalOf(db, organizationId, sale) : null;
+}
+
+// Preço base da venda, sem o acréscimo de parcelamento: itens menos desconto. O Pix, sempre à vista, cobra só isso.
+async function baseTotalOf(db: DB, organizationId: string, sale: typeof sales.$inferSelect): Promise<number> {
+  const [row] = await db
+    .select({ sum: sql<number>`coalesce(sum(${saleItems.totalCents}), 0)::int` })
+    .from(saleItems)
+    .where(and(eq(saleItems.organizationId, organizationId), eq(saleItems.saleId, sale.id)));
+  return Number(row?.sum ?? 0) - sale.discountCents;
+}
+
+// Pix é sempre à vista: a venda parcelada do link, ainda sem recebimento nem vínculo com o Asaas, vira de 1 parcela com o total na 1ª cobrança.
+// As demais cobranças somem. Devolve false quando a venda não se encaixa (outra origem, já à vista, com pagamento, com Asaas ou cancelada).
+export async function collapseLinkSaleToAvista(db: DB, organizationId: string, chargeId: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [charge] = await database.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.id, chargeId)));
+    if (!charge?.saleId) return false;
+    const { sale, rows } = await lockSaleCharges(database, organizationId, charge.saleId);
+    if (!collapsibleLinkSale(sale, rows, chargeId)) return false;
+    const first = rows.find((row) => row.number === 1);
+    if (!first) return false;
+    await deleteChargesOf(database, organizationId, rows.filter((row) => row.id !== first.id).map((row) => row.id));
+    const baseCents = await baseTotalOf(database, organizationId, sale);
+    await database.update(charges).set({ amountCents: baseCents, label: "À vista", count: 1, method: "Pix" }).where(eq(charges.id, first.id));
+    await database.update(sales).set({ mode: "avista", installmentCount: 1, periodicity: null, totalCents: baseCents }).where(eq(sales.id, sale.id));
+    return true;
+  });
 }
 
 function contractTerms(mode: SaleInput["mode"], periodicity: Periodicity, count: number) {
@@ -148,7 +258,7 @@ async function writeSaleChildren(tx: DB, organizationId: string, saleId: string,
       unitCents: item.unitCents,
       totalCents: item.quantity * item.unitCents,
     });
-    await consumeStock(tx, organizationId, saleId, item);
+    if (input.source !== "link") await consumeStock(tx, organizationId, saleId, item);
   }
 
   const contractId = input.makeContract
@@ -212,7 +322,7 @@ function salePlanColumns(plan: SalePlan) {
   };
 }
 
-export async function createSale(db: DB, organizationId: string, input: SaleInput, newClient?: ClientInput) {
+export async function createSale(db: DB, organizationId: string, input: SaleInput, newClient?: ClientInput): Promise<string> {
   const plan = planSale(input);
   if (input.paidNow && input.mode !== "avista") throw new DomainError("Só venda à vista pode nascer recebida.");
   if (!newClient) await validateClient(db, organizationId, input.clientId);
@@ -235,6 +345,7 @@ export async function createSale(db: DB, organizationId: string, input: SaleInpu
       notes: input.notes,
       mode: input.mode,
       status: "aguardando",
+      source: input.source ?? "manual",
       ...salePlanColumns(plan),
       createdAt: nowIso(),
     });
@@ -274,6 +385,7 @@ async function deleteChargesOf(tx: DB, organizationId: string, chargeIds: string
   if (chargeIds.length === 0) return;
   await tx.delete(dueChanges).where(and(eq(dueChanges.organizationId, organizationId), inArray(dueChanges.chargeId, chargeIds)));
   await tx.delete(payments).where(and(eq(payments.organizationId, organizationId), inArray(payments.chargeId, chargeIds)));
+  await tx.delete(reminderLog).where(and(eq(reminderLog.organizationId, organizationId), inArray(reminderLog.chargeId, chargeIds)));
   await tx.delete(charges).where(and(eq(charges.organizationId, organizationId), inArray(charges.id, chargeIds)));
 }
 
@@ -310,7 +422,7 @@ export async function updateSale(db: DB, organizationId: string, saleId: string,
         ...salePlanColumns(plan),
       })
       .where(eq(sales.id, saleId));
-    await writeSaleChildren(database, organizationId, saleId, input, plan);
+    await writeSaleChildren(database, organizationId, saleId, { ...input, source: sale.source as SaleInput["source"] }, plan);
     return saleId;
   });
 }
@@ -538,7 +650,11 @@ async function applyPayment(database: DB, organizationId: string, input: Payment
     throw new DomainError(fresh?.status === "cancelada" ? "Esta cobrança não aceita pagamento." : "O pagamento passa do saldo.");
   }
   await database.update(charges).set({ status: settleStatus(updated) }).where(eq(charges.id, updated.id));
-  if (updated.saleId) await refreshSale(database, organizationId, updated.saleId);
+  if (updated.saleId) {
+    await refreshSale(database, organizationId, updated.saleId);
+    await takeLinkStock(database, organizationId, updated.saleId);
+    await createPendingFiscal(database, organizationId, updated.saleId);
+  }
   return inserted.id;
 }
 
@@ -611,6 +727,7 @@ export async function cancelSale(db: DB, organizationId: string, saleId: string)
     await restoreStock(database, organizationId, saleId, "cancelamento");
     await database.update(sales).set({ status: "cancelada" }).where(eq(sales.id, saleId));
     await database.update(charges).set({ status: "cancelada" }).where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, saleId)));
+    await database.update(fiscalDocuments).set({ status: "cancelada" }).where(and(eq(fiscalDocuments.organizationId, organizationId), eq(fiscalDocuments.saleId, saleId), eq(fiscalDocuments.status, "pendente")));
     await database.update(contracts).set({ status: "encerrado" }).where(and(eq(contracts.organizationId, organizationId), eq(contracts.saleId, saleId)));
     const recurrenceIds = [...new Set(rows.map((row) => row.recurrenceId).filter((value): value is string => Boolean(value)))];
     if (recurrenceIds.length > 0) {

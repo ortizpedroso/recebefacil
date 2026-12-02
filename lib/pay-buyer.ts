@@ -1,0 +1,114 @@
+import { and, eq, sql } from "drizzle-orm";
+import { installmentSurchargeCents } from "./asaas-fees";
+import { assertCanSell } from "./billing";
+import { todayIn } from "./dates";
+import type { DB } from "./db";
+import { documentKind, onlyDigits } from "./documents";
+import { DomainError } from "./errors";
+import { insertClient } from "./clients";
+import { validWhatsapp } from "./lead";
+import { createSale } from "./ledger";
+import { maskDocument } from "./masks";
+import { loadPlatformSettings } from "./platform-settings";
+import { cents } from "./money";
+import { findLinkProduct, inStock, isRealEstate } from "./pay-page";
+import { allowSubmission } from "./rate-limit";
+import { charges, clients, organizations } from "./schema";
+import { signToken } from "./secret";
+
+export type BuyerInput = { nome: string; whatsapp: string; document: string; catalogItemId: string; installments?: number };
+export type BuyerResult = { ok: true; chargeToken: string } | { ok: false; error: string };
+
+const MAX_NAME = 120;
+
+// Formulário de compra do link de produto: cria ou reusa o cliente pelo documento, cria a venda à vista de origem 'link'
+// e a cobrança pendente. O estoque só é conferido aqui; a baixa acontece na confirmação do pagamento (ledger.ts).
+export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: string; now?: Date }): Promise<BuyerResult> {
+  const now = ctx.now ?? new Date();
+  if (!allowSubmission(ctx.ip, now)) return { ok: false, error: "limite de envios atingido" };
+
+  const nome = String(input.nome ?? "").trim();
+  const whatsapp = String(input.whatsapp ?? "").trim();
+  const document = String(input.document ?? "").trim();
+  const digits = onlyDigits(document);
+  if (!nome || nome.length > MAX_NAME || !validWhatsapp(whatsapp) || !input.catalogItemId) return { ok: false, error: "dados incompletos" };
+  const parsedKind = digits ? documentKind(document) : null;
+  if (digits && !parsedKind) return { ok: false, error: "CPF ou CNPJ inválido" };
+  const kind: "pf" | "pj" = parsedKind ?? "pf";
+
+  // O valor e a empresa saem do produto lido aqui, nunca do que veio no corpo. Imóvel não tem compra pelo link.
+  const product = await findLinkProduct(db, input.catalogItemId);
+  if (!product || isRealEstate(product.category)) return { ok: false, error: "dados incompletos" };
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, product.organizationId));
+  if (!org) return { ok: false, error: "dados incompletos" };
+  try {
+    await assertCanSell(db, org, now);
+  } catch (error) {
+    if (error instanceof DomainError) return { ok: false, error: "seu plano não permite vender agora" };
+    throw error;
+  }
+  if (!inStock(product.stockQuantity)) return { ok: false, error: "estoque insuficiente" };
+  // Omitido vale à vista. O máximo vem do produto lido aqui, nunca do corpo.
+  const installments = input.installments ?? 1;
+  if (!Number.isInteger(installments) || installments < 1 || installments > product.maxInstallments) return { ok: false, error: "parcelamento inválido" };
+
+  // Parcelar no cartão custa o acréscimo do Asaas: o total é o preço base mais ele, dividido em N cobranças. À vista não tem acréscimo.
+  // O acréscimo equaliza o líquido já descontada a margem da plataforma, que vem da configuração (marginBp e marginFixedCents).
+  const { marginBp, marginFixedCents } = await loadPlatformSettings(db);
+  const surcharge = installmentSurchargeCents(product.priceCents, installments, { marginBp, marginFixedCents });
+
+  const today = todayIn(org.timezone, now);
+  const saleId = await db.transaction(async (transaction) => {
+    const tx = transaction as DB;
+    // Dois envios juntos com o mesmo documento não podem criar dois clientes. Sem documento, não há o que deduplicar.
+    const existing = digits
+      ? await tx
+          .select({ id: clients.id })
+          .from(clients)
+          .where(and(eq(clients.organizationId, org.id), sql`regexp_replace(${clients.document}, '[^0-9]', '', 'g') = ${digits}`))
+          .limit(1)
+      : [];
+    if (digits) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`comprador:${org.id}:${digits}`}))`);
+    // Cliente que já existe mantém os dados que tinha, inclusive o WhatsApp.
+    const clientId =
+      existing[0]?.id ??
+      (await insertClient(tx, org.id, {
+        kind,
+        name: nome,
+        document: digits ? maskDocument(document, kind) : "",
+        email: "",
+        phone: whatsapp,
+        whatsapp,
+        zip: "",
+        state: "",
+        city: "",
+        district: "",
+        street: "",
+        number: "",
+        complement: "",
+        notes: "Cadastrado pelo link de produto.",
+      }));
+    return createSale(tx, org.id, {
+      clientId,
+      soldOn: today,
+      discountCents: cents(0),
+      notes: "",
+      mode: installments > 1 ? "parcelado" : "avista",
+      entryCents: cents(0),
+      installmentCount: installments,
+      firstDue: today,
+      periodicity: "mensal",
+      // A primeira vence hoje e as demais a cada 30 dias.
+      intervalDays: installments > 1 ? 30 : undefined,
+      method: "Pix",
+      surchargeCents: cents(surcharge),
+      makeContract: false,
+      source: "link",
+      items: [{ catalogItemId: product.id, description: product.name, kind: product.kind === "servico" ? "servico" : "produto", quantity: 1, unitCents: cents(product.priceCents) }],
+    });
+  });
+  // O comprador segue com a 1ª cobrança, a que vence hoje.
+  const [charge] = await db.select({ id: charges.id }).from(charges).where(and(eq(charges.organizationId, org.id), eq(charges.saleId, saleId), eq(charges.number, 1)));
+  if (!charge) throw new DomainError("A cobrança não foi criada.");
+  return { ok: true, chargeToken: signToken(charge.id) };
+}

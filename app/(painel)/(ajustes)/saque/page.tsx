@@ -20,7 +20,7 @@ export default async function SaquePage() {
   const settings = await loadPlatformSettings(db);
   const status = org.asaasAccountId ? await refreshSubaccountStatus(db, org, settings).catch(() => org.asaasAccountStatus) : "";
   const wallet = org.asaasAccountId ? await loadWallet(db, { ...org, asaasAccountStatus: status }, settings) : null;
-  const feeBp = settings.platformFeeBp;
+  const { marginBp, marginFixedCents } = settings;
   const rows: [string, string, string][] = [
     ["Pix recebido", `${money(ASAAS_FEES.pixCents)} por cobrança`, "Na hora"],
     ["Boleto pago", `${money(ASAAS_FEES.boletoCents)} por boleto`, `${ASAAS_FEES.boletoSettlementDays} dia útil depois do pagamento`],
@@ -116,7 +116,7 @@ export default async function SaquePage() {
         <div>
           <h2 className="font-bold text-slate-900">Todas as taxas</h2>
           <p className="text-sm text-slate-500">
-            As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Além delas, a plataforma fica com <strong className="text-slate-900">{percent(feeBp)}</strong> de cada pagamento recebido pelo sistema. Não há outra cobrança.
+            As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Além delas, a plataforma soma uma margem, já embutida nos valores abaixo: <strong className="text-slate-900">{money(marginFixedCents)}</strong> onde o Asaas cobra valor fixo e <strong className="text-slate-900">{percent(marginBp)}</strong> a mais onde cobra porcentagem (cartão). Não há outra cobrança.
           </p>
         </div>
         <Table>
@@ -136,8 +136,8 @@ export default async function SaquePage() {
               </tr>
             ))}
             <tr>
-              <td className="px-3 py-2 font-medium text-slate-900">Taxa da plataforma</td>
-              <td className="px-3 py-2 text-slate-700">{percent(feeBp)} de cada pagamento recebido pelo sistema, descontado automaticamente</td>
+              <td className="px-3 py-2 font-medium text-slate-900">Margem da plataforma</td>
+              <td className="px-3 py-2 text-slate-700">{money(marginFixedCents)} por pagamento{`, mais ${percent(marginBp)} do valor no cartão`}, descontado automaticamente</td>
               <td className="px-3 py-2 text-slate-700">No momento do pagamento</td>
             </tr>
           </tbody>
@@ -156,7 +156,7 @@ export default async function SaquePage() {
           <h2 className="font-bold text-slate-900">Quanto chega na sua conta</h2>
           <p className="text-sm text-slate-500">Simule uma venda e veja cada taxa separada, inclusive a antecipação.</p>
         </div>
-        <FeeSimulator platformFeeBp={feeBp} />
+        <FeeSimulator marginBp={marginBp} marginFixedCents={marginFixedCents} />
       </Card>
     </div>
   );

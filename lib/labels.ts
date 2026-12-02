@@ -63,6 +63,26 @@ export function tracksStock(kind: string): boolean {
   return kind === "produto";
 }
 
+// Categoria é o que o lojista enxerga. Ela decide o tipo interno (kind) e o rótulo (category).
+export const CATEGORIES = [
+  { id: "produto", label: "Produto", kind: "produto" as const, category: "Produtos" },
+  { id: "servico", label: "Serviço", kind: "servico" as const, category: "Serviços" },
+  { id: "imovel", label: "Imóvel", kind: "produto" as const, category: "Imóveis" },
+  { id: "mensalidade", label: "Mensalidade", kind: "mensalidade" as const, category: "Mensalidade" },
+] as const;
+
+export type CategoryId = (typeof CATEGORIES)[number]["id"];
+
+export function categoryById(id: string): (typeof CATEGORIES)[number] {
+  return CATEGORIES.find((category) => category.id === id) ?? CATEGORIES[0];
+}
+
+export function categoryIdOf(kind: string, category: string): CategoryId {
+  const byCategory = CATEGORIES.find((entry) => entry.category === category);
+  if (byCategory) return byCategory.id;
+  return kind === "mensalidade" ? "mensalidade" : kind === "servico" ? "servico" : "produto";
+}
+
 export function planLabel(sale: { mode: string; installmentCount: number | null }): string {
   if (sale.mode === "avista") return "À vista";
   if (sale.mode === "recorrente") return "Mensalidade";
