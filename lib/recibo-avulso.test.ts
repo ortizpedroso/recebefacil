@@ -98,6 +98,30 @@ test("createReceipt valida os campos obrigatórios", async () => {
   assert.equal(rows.length, 0);
 });
 
+test("createReceipt aceita o teto do int4 e recusa acima dele com mensagem de domínio", async () => {
+  const db = await testDatabase();
+  const org = await addOrganization(db, "org-recibo-teto");
+  const base = { clientName: "Ana", clientDocument: "", description: "Serviço", paidOn: "2026-11-30" };
+  await createReceipt(db, org, { ...base, amountCents: 2_147_483_647 });
+  await assert.rejects(() => createReceipt(db, org, { ...base, amountCents: 2_147_483_648 }), (error: unknown) => error instanceof DomainError && /alto demais/.test(error.message));
+  await assert.rejects(() => updateReceipt(db, org, "nao-existe", { ...base, amountCents: 99_999_999_999_999 }), (error: unknown) => error instanceof DomainError && /alto demais/.test(error.message));
+  const rows = await db.select().from(receipts).where(eq(receipts.organizationId, org));
+  assert.deepEqual(rows.map((row) => row.amountCents), [2_147_483_647]);
+});
+
+test("createReceipt recusa CPF/CNPJ preenchido e inválido, e aceita os válidos", async () => {
+  const db = await testDatabase();
+  const org = await addOrganization(db, "org-recibo-doc");
+  const base = { clientName: "Ana", amountCents: 1000, description: "Serviço", paidOn: "2026-11-30" };
+  const bad = (document: string) => assert.rejects(() => createReceipt(db, org, { ...base, clientDocument: document }), (error: unknown) => error instanceof DomainError && /CPF ou CNPJ inválido/.test(error.message));
+  await bad("12");
+  await bad("111.111.111-11");
+  await createReceipt(db, org, { ...base, clientDocument: "390.533.447-05" });
+  await createReceipt(db, org, { ...base, clientDocument: "34.567.890/0001-30" });
+  const rows = await db.select().from(receipts).where(eq(receipts.organizationId, org));
+  assert.equal(rows.length, 2);
+});
+
 test("createReceipt grava o texto do recibo sem espaços nas pontas", async () => {
   const db = await testDatabase();
   const org = await addOrganization(db, "org-recibo-texto");

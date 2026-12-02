@@ -45,3 +45,8 @@ export function documentKind(value: string): "pf" | "pj" | null {
   if (isValidCnpj(value)) return "pj";
   return null;
 }
+
+// Rótulo do documento da empresa no recibo: CPF para pessoa física, CNPJ para pessoa jurídica.
+export function documentLabel(value: string): "CPF" | "CNPJ" {
+  return documentKind(value) === "pf" ? "CPF" : "CNPJ";
+}

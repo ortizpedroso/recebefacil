@@ -5,7 +5,7 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { PlanCards } from "@/components/plan-cards";
 import { PlanCheckout, type CheckoutMode } from "@/components/plan-checkout";
 import { buttonClass, Card, dangerButtonClass, money, secondaryButtonClass, Title } from "@/components/ui";
-import { can } from "@/lib/access";
+import { canMember } from "@/lib/access";
 import { isAsaasUrl } from "@/lib/asaas";
 import { isPlan, loadAccess, PLAN_LABEL, planPriceCents, type Access, type PlanCode, type SubscriptionRow } from "@/lib/billing";
 import { formatDateBR } from "@/lib/dates";
@@ -69,7 +69,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
   const live = Boolean(subscription?.asaasSubscriptionId) && subscription?.status !== "cancelada" && subscription?.status !== "teste";
   const paying = subscription?.status === "aguardando_pagamento" || subscription?.status === "inadimplente";
   const chosen: PlanCode | null = plano && isPlan(plano) ? plano : null;
-  const mayManage = can(session.role, "assinatura.gerir");
+  const mayManage = canMember(session, "assinatura.gerir");
   const ready = platformReady(settings);
 
   const modeFor = (code: PlanCode): CheckoutMode => {

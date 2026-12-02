@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { ChargeMenu } from "@/components/charge-menu";
 import { ReceivableList } from "@/components/receivable-row";
 import { buttonClass, Empty, money, Title } from "@/components/ui";
-import { can } from "@/lib/access";
+import { canMember } from "@/lib/access";
 import { reconcileAsaasThrottled } from "@/lib/asaas-settle";
 import { todayIn } from "@/lib/dates";
 import { logWarning } from "@/lib/log";
@@ -32,7 +32,7 @@ export default async function ReceberPage({ searchParams }: { searchParams: Prom
   const [context, counts] = await Promise.all([rowContext(session), bucketCounts(db, org.id, today, q)]);
   const active: Bucket = isBucket(params.filtro) ? params.filtro : counts.atrasadas > 0 ? "atrasadas" : "mes";
   const limit = Math.min(Math.max(Number(params.mostrar) || PAGE, PAGE), 400);
-  const canCreate = can(session.role, "cobrancas.gravar");
+  const canCreate = canMember(session, "cobrancas.gravar");
   const [rows, total, people] = await Promise.all([
     listReceivables(db, org.id, today, { lateFineBp: org.lateFineBp, lateInterestMonthlyBp: org.lateInterestMonthlyBp }, { bucket: active, q, limit }),
     bucketTotal(db, org.id, today, active, q),

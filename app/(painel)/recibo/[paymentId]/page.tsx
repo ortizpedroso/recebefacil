@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { PrintButton } from "@/components/print-button";
 import { money, secondaryButtonClass } from "@/components/ui";
 import { formatDateBR } from "@/lib/dates";
+import { documentLabel } from "@/lib/documents";
 import { chargeTitle } from "@/lib/labels";
 import { cents, formatBRL } from "@/lib/money";
 import { receiptNumber } from "@/lib/receipt";
@@ -55,7 +56,7 @@ export default async function ReciboPage({ params }: { params: Promise<{ payment
           <div>
             <h1 className="text-lg font-bold text-slate-900">{org.tradeName}</h1>
             {org.legalName && org.legalName !== org.tradeName ? <p className="text-sm text-slate-600">{org.legalName}</p> : null}
-            {org.document ? <p className="text-sm text-slate-600">CNPJ {org.document}</p> : null}
+            {org.document ? <p className="text-sm text-slate-600">{documentLabel(org.document)} {org.document}</p> : null}
             {org.address ? <p className="text-sm text-slate-600">{org.address}</p> : null}
             {org.phone ? <p className="text-sm text-slate-600">{org.phone}</p> : null}
           </div>

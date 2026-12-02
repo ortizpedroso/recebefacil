@@ -6,7 +6,7 @@ import { requireSession } from "@/lib/session";
 
 export default async function FiscalPage() {
   const session = await requireSession();
-  const { documents, canAct, salesWithoutNota } = await loadFiscalScreen(session.db, session.org.id, session.role);
+  const { documents, canAct, salesWithoutNota } = await loadFiscalScreen(session.db, session.org.id, session.role, session.permissions);
   return (
     <div className="space-y-4">
       <Title hint="Documento interno da empresa. Esta versão não transmite a nota à SEFAZ.">Notas fiscais</Title>

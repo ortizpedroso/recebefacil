@@ -1,14 +1,14 @@
 import { eraseLeadAction } from "@/app/actions";
 import { ConfirmAction } from "@/components/confirm-action";
 import { Card, Empty, Title } from "@/components/ui";
-import { can } from "@/lib/access";
+import { canMember } from "@/lib/access";
 import { loadLeads } from "@/lib/lead";
 import { requireSession } from "@/lib/session";
 
 export default async function LeadsPage() {
   const session = await requireSession();
   const leads = await loadLeads(session.db, session.org.id);
-  const canErase = can(session.role, "clientes.dados");
+  const canErase = canMember(session, "clientes.dados");
   return (
     <div className="space-y-4">
       <Title hint="Interessados em produtos de imóvel que preencheram o formulário de interesse.">Leads</Title>

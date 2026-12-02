@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { can } from "./access";
+import { canMember } from "./access";
 import { todayIn, whatsAppHref } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
@@ -72,7 +72,7 @@ export async function rowContext(session: Session): Promise<RowContext> {
     origin: await requestOrigin(),
     company: session.org.tradeName,
     today: todayIn(session.org.timezone),
-    canPay: can(session.role, "pagamentos.registrar"),
-    canUndo: can(session.role, "pagamentos.estornar"),
+    canPay: canMember(session, "pagamentos.registrar"),
+    canUndo: canMember(session, "pagamentos.estornar"),
   };
 }
