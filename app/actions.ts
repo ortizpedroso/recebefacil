@@ -18,7 +18,7 @@ import { createReceipt, deleteReceipt, duplicateReceipt, MAX_RECEIPT_TEXT, updat
 import { parseLogo, removeLogo, saveLogo } from "../lib/logo";
 import { parsePhoto, saveCatalogPhoto } from "../lib/photos";
 import { isPlatformOwner } from "../lib/platform-owner";
-import { generateWebhookToken, parsePlatformForm, saveJevApiKey, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
+import { generateWebhookToken, parsePlatformForm, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
 import { requireSession, type Session } from "../lib/session";
 import { cancelPlan, choosePlan } from "../lib/subscription";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
@@ -520,19 +520,6 @@ export async function savePlatformAction(formData: FormData) {
     const connection = (await loadPlatformSettings(db)).asaasApiKeyEnc ? await connectPlatform(db) : null;
     revalidatePath("/", "layout");
     return { ok: true as const, connection };
-  } catch (error) {
-    return fail(error);
-  }
-}
-
-// Chave do Jev (TypeSafe AI): opcional e só do dono. Em branco mantém a chave salva, como os demais segredos.
-export async function jevsKeyAction(formData: FormData) {
-  try {
-    const { db, viewerEmail, userName } = await owner();
-    const given = String(formData.get("jevsApiKey") ?? "").trim();
-    if (given) await saveJevApiKey(db, given, viewerEmail || userName);
-    revalidatePath("/plataforma");
-    return { ok: true as const };
   } catch (error) {
     return fail(error);
   }

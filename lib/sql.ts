@@ -368,9 +368,6 @@ alter table platform_settings add column if not exists whatsapp_access_token_enc
 alter table platform_settings add column if not exists whatsapp_phone_number_id text not null default '';
 alter table platform_settings add column if not exists whatsapp_app_secret_enc text not null default '';
 alter table platform_settings add column if not exists whatsapp_verify_token_enc text not null default '';
-alter table platform_settings add column if not exists jevs_api_key_enc text not null default '';
-alter table platform_settings add column if not exists jevs_api_key_hint text not null default '';
-alter table platform_settings drop column if exists jevs_api_key;
 create table if not exists reminder_log (
   id text primary key,
   organization_id text not null references organizations(id),
