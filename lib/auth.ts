@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
-import { passwordResets, userSessions, users } from "./schema";
+import { emailVerifications, passwordResets, userSessions, users } from "./schema";
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -12,7 +12,10 @@ export const SESSION_DAYS = 30;
 export const MIN_PASSWORD = 8;
 const KEY_LENGTH = 64;
 
-export type User = { id: string; email: string; name: string };
+export type User = { id: string; email: string; name: string; emailVerified: boolean };
+
+const userColumns = { id: users.id, email: users.email, name: users.name, emailVerifiedAt: users.emailVerifiedAt };
+const toUser = (row: { id: string; email: string; name: string; emailVerifiedAt: string | null }): User => ({ id: row.id, email: row.email, name: row.name, emailVerified: row.emailVerifiedAt !== null });
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -37,7 +40,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 // Quem não tem conta gasta o mesmo tempo de quem erra a senha, para o tempo de resposta não revelar quais e-mails existem.
 const DUMMY_HASH = hashPassword(randomBytes(12).toString("hex"));
 
-export async function createUser(db: DB, input: { name: string; email: string; password: string }): Promise<User> {
+export async function createUser(db: DB, input: { name: string; email: string; password: string; verified?: boolean }, now = new Date()): Promise<User> {
   const name = input.name.trim();
   const email = normalizeEmail(input.email);
   if (name.length < 2) throw new DomainError("Informe seu nome.");
@@ -45,8 +48,8 @@ export async function createUser(db: DB, input: { name: string; email: string; p
   if (input.password.length < MIN_PASSWORD) throw new DomainError(`A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`);
   const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
   if (taken) throw new DomainError("Já existe uma conta com este e-mail. Entre com sua senha.");
-  const user = { id: randomUUID(), email, name };
-  await db.insert(users).values({ ...user, passwordHash: await hashPassword(input.password), createdAt: new Date().toISOString() });
+  const user: User = { id: randomUUID(), email, name, emailVerified: Boolean(input.verified) };
+  await db.insert(users).values({ id: user.id, email, name, passwordHash: await hashPassword(input.password), emailVerifiedAt: input.verified ? now.toISOString() : null, createdAt: now.toISOString() });
   return user;
 }
 
@@ -58,7 +61,7 @@ export async function authenticate(db: DB, emailInput: string, password: string)
     return null;
   }
   if (!(await verifyPassword(password, row.passwordHash))) return null;
-  return { id: row.id, email: row.email, name: row.name };
+  return toUser(row);
 }
 
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -75,11 +78,11 @@ export async function createSession(db: DB, userId: string, now = new Date()): P
 export async function userFromToken(db: DB, token: string | undefined, now = new Date()): Promise<User | null> {
   if (!token) return null;
   const [row] = await db
-    .select({ id: users.id, email: users.email, name: users.name })
+    .select(userColumns)
     .from(userSessions)
     .innerJoin(users, eq(users.id, userSessions.userId))
     .where(and(eq(userSessions.tokenHash, tokenHash(token)), gt(userSessions.expiresAt, now.toISOString())));
-  return row ?? null;
+  return row ? toUser(row) : null;
 }
 
 export async function endSession(db: DB, token: string | undefined): Promise<void> {
@@ -107,7 +110,7 @@ export const RESET_MINUTES = 60;
 // Devolve o link só para quem tem conta; quem chama responde igual nos dois casos, para não revelar quais e-mails existem.
 export async function createPasswordReset(db: DB, emailInput: string, origin: string, now = new Date()): Promise<{ user: User; link: string } | null> {
   const email = normalizeEmail(emailInput);
-  const [row] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(sql`lower(${users.email}) = ${email}`);
+  const [row] = await db.select(userColumns).from(users).where(sql`lower(${users.email}) = ${email}`);
   if (!row) return null;
   const token = randomBytes(32).toString("base64url");
   await db.delete(passwordResets).where(eq(passwordResets.userId, row.id));
@@ -118,7 +121,7 @@ export async function createPasswordReset(db: DB, emailInput: string, origin: st
     expiresAt: new Date(now.getTime() + RESET_MINUTES * 60 * 1000).toISOString(),
     createdAt: now.toISOString(),
   });
-  return { user: row, link: `${origin.replace(/\/$/, "")}/redefinir-senha?token=${token}` };
+  return { user: toUser(row), link: `${origin.replace(/\/$/, "")}/redefinir-senha?token=${token}` };
 }
 
 export function resetEmailText(name: string, link: string): string {
@@ -149,6 +152,40 @@ export async function resetPassword(db: DB, token: string, password: string, now
   if (claimed.length === 0) throw new DomainError("Este link expirou ou já foi usado. Peça um novo.");
   await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, reset.userId));
   await db.delete(userSessions).where(eq(userSessions.userId, reset.userId));
-  const [user] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, reset.userId));
-  return user;
+  // O link chegou na caixa de e-mail: trocar a senha por ele também confirma o e-mail.
+  await db.update(users).set({ emailVerifiedAt: now.toISOString() }).where(and(eq(users.id, reset.userId), isNull(users.emailVerifiedAt)));
+  const [user] = await db.select(userColumns).from(users).where(eq(users.id, reset.userId));
+  return toUser(user);
+}
+
+export const VERIFY_DAYS = 7;
+
+export async function createEmailVerification(db: DB, user: User, origin: string, now = new Date()): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await db.delete(emailVerifications).where(eq(emailVerifications.userId, user.id));
+  await db.insert(emailVerifications).values({
+    id: randomUUID(),
+    userId: user.id,
+    tokenHash: tokenHash(token),
+    expiresAt: new Date(now.getTime() + VERIFY_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+    createdAt: now.toISOString(),
+  });
+  return `${origin.replace(/\/$/, "")}/confirmar-email?token=${token}`;
+}
+
+export function verifyEmailText(name: string, link: string): string {
+  return [`Olá, ${name.split(" ")[0]}!`, "", "Confirme seu e-mail no RecebeFácil abrindo este link:", link, "", "Se você não criou uma conta, ignore este e-mail."].join("\n");
+}
+
+// Uso único. Confirmar de novo um e-mail já confirmado não muda nada.
+export async function confirmEmail(db: DB, token: string, now = new Date()): Promise<User> {
+  const [row] = await db
+    .update(emailVerifications)
+    .set({ usedAt: now.toISOString() })
+    .where(and(eq(emailVerifications.tokenHash, tokenHash(token)), isNull(emailVerifications.usedAt), gt(emailVerifications.expiresAt, now.toISOString())))
+    .returning({ userId: emailVerifications.userId });
+  if (!row) throw new DomainError("Este link expirou ou já foi usado. Peça um novo no painel.");
+  await db.update(users).set({ emailVerifiedAt: now.toISOString() }).where(and(eq(users.id, row.userId), isNull(users.emailVerifiedAt)));
+  const [user] = await db.select(userColumns).from(users).where(eq(users.id, row.userId));
+  return toUser(user);
 }

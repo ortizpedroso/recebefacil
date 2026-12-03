@@ -309,3 +309,45 @@ export async function ensureOrganization(db: DB, viewerKey: string, userName: st
   });
 }
 
+
+export type Viewer = { id: string; email: string; name: string; emailVerified: boolean };
+type Org = typeof organizations.$inferSelect;
+
+export function viewerKeyOf(userId: string): string {
+  return `user:${userId}`;
+}
+
+async function isEmptyOrganization(db: DB, organizationId: string): Promise<boolean> {
+  const [hasClient] = await db.select({ id: clients.id }).from(clients).where(eq(clients.organizationId, organizationId)).limit(1);
+  const [hasSale] = await db.select({ id: sales.id }).from(sales).where(eq(sales.organizationId, organizationId)).limit(1);
+  const [hasItem] = await db.select({ id: catalogItems.id }).from(catalogItems).where(eq(catalogItems.organizationId, organizationId)).limit(1);
+  return !hasClient && !hasSale && !hasItem;
+}
+
+// A empresa de quem entrou. Um convite só vale com o e-mail confirmado (senão qualquer um que cadastrasse o e-mail de um
+// funcionário entraria na empresa) e só passa à frente da empresa própria enquanto ela está vazia.
+export async function organizationFor(db: DB, viewer: Viewer): Promise<{ org: Org; owner: boolean }> {
+  const viewerKey = viewerKeyOf(viewer.id);
+  const [own] = await db.select().from(organizations).where(eq(organizations.viewerKey, viewerKey));
+  if (viewer.emailVerified) {
+    const [invited] = await db
+      .select({ org: organizations })
+      .from(members)
+      .innerJoin(organizations, eq(organizations.id, members.organizationId))
+      .where(
+        and(
+          eq(members.active, true),
+          sql`lower(${members.email}) = ${viewer.email.toLowerCase()}`,
+          sql`${organizations.viewerKey} <> ${viewerKey}`,
+          sql`${organizations.viewerKey} <> ${PUBLIC_DEMO_KEY}`,
+        ),
+      )
+      .orderBy(organizations.createdAt)
+      .limit(1);
+    if (invited && (!own || (await isEmptyOrganization(db, own.id)))) return { org: invited.org, owner: false };
+  }
+  if (own) return { org: own, owner: true };
+  const created = await ensureOrganization(db, viewerKey, viewer.name, viewer.email);
+  if (!created) throw new Error("Organização indisponível.");
+  return { org: created, owner: true };
+}

@@ -70,6 +70,7 @@ export default async function PainelLayout({ children }: { children: React.React
       profileEmail={session.profileEmail}
       showAvatar={session.showAvatar}
       publicDemo={session.publicDemo}
+      unverifiedEmail={!session.publicDemo && !session.emailVerified ? session.viewerEmail : ""}
       lateCount={alertData.lateCount}
       search={search}
       alerts={alerts}

@@ -494,6 +494,7 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  emailVerifiedAt: text("email_verified_at"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -520,4 +521,17 @@ export const passwordResets = pgTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("password_resets_token").on(table.tokenHash)],
+);
+
+export const emailVerifications = pgTable(
+  "email_verifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("email_verifications_token").on(table.tokenHash)],
 );

@@ -6,9 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, LogIn, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
 import { signOutAction } from "@/app/entrar/actions";
 import { normalize } from "@/lib/text";
-import { Modal } from "./dialog";
+import { VerifyBanner } from "./verify-banner";
 import { Toaster } from "./toast";
-import { buttonClass, secondaryButtonClass } from "./ui";
 
 const mainNav = [
   { href: "/", label: "Início", icon: Home },
@@ -66,6 +65,7 @@ export function Shell({
   profileEmail,
   showAvatar,
   publicDemo,
+  unverifiedEmail,
   lateCount,
   search,
   alerts,
@@ -79,6 +79,7 @@ export function Shell({
   profileEmail: string;
   showAvatar: boolean;
   publicDemo: boolean;
+  unverifiedEmail: string;
   lateCount: number;
   search: ShellSearch[];
   alerts: ShellAlert[];
@@ -334,6 +335,7 @@ export function Shell({
             </>
           )}
         </header>
+        {unverifiedEmail ? <VerifyBanner email={unverifiedEmail} /> : null}
         {publicDemo ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-teal-200 bg-teal-50 px-4 py-2.5 text-sm text-teal-900 sm:px-6 print:hidden">
             <span>Você está vendo uma demonstração com dados de exemplo.</span>

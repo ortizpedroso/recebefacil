@@ -390,6 +390,16 @@ create table if not exists user_sessions (
 );
 create unique index if not exists user_sessions_token on user_sessions (token_hash);
 create index if not exists user_sessions_user on user_sessions (user_id);
+alter table users add column if not exists email_verified_at text;
+create table if not exists email_verifications (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  token_hash text not null,
+  expires_at text not null,
+  used_at text,
+  created_at text not null
+);
+create unique index if not exists email_verifications_token on email_verifications (token_hash);
 create table if not exists password_resets (
   id text primary key,
   user_id text not null references users(id) on delete cascade,

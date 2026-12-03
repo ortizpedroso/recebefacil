@@ -1,8 +1,10 @@
 "use server";
 
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { authenticate, createPasswordReset, createSession, createUser, endSession, ownerCodeOk, resetEmailText, resetPassword, SESSION_COOKIE, type User } from "@/lib/auth";
+import { authenticate, createEmailVerification, createPasswordReset, createSession, createUser, endSession, isOwnerEmail, ownerCodeOk, resetEmailText, resetPassword, SESSION_COOKIE, userFromToken, verifyEmailText, type User } from "@/lib/auth";
+import { requireSession } from "@/lib/session";
 import { logError } from "@/lib/log";
 import { EMAIL_NOT_CONFIGURED, sendEmail } from "@/lib/mailer";
 import { getDb } from "@/lib/db";
@@ -40,13 +42,37 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
   if (!ownerCodeOk(email, text(form, "codigo"))) return { error: "Este e-mail é reservado. Informe o código do dono da plataforma.", email, name };
   let user: User;
   try {
-    user = await createUser(await getDb(), { name, email, password: text(form, "senha") });
+    // E-mail da lista de donos só chega aqui com o código certo, que prova a posse tanto quanto o link.
+    user = await createUser(await getDb(), { name, email, password: text(form, "senha"), verified: isOwnerEmail(email) });
   } catch (error) {
     if (error instanceof DomainError) return { error: error.message, email, name };
     throw error;
   }
   await startSession(user);
+  if (!user.emailVerified) after(() => sendVerification(user));
   redirect("/");
+}
+
+// Sem SMTP configurado ou sem origem confiável, a conta segue funcionando; só não chega o link. O painel oferece reenviar.
+async function sendVerification(user: User): Promise<void> {
+  const origin = trustedOrigin();
+  if (!origin) return;
+  const db = await getDb();
+  try {
+    const link = await createEmailVerification(db, user, origin);
+    await sendEmail(db, { to: user.email, subject: "Confirme seu e-mail no RecebeFácil", text: verifyEmailText(user.name, link) });
+  } catch (error) {
+    if (!(error instanceof DomainError && error.message === EMAIL_NOT_CONFIGURED)) await logError(db, null, "confirmar-email", error).catch(() => undefined);
+  }
+}
+
+export async function resendVerificationAction(): Promise<{ ok: boolean; error?: string }> {
+  const session = await requireSession();
+  if (session.publicDemo || session.emailVerified) return { ok: true };
+  if (!(await allowSubmission(`confirmar:${session.viewerEmail}`))) return { ok: false, error: "Você já pediu um link há pouco. Confira a caixa de spam." };
+  const user = await userFromToken(session.db, (await cookies()).get(SESSION_COOKIE)?.value);
+  if (user) after(() => sendVerification(user));
+  return { ok: true };
 }
 
 export async function signOutAction() {
