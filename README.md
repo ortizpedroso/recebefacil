@@ -35,6 +35,8 @@ npm start
 
 `NEXT_PUBLIC_SITE_URL` é o endereço público do app, por exemplo `https://recebefacil.com.br`. Com ela, as prévias de link (Open Graph) usam endereço absoluto e o `robots.txt` aponta para o `sitemap.xml`. Sem ela, o sitemap sai vazio.
 
+`RECEBEFACIL_LOCAL_OWNER=1` só serve para rodar em produção fora do Cursor e da Vercel como conta única, atrás de um acesso que você controla. Sem ela, em produção, quem chega sem identidade verificada vê a demonstração pública, nunca a conta de dono.
+
 Na demonstração pública (visitante sem login), dados da empresa, equipe, assinatura, nota fiscal, mensagens e suporte ficam desligados, e o link de pagamento avisa que é demonstração.
 
 Chave de API e token do Asaas não vão em variável de ambiente, nem no código, nem em arquivo. Elas são digitadas na página Plataforma e ficam cifradas no banco.

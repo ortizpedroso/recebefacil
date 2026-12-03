@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isPlatformOwner } from "./platform-owner";
+import { acceptsSimulatedViewer, isPlatformOwner } from "./platform-owner";
 
 const env = { PLATFORM_OWNER_EMAILS: " Dono@Plataforma.com.br , outra@pessoa.com " };
 const person = (viewerEmail: string) => ({ publicDemo: false, viewerEmail, simulatedViewer: false });
@@ -35,4 +35,12 @@ test("em produção o visitante simulado só é dono com a liberação local exp
   assert.equal(isPlatformOwner(simulated, { NODE_ENV: "production", RECEBEFACIL_LOCAL_OWNER: "1" }), true);
   assert.equal(isPlatformOwner(simulated, { NODE_ENV: "production", RECEBEFACIL_LOCAL_OWNER: "true" }), false);
   assert.equal(isPlatformOwner({ publicDemo: true, viewerEmail: "", simulatedViewer: true }, { NODE_ENV: "production", RECEBEFACIL_LOCAL_OWNER: "1" }), false);
+});
+
+test("em produção o visitante simulado só entra com a liberação local explícita", () => {
+  assert.equal(acceptsSimulatedViewer({ NODE_ENV: "development" }), true);
+  assert.equal(acceptsSimulatedViewer({}), true);
+  assert.equal(acceptsSimulatedViewer({ NODE_ENV: "production" }), false);
+  assert.equal(acceptsSimulatedViewer({ NODE_ENV: "production", RECEBEFACIL_LOCAL_OWNER: "true" }), false);
+  assert.equal(acceptsSimulatedViewer({ NODE_ENV: "production", RECEBEFACIL_LOCAL_OWNER: "1" }), true);
 });

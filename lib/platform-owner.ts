@@ -17,3 +17,9 @@ export function isPlatformOwner(viewer: OwnerView, env: Record<string, string | 
     .filter(Boolean);
   return owners.includes(email);
 }
+
+// Fora do Cursor e da Vercel, toda requisição sem cabeçalho vira o visitante simulado, com papel de dono da empresa.
+// Em produção isso entregaria a mesma conta a qualquer pessoa, então ele só vale com a liberação local explícita.
+export function acceptsSimulatedViewer(env: Record<string, string | undefined> = process.env): boolean {
+  return env.NODE_ENV !== "production" || env.RECEBEFACIL_LOCAL_OWNER === "1";
+}

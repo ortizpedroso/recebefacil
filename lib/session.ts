@@ -3,6 +3,7 @@ import { getIdentity } from "../cursor/identity";
 import { actorMember } from "./actor";
 import { type Role } from "./access";
 import { getDb, type DB } from "./db";
+import { acceptsSimulatedViewer } from "./platform-owner";
 import { type organizations } from "./schema";
 import { ensureOrganization } from "./tenant";
 
@@ -40,7 +41,7 @@ export async function requireSession(): Promise<Session> {
   const headerList = await headers();
   const identity = await getIdentity({ headers: { get: (name: string) => headerList.get(name) } });
   const db = await getDb();
-  if (!identity.verified) {
+  if (!identity.verified || (identity.simulated && !acceptsSimulatedViewer())) {
     const org = await ensureOrganization(db, "public:demonstracao", "Visitante");
     if (!org) throw new Error("Organização indisponível.");
     const { role, permissions } = await actorMember(db, org.id, "camila@exemplo.com");
