@@ -142,7 +142,7 @@ test("sem CPF ou CNPJ o pagamento pede o documento, e o documento digitado fica 
   assert.equal(fake.calls.length, 0, "nada saiu para o Asaas");
 
   await startCheckout(db, { chargeId, method: "pix", document: "39053344705" }, { fetch: fake.fetch, now: NOW });
-  assert.deepEqual(fake.callsTo("POST", /customers/)[0].body, { name: "Maria Souza", cpfCnpj: "39053344705", email: "maria@exemplo.com", mobilePhone: "11988771020" });
+  assert.deepEqual(fake.callsTo("POST", /customers/)[0].body, { name: "Maria Souza", cpfCnpj: "39053344705", email: "maria@exemplo.com", mobilePhone: "11988771020", notificationDisabled: true });
   const [saved] = await db.select().from(clients).where(eq(clients.id, client));
   assert.equal(saved.document, VALID_CPF);
   assert.equal(saved.kind, "pf");

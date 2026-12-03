@@ -141,6 +141,8 @@ export function fakeAsaas(options: Options = {}) {
       const found = customers.get(call.query.cpfCnpj ?? "");
       return json(200, { object: "list", data: found ? [{ id: found }] : [] });
     }
+    const customerUpdate = method === "POST" ? /^\/customers\/([^/]+)$/.exec(path) : null;
+    if (customerUpdate) return json(200, { object: "customer", id: decodeURIComponent(customerUpdate[1]), ...(call.body ?? {}) });
     if (method === "POST" && path === "/customers") {
       sequence += 1;
       const id = `cus_${prefix}${sequence}`;

@@ -151,7 +151,7 @@ const subscriptionListSchema = z.object({ data: z.array(subscriptionSchema) });
 const paymentListSchema = z.object({ data: z.array(paymentSchema) });
 const walletsSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) })) });
 const accountSchema = z.object({ name: text, company: text, tradingName: text, walletId: text });
-const customerSchema = z.object({ id: z.string().min(1) });
+const customerSchema = z.object({ id: z.string().min(1), notificationDisabled: z.boolean().optional() });
 const customersSchema = z.object({ data: z.array(customerSchema) });
 const pixSchema = z
   .object({ encodedImage: z.string().min(1), payload: z.string().min(1), expirationDate: text })
@@ -207,7 +207,8 @@ export type NewPayment = {
   split: SplitShare[];
 };
 export type NewSubscription = { customer: string; valueCents: Cents; nextDueDate: string; description: string; externalReference: string };
-export type NewCustomer = { name: string; cpfCnpj: string; email?: string; phone?: string };
+// silent liga notificationDisabled: o Asaas não manda e-mail, SMS nem WhatsApp pagos, porque a régua do app já cobra.
+export type NewCustomer = { name: string; cpfCnpj: string; email?: string; phone?: string; silent?: boolean };
 
 export type AsaasDeps = {
   apiKey: string;
@@ -357,12 +358,18 @@ export function createAsaasClient(deps: AsaasDeps) {
 
     async findOrCreateCustomer(input: NewCustomer): Promise<string> {
       const found = await request({ method: "GET", path: "/customers", query: { cpfCnpj: input.cpfCnpj, limit: "1" } }, customersSchema);
-      if (found.data[0]) return found.data[0].id;
+      const existing = found.data[0];
+      if (existing) {
+        if (input.silent && existing.notificationDisabled !== true) {
+          await request({ method: "POST", path: `/customers/${encodeURIComponent(existing.id)}`, body: { notificationDisabled: true } }, customerSchema);
+        }
+        return existing.id;
+      }
       const created = await request(
         {
           method: "POST",
           path: "/customers",
-          body: { name: input.name.slice(0, 100), cpfCnpj: input.cpfCnpj, ...(input.email ? { email: input.email } : {}), ...(input.phone ? { mobilePhone: input.phone } : {}) },
+          body: { name: input.name.slice(0, 100), cpfCnpj: input.cpfCnpj, ...(input.email ? { email: input.email } : {}), ...(input.phone ? { mobilePhone: input.phone } : {}), ...(input.silent ? { notificationDisabled: true } : {}) },
         },
         customerSchema,
       );

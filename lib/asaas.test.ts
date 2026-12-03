@@ -159,6 +159,18 @@ test("cliente achado pelo CPF é reaproveitado e o novo é criado com os contato
   assert.equal(fake.callsTo("POST", /customers/).length, 1);
 });
 
+test("cliente silencioso nasce sem notificações do Asaas, e o que já existia é silenciado uma vez", async () => {
+  const fake = fakeAsaas();
+  const client = clientFor(fake);
+  const created = await client.findOrCreateCustomer({ name: "Ana Lima", cpfCnpj: "52998224725", silent: true });
+  assert.equal(fake.callsTo("POST", /^\/customers$/)[0].body?.notificationDisabled, true);
+  const loud = await client.findOrCreateCustomer({ name: "Loja", cpfCnpj: "11444777000161" });
+  assert.equal(fake.callsTo("POST", /^\/customers$/)[1].body?.notificationDisabled, undefined, "a assinatura do lojista mantém os avisos");
+  assert.equal(await client.findOrCreateCustomer({ name: "Loja", cpfCnpj: "11444777000161", silent: true }), loud);
+  assert.deepEqual(fake.callsTo("POST", new RegExp(`^/customers/${loud}$`))[0].body, { notificationDisabled: true });
+  assert.notEqual(created, loud);
+});
+
 test("receber em dinheiro, desfazer e excluir falam com os endereços certos", async () => {
   const fake = fakeAsaas();
   const client = clientFor(fake);
