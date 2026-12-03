@@ -9,6 +9,7 @@ import { rowContext } from "@/lib/pay-link";
 import { homeKpis, listReceivables } from "@/lib/receivables";
 import { catalogItems, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
+import { DEFAULT_COMPANY_NAME } from "@/lib/onboarding";
 
 const plural = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
 
@@ -35,7 +36,7 @@ export default async function InicioPage() {
   return (
     <div className="space-y-5">
       <Title hint={`${month.charAt(0).toUpperCase()}${month.slice(1)} de ${today.slice(0, 4)} · hoje é ${formatDateBR(today)}`} action={<span className="hidden md:inline-flex"><Link href="/vendas/nova" className={buttonClass}>+ Nova venda</Link></span>}>
-        Olá, {org.tradeName}
+        Olá, {org.tradeName === DEFAULT_COMPANY_NAME ? session.userName.split(" ")[0] : org.tradeName}
       </Title>
 
       {allDone(steps) ? null : (

@@ -1,0 +1,103 @@
+import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
+import type { DB } from "./db";
+import { DomainError } from "./errors";
+import { userSessions, users } from "./schema";
+
+const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
+
+export const SESSION_COOKIE = "rf_session";
+export const SESSION_DAYS = 30;
+export const MIN_PASSWORD = 8;
+const KEY_LENGTH = 64;
+
+export type User = { id: string; email: string; name: string };
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scrypt(password, salt, KEY_LENGTH);
+  return `scrypt:${salt.toString("base64url")}:${key.toString("base64url")}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [scheme, salt, key] = stored.split(":");
+  if (scheme !== "scrypt" || !salt || !key) return false;
+  const expected = Buffer.from(key, "base64url");
+  const given = await scrypt(password, Buffer.from(salt, "base64url"), expected.length);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+// Quem não tem conta gasta o mesmo tempo de quem erra a senha, para o tempo de resposta não revelar quais e-mails existem.
+const DUMMY_HASH = hashPassword(randomBytes(12).toString("hex"));
+
+export async function createUser(db: DB, input: { name: string; email: string; password: string }): Promise<User> {
+  const name = input.name.trim();
+  const email = normalizeEmail(input.email);
+  if (name.length < 2) throw new DomainError("Informe seu nome.");
+  if (!EMAIL.test(email)) throw new DomainError("Informe um e-mail válido.");
+  if (input.password.length < MIN_PASSWORD) throw new DomainError(`A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`);
+  const [taken] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
+  if (taken) throw new DomainError("Já existe uma conta com este e-mail. Entre com sua senha.");
+  const user = { id: randomUUID(), email, name };
+  await db.insert(users).values({ ...user, passwordHash: await hashPassword(input.password), createdAt: new Date().toISOString() });
+  return user;
+}
+
+export async function authenticate(db: DB, emailInput: string, password: string): Promise<User | null> {
+  const email = normalizeEmail(emailInput);
+  const [row] = await db.select().from(users).where(sql`lower(${users.email}) = ${email}`);
+  if (!row) {
+    await verifyPassword(password, await DUMMY_HASH);
+    return null;
+  }
+  if (!(await verifyPassword(password, row.passwordHash))) return null;
+  return { id: row.id, email: row.email, name: row.name };
+}
+
+const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+// O cookie leva o token cru; o banco guarda só o hash, então um vazamento do banco não abre sessões.
+export async function createSession(db: DB, userId: string, now = new Date()): Promise<{ token: string; expiresAt: Date }> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await db.delete(userSessions).where(and(eq(userSessions.userId, userId), lt(userSessions.expiresAt, now.toISOString())));
+  await db.insert(userSessions).values({ id: randomUUID(), userId, tokenHash: tokenHash(token), expiresAt: expiresAt.toISOString(), createdAt: now.toISOString() });
+  return { token, expiresAt };
+}
+
+export async function userFromToken(db: DB, token: string | undefined, now = new Date()): Promise<User | null> {
+  if (!token) return null;
+  const [row] = await db
+    .select({ id: users.id, email: users.email, name: users.name })
+    .from(userSessions)
+    .innerJoin(users, eq(users.id, userSessions.userId))
+    .where(and(eq(userSessions.tokenHash, tokenHash(token)), gt(userSessions.expiresAt, now.toISOString())));
+  return row ?? null;
+}
+
+export async function endSession(db: DB, token: string | undefined): Promise<void> {
+  if (token) await db.delete(userSessions).where(eq(userSessions.tokenHash, tokenHash(token)));
+}
+
+// O e-mail ainda não é verificado. Por isso um e-mail da lista de donos só cria conta com o código do dono.
+export function ownerCodeOk(email: string, code: string, env: Record<string, string | undefined> = process.env): boolean {
+  const owners = (env.PLATFORM_OWNER_EMAILS ?? "").split(",").map(normalizeEmail).filter(Boolean);
+  if (!owners.includes(normalizeEmail(email))) return true;
+  const expected = env.PLATFORM_OWNER_CODE ?? "";
+  if (expected.length < 12) return false;
+  const a = Buffer.from(code.trim());
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export function isOwnerEmail(email: string, env: Record<string, string | undefined> = process.env): boolean {
+  const owners = (env.PLATFORM_OWNER_EMAILS ?? "").split(",").map(normalizeEmail).filter(Boolean);
+  return owners.includes(normalizeEmail(email));
+}

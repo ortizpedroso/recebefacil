@@ -83,8 +83,8 @@ export default async function PlanosPage() {
             prices={settings}
             feeBp={settings.platformFeeBp}
             cta={(code) => (
-              <Link href={`/assinatura?plano=${code}`} className={`${buttonClass} w-full`}>
-                Contratar
+              <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
+                Começar grátis
               </Link>
             )}
           />

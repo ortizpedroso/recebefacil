@@ -23,7 +23,13 @@ npm run build
 npm start
 ```
 
-`DATABASE_URL` aponta para o Postgres. O arquivo `cursor-app.json` pede esse banco na publicação.
+`DATABASE_URL` aponta para o Postgres.
+
+## Login
+
+Cada lojista cria a própria conta em `/criar-conta` com nome, e-mail e senha, e entra em `/entrar`. A senha é guardada com scrypt. A sessão é um cookie `rf_session` (`HttpOnly`, `Secure` em produção, `SameSite=Lax`, 30 dias), e o banco guarda só o hash do token. Entrar e criar conta aceitam até 10 tentativas por hora por IP. Quem chega sem sessão vê a demonstração pública, com o botão Criar conta grátis.
+
+O e-mail ainda não é confirmado. Por isso a pessoa convidada para a equipe de outra empresa não entra nela automaticamente, e não há recuperação de senha por e-mail. As duas coisas chegam quando houver um provedor de e-mail.
 
 ## Variáveis
 
@@ -31,11 +37,11 @@ npm start
 
 `RECEBEFACIL_SECRET` (mínimo de 32 caracteres) assina os links de pagamento e cifra as credenciais do Asaas guardadas no banco. Em produção ela é obrigatória. Trocá-la invalida os links já enviados e torna ilegíveis a chave e o token salvos, que o dono precisa informar de novo. No desenvolvimento, sem a variável, um segredo é gerado e guardado em `.secret` na pasta de dados.
 
-`PLATFORM_OWNER_EMAILS` lista, separados por vírgula, os e-mails que podem abrir a página Plataforma (sem diferenciar maiúsculas). Só vale para identidade verificada. No desenvolvimento local, o visitante simulado também é dono. Em produção nunca é, e a demonstração pública nunca é.
+`PLATFORM_OWNER_EMAILS` lista, separados por vírgula, os e-mails que podem abrir a página Plataforma (sem diferenciar maiúsculas). A demonstração pública nunca é dona.
+
+`PLATFORM_OWNER_CODE` (mínimo de 12 caracteres) protege esses e-mails. Como o e-mail ainda não é confirmado, uma conta com e-mail da lista só nasce se quem cria informar este código em "Sou o dono da plataforma". Sem a variável, esses e-mails não conseguem criar conta.
 
 `NEXT_PUBLIC_SITE_URL` é o endereço público do app, por exemplo `https://recebefacil.com.br`. Com ela, as prévias de link (Open Graph) usam endereço absoluto e o `robots.txt` aponta para o `sitemap.xml`. Sem ela, o sitemap sai vazio.
-
-`RECEBEFACIL_LOCAL_OWNER=1` só serve para rodar em produção fora do Cursor e da Vercel como conta única, atrás de um acesso que você controla. Sem ela, em produção, quem chega sem identidade verificada vê a demonstração pública, nunca a conta de dono.
 
 Na demonstração pública (visitante sem login), dados da empresa, equipe, assinatura, nota fiscal, mensagens e suporte ficam desligados, e o link de pagamento avisa que é demonstração.
 
@@ -49,8 +55,8 @@ A cobrança é criada na conta Asaas da plataforma. Um split manda para a cartei
 
 ### Configuração pelo dono da plataforma
 
-1. Defina `RECEBEFACIL_SECRET` e `PLATFORM_OWNER_EMAILS` e publique.
-2. Entre com um e-mail da lista, abra Mais e depois Plataforma.
+1. Defina `RECEBEFACIL_SECRET`, `PLATFORM_OWNER_EMAILS` e `PLATFORM_OWNER_CODE` e publique. Crie sua conta em `/criar-conta` com o e-mail da lista e o código.
+2. Abra Mais e depois Plataforma.
 3. Comece pelo ambiente Sandbox. Crie uma conta em `https://sandbox.asaas.com`, gere uma chave de API e cole no campo Chave de API. A chave de Sandbox tem `_hmlg_` e a de Produção tem `_prod_`. O app recusa salvar uma chave no ambiente errado.
 4. Clique em Gerar token, copie o token que aparece (ele só aparece uma vez) e salve.
 5. Ao salvar, o app consulta a conta no Asaas, guarda a carteira da plataforma e mostra o nome da conta e o ambiente. Se o Asaas recusar, a configuração fica salva e o motivo aparece em Testar a conexão. O botão Testar conexão confere de novo. Os lojistas só veem o modo Integrado quando chave, token e carteira estão prontos.

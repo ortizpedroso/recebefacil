@@ -483,3 +483,23 @@ export const receipts = pgTable(
   },
   (table) => [index("receipts_org").on(table.organizationId, table.createdAt)],
 );
+
+export const users = pgTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("user_sessions_token").on(table.tokenHash), index("user_sessions_user").on(table.userId)],
+);
