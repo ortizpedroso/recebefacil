@@ -159,16 +159,23 @@ test("cliente achado pelo CPF é reaproveitado e o novo é criado com os contato
   assert.equal(fake.callsTo("POST", /customers/).length, 1);
 });
 
-test("cliente silencioso nasce sem notificações do Asaas, e o que já existia é silenciado uma vez", async () => {
+test("cliente silencioso perde SMS e WhatsApp do Asaas, mantém o e-mail, e o lote só sai uma vez", async () => {
   const fake = fakeAsaas();
   const client = clientFor(fake);
   const created = await client.findOrCreateCustomer({ name: "Ana Lima", cpfCnpj: "52998224725", silent: true });
-  assert.equal(fake.callsTo("POST", /^\/customers$/)[0].body?.notificationDisabled, true);
+  assert.equal(fake.callsTo("POST", /^\/customers$/)[0].body?.notificationDisabled, undefined);
+  for (const notification of fake.notificationsOf.get(created) ?? []) {
+    assert.equal(notification.smsEnabledForCustomer, false);
+    assert.equal(notification.whatsappEnabledForCustomer, false);
+    assert.equal(notification.emailEnabledForCustomer, true, "o e-mail gratuito continua");
+  }
+  assert.deepEqual(Object.keys((fake.callsTo("PUT", /^\/notifications\/batch$/)[0].body as { notifications: object[] }).notifications[0]).sort(), ["id", "smsEnabledForCustomer", "whatsappEnabledForCustomer"]);
+
+  assert.equal(await client.findOrCreateCustomer({ name: "Ana Lima", cpfCnpj: "52998224725", silent: true }), created);
+  assert.equal(fake.callsTo("PUT", /^\/notifications\/batch$/).length, 1, "já silenciado não manda de novo");
+
   const loud = await client.findOrCreateCustomer({ name: "Loja", cpfCnpj: "11444777000161" });
-  assert.equal(fake.callsTo("POST", /^\/customers$/)[1].body?.notificationDisabled, undefined, "a assinatura do lojista mantém os avisos");
-  assert.equal(await client.findOrCreateCustomer({ name: "Loja", cpfCnpj: "11444777000161", silent: true }), loud);
-  assert.deepEqual(fake.callsTo("POST", new RegExp(`^/customers/${loud}$`))[0].body, { notificationDisabled: true });
-  assert.notEqual(created, loud);
+  assert.equal(fake.notificationsOf.has(loud), false, "a assinatura do lojista mantém os avisos");
 });
 
 test("receber em dinheiro, desfazer e excluir falam com os endereços certos", async () => {
