@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { BackToTop } from "@/components/back-to-top";
+import { Logo } from "@/components/logo";
 import { PlanCards } from "@/components/plan-cards";
 import { buttonClass, money, secondaryButtonClass } from "@/components/ui";
 import { TRIAL_DAYS } from "@/lib/billing";
@@ -54,17 +55,6 @@ function Phone({ src, alt, width, height, className = "" }: { src: string; alt: 
   );
 }
 
-function Logo() {
-  return (
-    <Link href="/" className="flex min-h-11 items-center gap-2 font-display text-lg font-bold text-slate-900">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white">
-        <Check className="h-5 w-5" strokeWidth={3} aria-hidden="true" />
-      </span>
-      RecebeFácil
-    </Link>
-  );
-}
-
 export default async function ConhecaPage() {
   const settings = await loadPlatformSettings(await getDb());
   const from = Math.min(settings.planGestaoCents, settings.planIntegradoCents);
@@ -75,7 +65,7 @@ export default async function ConhecaPage() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
-      <header className="border-b border-slate-100">
+      <header className="sticky top-0 z-30 border-b border-slate-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3">
           <Logo />
           <nav aria-label="Conta" className="flex items-center gap-1 text-sm font-semibold sm:gap-3">
@@ -169,11 +159,11 @@ export default async function ConhecaPage() {
               />
               <p className="mt-6 text-sm text-slate-500">As mensagens são de uma cobrança de exemplo de R$ 180,00, com multa de 2% e juros de 1% ao mês.</p>
             </div>
-            <ol className="space-y-4 rounded-2xl bg-[#e7ded3] p-4 sm:p-6" aria-label="Mensagens de lembrete de uma cobrança de exemplo">
+            <ol className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" aria-label="Mensagens de lembrete de uma cobrança de exemplo">
               {messages.map(({ stage, text }) => (
                 <li key={stage}>
                   <p className="mb-1 text-xs font-semibold text-slate-600">{WHEN[stage]}</p>
-                  <p className="max-w-[34rem] rounded-xl rounded-tl-none bg-white px-3.5 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-sm">{text}</p>
+                  <p className="max-w-[34rem] rounded-xl rounded-tl-none bg-teal-50 px-3.5 py-2.5 text-[15px] leading-relaxed text-slate-800 shadow-sm">{text}</p>
                 </li>
               ))}
             </ol>
@@ -241,7 +231,7 @@ export default async function ConhecaPage() {
         <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
           <p>
             RecebeFácil é um produto da{" "}
-            <a href="https://inovesw.com.br/" className="font-semibold text-slate-900 underline underline-offset-2">
+            <a href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-900 underline underline-offset-2">
               InoveSw
             </a>
             .
@@ -254,6 +244,7 @@ export default async function ConhecaPage() {
           </nav>
         </div>
       </footer>
+      <BackToTop />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { buttonClass, Title } from "@/components/ui";
 import { TRIAL_DAYS } from "@/lib/billing";
 import { getDb } from "@/lib/db";
 import { loadPlatformSettings } from "@/lib/platform-settings";
+import { requireSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -53,6 +54,7 @@ const FAQ = [
 ];
 
 export default async function PlanosPage() {
+  const signedIn = !(await requireSession()).publicDemo;
   const settings = await loadPlatformSettings(await getDb());
   return (
     <div className="space-y-8">
@@ -82,11 +84,17 @@ export default async function PlanosPage() {
           <PlanCards
             prices={settings}
             feeBp={settings.platformFeeBp}
-            cta={(code) => (
-              <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
-                Começar grátis
-              </Link>
-            )}
+            cta={(code) =>
+              signedIn ? (
+                <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>
+                  Contratar
+                </Link>
+              ) : (
+                <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
+                  Começar grátis
+                </Link>
+              )
+            }
           />
         </div>
       </section>
