@@ -54,7 +54,7 @@ export default async function ReceberPage({ searchParams }: { searchParams: Prom
           <>
             <span className="hidden md:inline-flex">
               <Link href="/vendas/nova" className={buttonClass}>
-                + Nova venda
+                + Cobrar
               </Link>
             </span>
             {canCreate ? <ChargeMenu clients={people} today={today} /> : null}

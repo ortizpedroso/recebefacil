@@ -70,7 +70,7 @@ export default async function ClientePage({ params, searchParams }: { params: Pr
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link href={`/vendas/nova?cliente=${client.id}`} className={buttonClass}>
-              + Nova venda
+              + Cobrar
             </Link>
             {whatsapp ? (
               <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={smallButtonClass}>

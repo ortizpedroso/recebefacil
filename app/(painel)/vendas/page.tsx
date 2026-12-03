@@ -31,7 +31,7 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
   for (const item of items) bySale.set(item.saleId, [...(bySale.get(item.saleId) ?? []), item]);
   return (
     <div className="space-y-4">
-      <Title hint={total === 0 ? "Nenhuma venda ainda." : `${total} venda${total === 1 ? "" : "s"}`} action={<Link href="/vendas/nova" className={buttonClass}>+ Nova venda</Link>}>
+      <Title hint={total === 0 ? "Nenhuma venda ainda." : `${total} venda${total === 1 ? "" : "s"}`} action={<Link href="/vendas/nova" className={buttonClass}>+ Cobrar</Link>}>
         Vendas
       </Title>
       {rows.length === 0 ? (

@@ -39,7 +39,7 @@ export default async function InicioPage() {
   ];
   return (
     <div className="space-y-5">
-      <Title hint={`${month.charAt(0).toUpperCase()}${month.slice(1)} de ${today.slice(0, 4)} · hoje é ${formatDateBR(today)}`} action={<span className="hidden md:inline-flex"><Link href="/vendas/nova" className={buttonClass}>+ Nova venda</Link></span>}>
+      <Title hint={`${month.charAt(0).toUpperCase()}${month.slice(1)} de ${today.slice(0, 4)} · hoje é ${formatDateBR(today)}`} action={<span className="hidden md:inline-flex"><Link href="/vendas/nova" className={buttonClass}>+ Cobrar</Link></span>}>
         Olá, {org.tradeName === DEFAULT_COMPANY_NAME ? session.userName.split(" ")[0] : org.tradeName}
       </Title>
 

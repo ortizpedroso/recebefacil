@@ -30,7 +30,7 @@ const moreNav = { href: "/configuracoes", label: "Configurações", icon: Settin
 const MORE_PAGES = ["/mais", "/recebimentos", "/plataforma", "/configuracoes", "/saque", "/equipe", "/ajuda", "/termos", "/privacidade"];
 
 const ROUTE_LABELS: [string, string][] = [
-  ["/vendas/nova", "Nova venda"],
+  ["/vendas/nova", "Cobrar"],
   ["/recibos", "Recibos"],
   ["/recibo", "Recibo"],
   ["/contratos", "Contrato"],
@@ -373,11 +373,11 @@ export function Shell({
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 md:hidden print:hidden" aria-label="Menu">
         <BottomLink href="/" label="Início" icon={Home} on={active("/")} />
         <BottomLink href="/receber" label="A receber" icon={Wallet} on={active("/receber")} badge={lateCount} />
-        <Link href="/produtos" className="relative flex flex-col items-center gap-0.5 text-[11px] font-semibold text-teal-800">
+        <Link href={newSaleHref} className="relative flex flex-col items-center gap-0.5 text-[11px] font-semibold text-teal-800">
           <span className="-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-teal-700 text-white shadow-lg">
-            <Package className="h-6 w-6" />
+            <Plus className="h-6 w-6" />
           </span>
-          Produtos
+          Cobrar
         </Link>
         <BottomLink href="/vendas" label="Vendas" icon={ShoppingCart} on={active("/vendas") && pathname !== "/vendas/nova"} />
         <BottomLink href="/mais" label="Configurações" icon={Settings} on={active("/mais")} />
