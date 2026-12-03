@@ -23,6 +23,8 @@ npm run build
 npm start
 ```
 
+Para subir na VPS da Hostinger com Docker, Postgres e HTTPS, siga `docs/deploy-vps.md`.
+
 `DATABASE_URL` aponta para o Postgres. Em produção, sem `DATABASE_URL` e sem `RECEBEFACIL_DATA`, o app não sobe, para não gravar num disco que some a cada deploy. As migrações rodam em toda subida, protegidas por um advisory lock, então duas instâncias subindo juntas não brigam.
 
 ## Login
