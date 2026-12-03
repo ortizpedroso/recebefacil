@@ -94,12 +94,12 @@ As dores do mercado estão em `docs/pesquisa-mercado.md`. A ordem abaixo junta o
 
 ### Agora (destrava o produto)
 
-1. **Cadastro e login próprios.** Sem isso nenhum lojista comum entra.
-2. **Botão único "Cobrar".** O quê, de quem e como (uma vez, parcelado, todo mês). No fim, link com "Enviar no WhatsApp".
-2.1 **Fila de hoje e régua em cinco etapas**, vindas do modelo `cobranca-automatica-com-i-a`. Funciona sem a API da Meta.
+1. **Cadastro e login próprios.** Feito: `/criar-conta` e `/entrar`.
+2. **Botão único "Cobrar".** Feito: o assistente de venda virou Cobrar e ocupa o centro da barra do celular. O quê, de quem e como (uma vez, parcelado, todo mês). No fim, link com "Enviar no WhatsApp".
+2.1 **Fila de hoje e régua em cinco etapas**, vindas do modelo `cobranca-automatica-com-i-a`. Feito, na tela inicial.
 3. **Assinatura que cobra sozinha.** Cartão salvo via assinatura do Asaas e Pix Automático, com o pagador podendo cancelar sozinho. Hoje a "Mensalidade" gera uma cobrança por mês para pagar à mão.
 4. **Taxa visível antes de cobrar.** Mostrar "você recebe R$ X em D+N" e, no cartão, a alternativa antecipada na tela de cobrança. "Taxa escondida" e "prazo inesperado" estão entre as maiores queixas.
-5. **Notificações do Asaas.** `findOrCreateCustomer` (`lib/asaas.ts`) não envia `notificationDisabled`. Se o padrão do Asaas for notificação paga ligada, a plataforma paga por SMS e WhatsApp que duplicam a régua própria. Confirmar na documentação do Asaas e decidir.
+5. **Notificações do Asaas.** Feito: o cliente que paga nasce com `notificationDisabled`. `findOrCreateCustomer` (`lib/asaas.ts`) não envia `notificationDisabled`. Se o padrão do Asaas for notificação paga ligada, a plataforma paga por SMS e WhatsApp que duplicam a régua própria. Confirmar na documentação do Asaas e decidir.
 
 ### Depois
 
