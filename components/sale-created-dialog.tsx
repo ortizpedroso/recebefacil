@@ -16,7 +16,7 @@ export function SaleCreatedDialog({ saleId, clientName, total, link, whatsapp, r
     if (!value) router.replace(`/vendas/${saleId}`, { scroll: false });
   }
   return (
-    <Modal open={open} onOpenChange={close} title="Venda criada" description={`${clientName} · ${total}`}>
+    <Modal open={open} onOpenChange={close} title="Cobrança criada" description={`${clientName} · ${total}`}>
       {link ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">O link de pagamento já está pronto. Envie para o cliente pagar.</p>
