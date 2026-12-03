@@ -69,3 +69,23 @@ Base desta revisão: leitura do código no commit `8f7fa5d`, testes (`npm test` 
 ## 4. Sobre a pasta `D:\21 SISTEMAS`
 
 Essa pasta fica no seu computador Windows. Nesta sessão não há computador conectado, então não consegui abrir os modelos. Para eu avaliar, conecte o computador pelo app do Claude (Configurações, Claude Code, Remote Control) e escolha uma pasta que não seja a raiz do disco, ou envie os arquivos para o repositório.
+
+## 5. O que entregar, cruzando a revisão com a pesquisa
+
+As dores do mercado estão em `docs/pesquisa-mercado.md`. A ordem abaixo junta o que falta no código com o que mais incomoda quem usa os concorrentes.
+
+### Agora (destrava o produto)
+
+1. **Cadastro e login próprios.** Sem isso nenhum lojista comum entra.
+2. **Botão único "Cobrar".** O quê, de quem e como (uma vez, parcelado, todo mês). No fim, link com "Enviar no WhatsApp".
+3. **Assinatura que cobra sozinha.** Cartão salvo via assinatura do Asaas e Pix Automático, com o pagador podendo cancelar sozinho. Hoje a "Mensalidade" gera uma cobrança por mês para pagar à mão.
+4. **Taxa visível antes de cobrar.** Mostrar "você recebe R$ X em D+N" na tela de cobrança. "Taxa escondida" e "prazo inesperado" estão entre as maiores queixas.
+5. **Notificações do Asaas.** `findOrCreateCustomer` (`lib/asaas.ts`) não envia `notificationDisabled`. Se o padrão do Asaas for notificação paga ligada, a plataforma paga por SMS e WhatsApp que duplicam a régua própria. Confirmar na documentação do Asaas e decidir.
+
+### Depois
+
+6. Cadastro guiado da subconta Asaas com checagem dos documentos antes de enviar, para reduzir reprovação e bloqueio.
+7. Home pública, páginas por intenção de busca, imagem de prévia no link de pagamento e JSON-LD.
+8. Rate limit compartilhado, CSP no app inteiro e confirmação extra no saque.
+9. Nota fiscal com assistente, depois que o Portal Nacional da NFS-e estabilizar.
+10. Consultar o INPI sobre o nome. A Conta Azul tem um produto chamado "Receba Fácil".
