@@ -78,7 +78,7 @@ export default async function InicioPage() {
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-bold text-slate-900">Precisa de atenção</h2>
           {kpis.late.count > late.length ? (
-            <Link href="/receber?filtro=atrasadas" className="text-sm font-semibold text-teal-700">
+            <Link href="/receber?filtro=atrasadas" className="-my-3 inline-block py-3 text-sm font-semibold text-teal-700">
               Ver todos os {kpis.late.count}
             </Link>
           ) : null}
@@ -89,7 +89,7 @@ export default async function InicioPage() {
       <section>
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-bold text-slate-900">Vence nos próximos 7 dias</h2>
-          <Link href="/receber?filtro=mes" className="text-sm font-semibold text-teal-700">
+          <Link href="/receber?filtro=mes" className="-my-3 inline-block py-3 text-sm font-semibold text-teal-700">
             Ver o mês
           </Link>
         </div>

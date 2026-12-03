@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "test": "tsx --test lib/*.test.ts",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "ux-audit": "node scripts/ux-audit.cjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",
@@ -37,6 +38,7 @@
     "@types/pg": "^8.15.6",
     "@types/react": "^19.2.6",
     "@types/react-dom": "^19.2.3",
+    "axe-core": "^4.14.1",
     "tailwindcss": "^4.1.17",
     "tsx": "^4.20.6",
     "typescript": "^5.9.3"

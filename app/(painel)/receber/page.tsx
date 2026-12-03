@@ -66,7 +66,7 @@ export default async function ReceberPage({ searchParams }: { searchParams: Prom
 
       <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filtro">
         {BUCKETS.map((bucket) => (
-          <Link key={bucket} href={href(bucket)} role="tab" aria-selected={bucket === active} className={`rounded-full border px-3.5 py-1.5 text-sm font-semibold ${bucket === active ? "border-slate-900 bg-slate-900 text-white" : "border-[#E2E8F0] bg-white text-slate-800 hover:border-slate-300"}`}>
+          <Link key={bucket} href={href(bucket)} role="tab" aria-selected={bucket === active} className={`inline-flex min-h-11 items-center rounded-full border px-3.5 py-1.5 text-sm font-semibold sm:min-h-0 ${bucket === active ? "border-slate-900 bg-slate-900 text-white" : "border-[#E2E8F0] bg-white text-slate-800 hover:border-slate-300"}`}>
             {BUCKET_LABELS[bucket]}
             <span className="ml-1.5 opacity-70">{counts[bucket]}</span>
           </Link>

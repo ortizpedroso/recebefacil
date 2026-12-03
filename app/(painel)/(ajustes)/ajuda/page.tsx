@@ -20,7 +20,7 @@ export default function AjudaPage() {
       <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
         {FAQS.map(([question, answer]) => (
           <details key={question} className="group px-4 py-3">
-            <summary className="cursor-pointer list-none font-semibold text-slate-900 marker:hidden">{question}</summary>
+            <summary className="cursor-pointer list-none py-2.5 font-semibold text-slate-900 marker:hidden">{question}</summary>
             <p className="mt-1.5 text-sm text-slate-600">{answer}</p>
           </details>
         ))}

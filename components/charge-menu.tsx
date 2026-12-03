@@ -80,7 +80,7 @@ export function ChargeMenu({ clients, today }: { clients: { id: string; name: st
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Menu label="Mais ações" className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-50" trigger={<MoreHorizontal className="h-4 w-4" />}>
+      <Menu label="Mais ações" className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 sm:h-9 sm:w-9 hover:bg-slate-50" trigger={<MoreHorizontal className="h-4 w-4" />}>
         <MenuItem onSelect={() => setOpen(true)}>Nova cobrança avulsa</MenuItem>
       </Menu>
       <Modal open={open} onOpenChange={setOpen} title="Nova cobrança avulsa" description="Uma cobrança que não vem de uma venda.">

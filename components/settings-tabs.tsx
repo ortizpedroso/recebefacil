@@ -21,7 +21,7 @@ export function SettingsTabs({ tabs }: { tabs: SettingsTab[] }) {
                 key={tab.href}
                 href={tab.href}
                 aria-current={on ? "page" : undefined}
-                className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${on ? "border-teal-700 font-semibold text-teal-800" : "border-transparent font-medium text-slate-500 hover:text-slate-900"}`}
+                className={`-mb-px flex min-h-11 items-center whitespace-nowrap border-b-2 px-3 py-2.5 text-sm ${on ? "border-teal-700 font-semibold text-teal-800" : "border-transparent font-medium text-slate-500 hover:text-slate-900"}`}
               >
                 {tab.label}
               </Link>

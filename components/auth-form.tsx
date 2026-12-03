@@ -30,7 +30,7 @@ export function AuthForm({ mode, action }: Props) {
       )}
       {creating ? (
         <details className="text-sm text-slate-600">
-          <summary className="cursor-pointer">Sou o dono da plataforma</summary>
+          <summary className="cursor-pointer py-2">Sou o dono da plataforma</summary>
           <div className="mt-2">
             <Field label="Código do dono">
               <input name="codigo" autoComplete="off" className={inputClass} />

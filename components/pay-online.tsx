@@ -152,7 +152,7 @@ function PixPanel({ token, view, onNew, onBack, onPaid }: { token: string; view:
           </CopyButton>
           <p className="text-sm text-slate-600">Abra o app do seu banco, escolha Pix copia e cola e cole o código. O valor já vai preenchido.</p>
           <details className="rounded-lg border border-slate-200 px-3 py-2 text-left">
-            <summary className="cursor-pointer text-sm font-semibold text-slate-700">Pagar por outro celular com QR Code</summary>
+            <summary className="cursor-pointer py-1.5 text-sm font-semibold text-slate-700">Pagar por outro celular com QR Code</summary>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`data:image/png;base64,${view.image}`} alt="QR Code do Pix" className="mx-auto mt-3 h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
           </details>

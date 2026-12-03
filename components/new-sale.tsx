@@ -350,7 +350,7 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
         <div className="h-16 lg:hidden" aria-hidden="true" />
       </div>
 
-      <aside className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm lg:sticky lg:top-20">
+      <aside aria-label="Resumo da cobrança" className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm lg:sticky lg:top-20">
         <h2 className="font-bold text-slate-900">Resumo</h2>
         {lines.length === 0 ? <p className="text-sm text-slate-500">Toque nos produtos para adicionar.</p> : null}
         <ul className="space-y-2">

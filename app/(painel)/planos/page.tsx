@@ -97,7 +97,7 @@ export default async function PlanosPage() {
         <div className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           {FAQ.map((item) => (
             <details key={item.question} className="group px-4 py-3.5">
-              <summary className="cursor-pointer list-none font-semibold text-slate-900 marker:hidden">{item.question}</summary>
+              <summary className="cursor-pointer list-none py-2.5 font-semibold text-slate-900 marker:hidden">{item.question}</summary>
               <p className="mt-2 text-sm text-slate-600">{item.answer}</p>
             </details>
           ))}
