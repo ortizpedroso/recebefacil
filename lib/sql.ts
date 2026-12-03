@@ -488,6 +488,10 @@ export const MIGRATION_STATEMENTS = [
     where o.viewer_key <> 'public:demonstracao' and not exists (select 1 from subscriptions s where s.organization_id = o.id)`,
   bestEffortUnique("create unique index if not exists subscriptions_organization on subscriptions (organization_id)"),
   // A régua ganhou as etapas de 7 e 15 dias de atraso.
-  "alter table reminder_log drop constraint if exists reminder_log_stage_check",
-  "alter table reminder_log add constraint reminder_log_stage_check check (stage in ('antes', 'no_dia', 'depois', 'atraso_7', 'atraso_15'))",
+  `do $$ begin
+    if not exists (select 1 from pg_constraint where conname = 'reminder_log_stage_check' and pg_get_constraintdef(oid) like '%atraso_15%') then
+      alter table reminder_log drop constraint if exists reminder_log_stage_check;
+      alter table reminder_log add constraint reminder_log_stage_check check (stage in ('antes', 'no_dia', 'depois', 'atraso_7', 'atraso_15'));
+    end if;
+  end $$`,
 ];
