@@ -20,6 +20,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "geist": "^1.9.2",
     "lucide-react": "^0.546.0",
     "next": "^16.0.7",
     "nodemailer": "^10.6.3",
