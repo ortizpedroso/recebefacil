@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { generateWebhookTokenAction, jevsKeyAction, savePlatformAction, saveWhatsAppAction, testPlatformConnectionAction } from "@/app/actions";
+import { generateWebhookTokenAction, savePlatformAction, saveWhatsAppAction, testPlatformConnectionAction } from "@/app/actions";
 import { maskMoney } from "@/lib/masks";
 import { formatPercentBp } from "@/lib/money";
 import type { PlatformSettingsView } from "@/lib/platform-settings";
@@ -89,57 +89,6 @@ function WhatsAppSection({ view, webhookUrl }: { view: PlatformSettingsView["wha
               Copiar
             </CopyButton>
           </div>
-        </div>
-      </form>
-    </Card>
-  );
-}
-
-function JevSection({ view }: { view: PlatformSettingsView["jevsApiKey"] }) {
-  const router = useRouter();
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-
-  return (
-    <Card>
-      <form
-        className="space-y-4"
-        autoComplete="off"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          const form = event.currentTarget;
-          setPending(true);
-          setError("");
-          const result = await jevsKeyAction(new FormData(form));
-          setPending(false);
-          if (!result.ok) {
-            setError(result.error);
-            return;
-          }
-          // A chave salva nunca volta para a tela.
-          form.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((input) => (input.value = ""));
-          toast("Chave do Jev salva.");
-          router.refresh();
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold text-slate-900">Jev (TypeSafe AI)</h2>
-          <span
-            data-testid="jev-status"
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${view.configured ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}
-          >
-            {view.configured ? "Configurado" : "Não configurado"}
-          </span>
-        </div>
-        <p className="text-sm text-slate-600">O Jev é o modelo de decisão da TypeSafe AI. Informe a chave para usar o Jev no RecebeFácil. Este campo é opcional e fica guardado na plataforma.</p>
-        <Field label="Chave da API do Jev (TypeSafe AI)" hint="opcional — deixe em branco para manter">
-          <input name="jevsApiKey" type="password" autoComplete="new-password" className={inputClass} placeholder={secretPlaceholder(view, "cole a chave de API do Jev")} />
-        </Field>
-        <FormError message={error} />
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className={buttonClass} disabled={pending}>
-            {pending ? "Salvando..." : "Salvar chave do Jev"}
-          </button>
         </div>
       </form>
     </Card>
@@ -261,8 +210,6 @@ export function PlatformForm({ view, webhookUrl, whatsappWebhookUrl, events }: {
           </div>
         </form>
       </Card>
-
-      <JevSection view={view.jevsApiKey} />
 
       <Card className="space-y-3">
         <h2 className="font-bold text-slate-900">Testar a conexão</h2>

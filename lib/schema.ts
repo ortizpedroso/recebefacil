@@ -411,9 +411,6 @@ export const platformSettings = pgTable("platform_settings", {
   whatsappPhoneNumberId: text("whatsapp_phone_number_id").notNull().default(""),
   whatsappAppSecretEnc: text("whatsapp_app_secret_enc").notNull().default(""),
   whatsappVerifyTokenEnc: text("whatsapp_verify_token_enc").notNull().default(""),
-  // Chave do Jev (TypeSafe AI). Opcional; fica cifrada em repouso, como as demais credenciais da plataforma.
-  jevsApiKeyEnc: text("jevs_api_key_enc").notNull().default(""),
-  jevsApiKeyHint: text("jevs_api_key_hint").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),
 });

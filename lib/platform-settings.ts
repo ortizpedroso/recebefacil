@@ -36,7 +36,6 @@ export type PlatformSettingsView = {
   updatedBy: string;
   ready: boolean;
   whatsapp: WhatsAppView;
-  jevsApiKey: SecretView;
 };
 
 // O WhatsApp só diz se cada peça existe. O phone_number_id é um identificador público da Meta, não um segredo.
@@ -84,7 +83,6 @@ export function platformSettingsView(row: PlatformSettingsRow): PlatformSettings
     updatedBy: row.updatedBy,
     ready: platformReady(row),
     whatsapp: whatsAppView(row),
-    jevsApiKey: { configured: Boolean(row.jevsApiKeyEnc), hint: row.jevsApiKeyHint },
   };
 }
 
@@ -96,27 +94,6 @@ export async function loadPlatformSettings(db: DB): Promise<PlatformSettingsRow>
   const [row] = await db.select().from(platformSettings).where(eq(platformSettings.id, "default"));
   if (!row) throw new Error("Configuração da plataforma indisponível.");
   return row;
-}
-
-// Chave do Jev (TypeSafe AI): opcional e cifrada em repouso. Sem chave legível, o Jev não é chamado.
-export async function loadJevApiKey(db: DB): Promise<string> {
-  const { jevsApiKeyEnc } = await loadPlatformSettings(db);
-  if (!jevsApiKeyEnc) return "";
-  try {
-    return decryptSecret(jevsApiKeyEnc);
-  } catch (error) {
-    if (error instanceof SecretUnreadableError) return "";
-    throw error;
-  }
-}
-
-export async function saveJevApiKey(db: DB, apiKey: string, updatedBy: string, now: Date = new Date()): Promise<void> {
-  await loadPlatformSettings(db);
-  const key = apiKey.trim();
-  await db
-    .update(platformSettings)
-    .set({ jevsApiKeyEnc: encryptSecret(key), jevsApiKeyHint: key.slice(-4), updatedAt: now.toISOString(), updatedBy })
-    .where(eq(platformSettings.id, "default"));
 }
 
 export type PlatformSettingsInput = {
