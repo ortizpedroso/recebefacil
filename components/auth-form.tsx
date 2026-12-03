@@ -23,6 +23,11 @@ export function AuthForm({ mode, action }: Props) {
       <Field label="Senha" hint={creating ? "Pelo menos 8 caracteres." : undefined}>
         <input name="senha" type="password" required minLength={creating ? 8 : 1} autoComplete={creating ? "new-password" : "current-password"} className={inputClass} />
       </Field>
+      {creating ? null : (
+        <p className="-mt-2 text-right text-sm">
+          <Link href="/esqueci-senha" className="text-teal-800 hover:underline">Esqueci a senha</Link>
+        </p>
+      )}
       {creating ? (
         <details className="text-sm text-slate-600">
           <summary className="cursor-pointer">Sou o dono da plataforma</summary>

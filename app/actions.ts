@@ -26,6 +26,7 @@ import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets, type ReminderStage } from "../lib/schema";
 import { markReminderSent, STAGES } from "../lib/reminder";
+import { saveEmailForm, sendEmail } from "../lib/mailer";
 import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
@@ -737,5 +738,29 @@ export async function markReminderSentAction(chargeId: string, stage: string) {
     return { ok: true as const };
   } catch (error) {
     return fail(error);
+  }
+}
+
+// O e-mail que envia é da plataforma: só o dono grava. Senha em branco mantém a salva.
+export async function saveEmailAction(formData: FormData) {
+  try {
+    const { db, viewerEmail, userName } = await owner();
+    await saveEmailForm(db, Object.fromEntries(formData), viewerEmail || userName);
+    revalidatePath("/plataforma");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function testEmailAction() {
+  try {
+    const { db, viewerEmail } = await owner();
+    await sendEmail(db, { to: viewerEmail, subject: "Teste de e-mail do RecebeFácil", text: "Se você recebeu esta mensagem, o envio de e-mail da plataforma está funcionando." });
+    return { ok: true as const };
+  } catch (error) {
+    if (error instanceof DomainError || error instanceof AsaasError) return fail(error);
+    console.error(error);
+    return { ok: false as const, error: `O servidor de e-mail recusou: ${error instanceof Error ? error.message.slice(0, 160) : "erro desconhecido"}. Confira servidor, porta, e-mail e senha.` };
   }
 }

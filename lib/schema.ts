@@ -411,6 +411,11 @@ export const platformSettings = pgTable("platform_settings", {
   whatsappPhoneNumberId: text("whatsapp_phone_number_id").notNull().default(""),
   whatsappAppSecretEnc: text("whatsapp_app_secret_enc").notNull().default(""),
   whatsappVerifyTokenEnc: text("whatsapp_verify_token_enc").notNull().default(""),
+  smtpHost: text("smtp_host").notNull().default(""),
+  smtpPort: integer("smtp_port").notNull().default(465),
+  smtpUser: text("smtp_user").notNull().default(""),
+  smtpPasswordEnc: text("smtp_password_enc").notNull().default(""),
+  smtpFromName: text("smtp_from_name").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),
 });
@@ -502,4 +507,17 @@ export const userSessions = pgTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("user_sessions_token").on(table.tokenHash), index("user_sessions_user").on(table.userId)],
+);
+
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("password_resets_token").on(table.tokenHash)],
 );

@@ -29,7 +29,15 @@ npm start
 
 Cada lojista cria a própria conta em `/criar-conta` com nome, e-mail e senha, e entra em `/entrar`. A senha é guardada com scrypt. A sessão é um cookie `rf_session` (`HttpOnly`, `Secure` em produção, `SameSite=Lax`, 30 dias), e o banco guarda só o hash do token. Entrar e criar conta aceitam até 10 tentativas por hora por IP. Quem chega sem sessão vê a demonstração pública, com o botão Criar conta grátis.
 
-O e-mail ainda não é confirmado. Por isso a pessoa convidada para a equipe de outra empresa não entra nela automaticamente, e não há recuperação de senha por e-mail. As duas coisas chegam quando houver um provedor de e-mail.
+Quem esqueceu a senha pede um link em `/esqueci-senha`. O link vale uma vez, por 60 minutos, e trocar a senha encerra todas as sessões abertas. O link usa só `APP_ORIGIN` (ou `NEXT_PUBLIC_SITE_URL`), nunca o cabeçalho Host da requisição, que quem pede pode forjar. Em produção, sem uma das duas, a recuperação fica desligada.
+
+O e-mail ainda não é confirmado no cadastro. Por isso a pessoa convidada para a equipe de outra empresa ainda não entra nela automaticamente.
+
+## E-mail
+
+O app envia e-mail por SMTP com a caixa de e-mail da plataforma. O dono preenche em Mais, Plataforma, E-mail: servidor, porta (465 com SSL ou 587 com STARTTLS), endereço que envia, senha e nome de quem envia. A senha fica cifrada no banco. O botão Enviar e-mail de teste manda uma mensagem para o e-mail do dono.
+
+Na Hostinger, crie uma caixa como `nao-responda@seudominio.com.br` no hPanel e use `smtp.hostinger.com`, porta 465. A Hostinger proíbe envio em massa e limita o envio diário por plano, então este e-mail serve para recuperação de senha e avisos, não para campanhas.
 
 ## Variáveis
 

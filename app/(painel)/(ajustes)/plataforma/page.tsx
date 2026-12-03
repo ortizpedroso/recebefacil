@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
+import { EmailSettingsForm } from "@/components/email-settings-form";
 import { PlatformForm } from "@/components/platform-form";
+import { emailView } from "@/lib/mailer";
 import { Card, Table } from "@/components/ui";
 import { WEBHOOK_EVENTS_TO_ENABLE } from "@/lib/asaas-webhook";
 import { listSubscribers, PLAN_LABEL, STATE_LABEL } from "@/lib/billing";
@@ -14,12 +16,14 @@ export const dynamic = "force-dynamic";
 export default async function PlataformaPage() {
   const session = await requireSession();
   if (!isPlatformOwner(session)) notFound();
-  const view = platformSettingsView(await loadPlatformSettings(session.db));
+  const settings = await loadPlatformSettings(session.db);
+  const view = platformSettingsView(settings);
   const origin = await requestOrigin();
   const subscribers = await listSubscribers(session.db, todayIn("America/Sao_Paulo"));
   return (
     <div className="space-y-4">
       <PlatformForm view={view} webhookUrl={`${origin}/api/webhooks/asaas`} whatsappWebhookUrl={`${origin}/api/webhooks/whatsapp`} events={WEBHOOK_EVENTS_TO_ENABLE} />
+      <EmailSettingsForm view={emailView(settings)} ownerEmail={session.viewerEmail} />
       <Card className="space-y-2 text-sm text-slate-700">
         <h2 className="font-bold text-slate-900">Subcontas e saques dos lojistas</h2>
         <p>Os lojistas abrem a conta de recebimento pela chave desta plataforma. Peça ao Asaas para liberar a criação de subcontas na sua conta antes de usar em produção.</p>

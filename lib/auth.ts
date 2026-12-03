@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
-import { userSessions, users } from "./schema";
+import { passwordResets, userSessions, users } from "./schema";
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -100,4 +100,55 @@ export function ownerCodeOk(email: string, code: string, env: Record<string, str
 export function isOwnerEmail(email: string, env: Record<string, string | undefined> = process.env): boolean {
   const owners = (env.PLATFORM_OWNER_EMAILS ?? "").split(",").map(normalizeEmail).filter(Boolean);
   return owners.includes(normalizeEmail(email));
+}
+
+export const RESET_MINUTES = 60;
+
+// Devolve o link só para quem tem conta; quem chama responde igual nos dois casos, para não revelar quais e-mails existem.
+export async function createPasswordReset(db: DB, emailInput: string, origin: string, now = new Date()): Promise<{ user: User; link: string } | null> {
+  const email = normalizeEmail(emailInput);
+  const [row] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(sql`lower(${users.email}) = ${email}`);
+  if (!row) return null;
+  const token = randomBytes(32).toString("base64url");
+  await db.delete(passwordResets).where(eq(passwordResets.userId, row.id));
+  await db.insert(passwordResets).values({
+    id: randomUUID(),
+    userId: row.id,
+    tokenHash: tokenHash(token),
+    expiresAt: new Date(now.getTime() + RESET_MINUTES * 60 * 1000).toISOString(),
+    createdAt: now.toISOString(),
+  });
+  return { user: row, link: `${origin.replace(/\/$/, "")}/redefinir-senha?token=${token}` };
+}
+
+export function resetEmailText(name: string, link: string): string {
+  return [
+    `Olá, ${name.split(" ")[0]}!`,
+    "",
+    "Recebemos um pedido para trocar a senha da sua conta no RecebeFácil.",
+    `Para criar uma senha nova, abra este link em até ${RESET_MINUTES} minutos:`,
+    link,
+    "",
+    "Se não foi você, ignore este e-mail. Sua senha continua a mesma.",
+  ].join("\n");
+}
+
+// O link vale uma vez. Trocar a senha encerra todas as sessões abertas, inclusive a de quem tinha a senha antiga.
+export async function resetPassword(db: DB, token: string, password: string, now = new Date()): Promise<User> {
+  if (password.length < MIN_PASSWORD) throw new DomainError(`A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`);
+  const [reset] = await db
+    .select()
+    .from(passwordResets)
+    .where(and(eq(passwordResets.tokenHash, tokenHash(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, now.toISOString())));
+  if (!reset) throw new DomainError("Este link expirou ou já foi usado. Peça um novo.");
+  const claimed = await db
+    .update(passwordResets)
+    .set({ usedAt: now.toISOString() })
+    .where(and(eq(passwordResets.id, reset.id), isNull(passwordResets.usedAt)))
+    .returning({ id: passwordResets.id });
+  if (claimed.length === 0) throw new DomainError("Este link expirou ou já foi usado. Peça um novo.");
+  await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, reset.userId));
+  await db.delete(userSessions).where(eq(userSessions.userId, reset.userId));
+  const [user] = await db.select({ id: users.id, email: users.email, name: users.name }).from(users).where(eq(users.id, reset.userId));
+  return user;
 }

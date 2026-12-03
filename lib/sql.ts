@@ -368,6 +368,11 @@ alter table platform_settings add column if not exists whatsapp_access_token_enc
 alter table platform_settings add column if not exists whatsapp_phone_number_id text not null default '';
 alter table platform_settings add column if not exists whatsapp_app_secret_enc text not null default '';
 alter table platform_settings add column if not exists whatsapp_verify_token_enc text not null default '';
+alter table platform_settings add column if not exists smtp_host text not null default '';
+alter table platform_settings add column if not exists smtp_port integer not null default 465;
+alter table platform_settings add column if not exists smtp_user text not null default '';
+alter table platform_settings add column if not exists smtp_password_enc text not null default '';
+alter table platform_settings add column if not exists smtp_from_name text not null default '';
 create table if not exists users (
   id text primary key,
   email text not null,
@@ -385,6 +390,15 @@ create table if not exists user_sessions (
 );
 create unique index if not exists user_sessions_token on user_sessions (token_hash);
 create index if not exists user_sessions_user on user_sessions (user_id);
+create table if not exists password_resets (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  token_hash text not null,
+  expires_at text not null,
+  used_at text,
+  created_at text not null
+);
+create unique index if not exists password_resets_token on password_resets (token_hash);
 create table if not exists reminder_log (
   id text primary key,
   organization_id text not null references organizations(id),
