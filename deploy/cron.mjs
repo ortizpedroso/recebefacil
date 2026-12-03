@@ -28,5 +28,18 @@ async function tick() {
   }
 }
 
+// O app sobe junto com o agendador e leva alguns segundos para aceitar conexões.
+async function waitForApp() {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try {
+      await fetch(base + "/");
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+}
+
+await waitForApp();
 await tick();
 setInterval(tick, 60 * 60 * 1000);

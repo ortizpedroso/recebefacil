@@ -44,6 +44,8 @@ services:
 
   cron:
     image: recebefacil-app
+    # A imagem é construída pelo serviço app. Sem isto, o "up --build" tenta baixá-la da internet e falha.
+    pull_policy: never
     restart: unless-stopped
     env_file: .env
     environment:
