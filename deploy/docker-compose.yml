@@ -1,4 +1,6 @@
-# Produção na VPS: app, Postgres, HTTPS automático (Caddy), agendador e backup diário.
+# Produção na VPS: app, Postgres, agendador e backup diário.
+# O HTTPS fica com o Caddy do eventosbr, dono das portas 80 e 443. Só o app entra na rede dele, com o nome
+# recebefacil_app. O banco, o agendador e o backup ficam numa rede só do RecebeFácil.
 # Uso, dentro desta pasta: docker compose up -d --build
 name: recebefacil
 
@@ -12,6 +14,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no deploy/.env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks:
+      interna:
+        # Nome único: na rede do eventosbr também existe um "db", e o app enxerga as duas redes.
+        aliases: [recebefacil_db]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U recebefacil -d recebefacil"]
       interval: 5s
@@ -21,38 +27,30 @@ services:
   app:
     build: ..
     image: recebefacil-app
+    container_name: recebefacil_app
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgres://recebefacil:${POSTGRES_PASSWORD}@db:5432/recebefacil
-      APP_ORIGIN: https://${APP_DOMAIN}
+      DATABASE_URL: postgres://recebefacil:${POSTGRES_PASSWORD}@recebefacil_db:5432/recebefacil
+      APP_ORIGIN: https://${APP_DOMAIN:?Defina APP_DOMAIN no deploy/.env}
       NEXT_PUBLIC_SITE_URL: https://${APP_DOMAIN}
       TRUSTED_PROXY_HOPS: "1"
+    networks:
+      - interna
+      - borda
     depends_on:
       db:
         condition: service_healthy
-
-  caddy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no deploy/.env}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      - app
 
   cron:
     image: recebefacil-app
     restart: unless-stopped
     env_file: .env
+    environment:
+      CRON_TARGET: http://recebefacil_app:3000
     command: ["node", "cron.mjs"]
+    networks:
+      - interna
     depends_on:
       - app
 
@@ -65,11 +63,17 @@ services:
       - ./backups:/backups
       - ./backup.sh:/backup.sh:ro
     entrypoint: ["/bin/sh", "/backup.sh"]
+    networks:
+      - interna
     depends_on:
       db:
         condition: service_healthy
 
+networks:
+  interna:
+  borda:
+    external: true
+    name: eventosbr_eventosbr_internal
+
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:
