@@ -1,6 +1,6 @@
 # Produção na VPS da Hostinger
 
-O RecebeFácil roda em `https://recebefacil.inovesw.com.br`, na mesma VPS do eventosbr, que está em produção. O guia foi escrito para não mexer no eventosbr além de um bloco no Caddyfile dele.
+O RecebeFácil roda em `https://recebefacil.inovesw.com.br`, na mesma VPS do eventosbr, que está em produção. O guia não mexe no eventosbr.
 
 | Container | O que faz |
 | --- | --- |
@@ -11,7 +11,7 @@ O RecebeFácil roda em `https://recebefacil.inovesw.com.br`, na mesma VPS do eve
 
 O HTTPS fica com a borda comum dos SaaS da InoveSw (`/opt/borda`), um Caddy dono das portas 80 e 443 com um arquivo por SaaS. Só o container do app entra na rede `borda`, com o nome `recebefacil_app`. O banco, o agendador e o backup ficam numa rede só do RecebeFácil. O banco atende pelo nome `recebefacil_db`, para não se confundir com o `db` de outro SaaS.
 
-Enquanto a borda não existir, o passo 7 usa o Caddy do eventosbr. A migração para a borda está em andamento.
+A borda precisa estar no ar antes do passo 7. Ela fica no repositório `inovesw-borda`, que tem o passo a passo da troca.
 
 ## 1. DNS
 
@@ -80,9 +80,9 @@ docker compose logs -f app
 
 O app está pronto quando o log mostrar `Ready`. Até o passo 7, ele ainda não aparece no endereço público.
 
-## 7. Ligar o domínio no Caddy do eventosbr
+## 7. Ligar o domínio na borda
 
-O Caddyfile do eventosbr está no Git dele, e o `scripts/deploy-vps.sh` do eventosbr restaura o arquivo a cada deploy. Por isso o bloco abaixo precisa entrar no repositório do eventosbr, na seção de sites de outros apps, e não só na VPS:
+O arquivo `sites/recebefacil.caddy` do repositório `inovesw-borda` já aponta o domínio para o app:
 
 ```
 recebefacil.inovesw.com.br {
@@ -91,27 +91,16 @@ recebefacil.inovesw.com.br {
 }
 ```
 
-Um bloco com o domínio explícito vence o bloco genérico `https://` dos organizadores. Sem ele, a API do eventosbr nega o certificado.
-
-Depois do commit no eventosbr, traga o arquivo para a VPS do jeito de sempre e confira se o container do Caddy já enxerga o bloco:
+Na VPS, traga a versão nova da borda e recarregue. O `recarregar.sh` valida antes e não derruba conexões:
 
 ```bash
-docker exec eventosbr-caddy-1 grep -A3 recebefacil /etc/caddy/Caddyfile
-```
-
-O Caddyfile entra no container como um arquivo montado. Quando o Git troca o arquivo, o container às vezes continua vendo a versão antiga. Se o `grep` não mostrar o bloco, não recarregue. Me avise, porque aí a troca pede recriar o container do Caddy, o que tira o eventosbr do ar por alguns segundos.
-
-Se o bloco aparecer, valide e recarregue. O `reload` só é aplicado se a validação passar e não derruba conexões:
-
-```bash
-docker exec eventosbr-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-docker exec eventosbr-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+cd /opt/borda && git pull && ./scripts/recarregar.sh
 ```
 
 Acompanhe o certificado:
 
 ```bash
-docker logs --since 5m eventosbr-caddy-1 2>&1 | grep -i recebefacil
+docker logs --since 5m borda-caddy 2>&1 | grep -i recebefacil
 ```
 
 Quando aparecer `certificate obtained successfully`, abra `https://recebefacil.inovesw.com.br`. Confira também que `https://eventosbr.app.br` continua normal.
@@ -151,8 +140,8 @@ docker compose exec -T db pg_restore -U recebefacil -d recebefacil --clean --if-
 
 | Sintoma | Onde olhar |
 | --- | --- |
-| O site não abre | `docker compose ps` e `docker logs eventosbr-caddy-1`. Confira se o DNS aponta para 187.77.240.125 |
-| Erro no certificado | Falta o bloco do domínio no Caddyfile do eventosbr, ou o Caddy não recarregou |
-| Erro 502 só no RecebeFácil | O container `recebefacil_app` está parado ou fora da rede `eventosbr_eventosbr_internal` |
+| O site não abre | `docker compose ps` e `docker logs borda-caddy`. Confira se o DNS aponta para 187.77.240.125 |
+| Erro no certificado | Falta `sites/recebefacil.caddy` em `/opt/borda`, ou a borda não recarregou |
+| Erro 502 só no RecebeFácil | O container `recebefacil_app` está parado ou fora da rede `borda` (`docker network inspect borda`) |
 | Erro 500 | `docker compose logs app` |
 | Lembretes ou baixas do Asaas parados | `docker compose logs cron` |
