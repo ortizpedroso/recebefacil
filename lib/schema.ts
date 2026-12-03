@@ -415,7 +415,7 @@ export const platformSettings = pgTable("platform_settings", {
   updatedBy: text("updated_by").notNull().default(""),
 });
 
-export type ReminderStage = "antes" | "no_dia" | "depois";
+export type ReminderStage = "antes" | "no_dia" | "depois" | "atraso_7" | "atraso_15";
 export type ReminderStatus = "pendente" | "enviado" | "entregue" | "lido" | "falhou";
 
 // Um lembrete por cobrança e etapa (índice único): é o que impede o envio em dobro.

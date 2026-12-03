@@ -389,7 +389,7 @@ create table if not exists reminder_log (
   id text primary key,
   organization_id text not null references organizations(id),
   charge_id text not null,
-  stage text not null check (stage in ('antes', 'no_dia', 'depois')),
+  stage text not null,
   status text not null default 'pendente' check (status in ('pendente', 'enviado', 'entregue', 'lido', 'falhou')),
   attempts integer not null default 0 check (attempts >= 0),
   message_id text,
@@ -473,4 +473,7 @@ export const MIGRATION_STATEMENTS = [
     from organizations o
     where o.viewer_key <> 'public:demonstracao' and not exists (select 1 from subscriptions s where s.organization_id = o.id)`,
   bestEffortUnique("create unique index if not exists subscriptions_organization on subscriptions (organization_id)"),
+  // A régua ganhou as etapas de 7 e 15 dias de atraso.
+  "alter table reminder_log drop constraint if exists reminder_log_stage_check",
+  "alter table reminder_log add constraint reminder_log_stage_check check (stage in ('antes', 'no_dia', 'depois', 'atraso_7', 'atraso_15'))",
 ];

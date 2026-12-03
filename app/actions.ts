@@ -24,7 +24,8 @@ import { cancelPlan, choosePlan } from "../lib/subscription";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
-import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets } from "../lib/schema";
+import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets, type ReminderStage } from "../lib/schema";
+import { markReminderSent, STAGES } from "../lib/reminder";
 import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
@@ -721,6 +722,18 @@ export async function supportAction(formData: FormData) {
     if (contact.length < 3 || message.length < 5) return { ok: false as const, error: "Informe contato e mensagem." };
     await db.insert(supportTickets).values({ id: crypto.randomUUID(), organizationId: org.id, contact, message, createdAt: new Date().toISOString() });
     revalidatePath("/ajuda");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function markReminderSentAction(chargeId: string, stage: string) {
+  try {
+    const { db, org } = await allow("cobrancas.contatar");
+    if (!STAGES.some((entry) => entry.stage === stage)) throw new DomainError("Etapa desconhecida.");
+    await markReminderSent(db, org.id, String(chargeId), stage as ReminderStage, new Date());
+    revalidatePath("/");
     return { ok: true as const };
   } catch (error) {
     return fail(error);

@@ -9,6 +9,9 @@ import { rowContext } from "@/lib/pay-link";
 import { homeKpis, listReceivables } from "@/lib/receivables";
 import { catalogItems, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
+import { canMember } from "@/lib/access";
+import { reminderQueue } from "@/lib/reminder";
+import { ReminderQueue } from "@/components/reminder-queue";
 import { DEFAULT_COMPANY_NAME } from "@/lib/onboarding";
 
 const plural = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
@@ -26,6 +29,7 @@ export default async function InicioPage() {
     db.select({ total: count() }).from(catalogItems).where(eq(catalogItems.organizationId, org.id)),
     db.select({ total: count() }).from(sales).where(eq(sales.organizationId, org.id)),
   ]);
+  const queue = canMember(session, "cobrancas.contatar") ? await reminderQueue(db, org, today, context.origin) : [];
   const steps = onboardingSteps({ tradeName: org.tradeName, pixKey: org.pixKey, products: Number(products?.total ?? 0), sales: Number(salesCount?.total ?? 0) });
   const month = kpis.monthLabel;
   const cards = [
@@ -57,6 +61,8 @@ export default async function InicioPage() {
           </ul>
         </Card>
       )}
+
+      <ReminderQueue items={queue.map(({ chargeId, clientName, whatsapp, stage, label, message }) => ({ chargeId, clientName, whatsapp, stage, label, message }))} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {cards.map((card) => (
