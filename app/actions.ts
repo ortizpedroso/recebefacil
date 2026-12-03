@@ -2,7 +2,8 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { allowedInDemo, canMember, type Permission } from "../lib/access";
+import { canMember, type Permission } from "../lib/access";
+import { DEMO_READ_ONLY } from "../lib/onboarding";
 import { AsaasError } from "../lib/asaas";
 import { linkMerchantAccount, setReceivingMode, unlinkMerchantAccount } from "../lib/asaas-merchant";
 import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
@@ -24,7 +25,9 @@ import { cancelPlan, choosePlan } from "../lib/subscription";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
-import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets } from "../lib/schema";
+import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets, type ReminderStage } from "../lib/schema";
+import { markReminderSent, STAGES, unmarkReminderSent } from "../lib/reminder";
+import { saveEmailForm, sendEmail } from "../lib/mailer";
 import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
@@ -32,7 +35,7 @@ import { issueFiscalDocument } from "../lib/fiscal";
 import { eraseLead } from "../lib/lead";
 import { eraseClient } from "../lib/privacy";
 import { loadPlatformSettings } from "../lib/platform-settings";
-import { insertCatalog, insertClient, resetOrganization, updateCatalog, updateClient } from "../lib/tenant";
+import { insertCatalog, insertClient, updateCatalog, updateClient } from "../lib/tenant";
 import { isBrazilZone } from "../lib/zones";
 
 function fail(error: unknown) {
@@ -45,7 +48,7 @@ async function allow(permission: Permission) {
   const session = await requireSession();
   // O papel decide; as permissões extras do membro (hoje só "Fazer recibo") somam por cima.
   if (!canMember(session, permission)) throw new DomainError("Seu papel não pode fazer esta ação.");
-  if (session.publicDemo && !allowedInDemo(permission)) throw new DomainError("Na demonstração esta ação fica desligada. Entre com a sua conta para usar.");
+  if (session.publicDemo) throw new DomainError(DEMO_READ_ONLY);
   return session;
 }
 
@@ -380,13 +383,6 @@ export async function endSubscriptionAction(saleId: string) {
   } catch (error) {
     return fail(error);
   }
-}
-
-export async function resetDemoAction() {
-  const { db, org, userName, publicDemo } = await allow("demo.resetar");
-  if (!publicDemo) throw new DomainError("Só a demonstração pública pode ser restaurada.");
-  await resetOrganization(db, org.id, userName);
-  revalidatePath("/", "layout");
 }
 
 export async function companyAction(formData: FormData) {
@@ -724,5 +720,41 @@ export async function supportAction(formData: FormData) {
     return { ok: true as const };
   } catch (error) {
     return fail(error);
+  }
+}
+
+export async function markReminderSentAction(chargeId: string, stage: string, sent = true) {
+  try {
+    const { db, org } = await allow("cobrancas.contatar");
+    if (!STAGES.some((entry) => entry.stage === stage)) throw new DomainError("Etapa desconhecida.");
+    if (sent) await markReminderSent(db, org.id, String(chargeId), stage as ReminderStage, new Date());
+    else await unmarkReminderSent(db, org.id, String(chargeId), stage as ReminderStage);
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// O e-mail que envia é da plataforma: só o dono grava. Senha em branco mantém a salva.
+export async function saveEmailAction(formData: FormData) {
+  try {
+    const { db, viewerEmail, userName } = await owner();
+    await saveEmailForm(db, Object.fromEntries(formData), viewerEmail || userName);
+    revalidatePath("/plataforma");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function testEmailAction() {
+  try {
+    const { db, viewerEmail } = await owner();
+    await sendEmail(db, { to: viewerEmail, subject: "Teste de e-mail do RecebeFácil", text: "Se você recebeu esta mensagem, o envio de e-mail da plataforma está funcionando." });
+    return { ok: true as const };
+  } catch (error) {
+    if (error instanceof DomainError || error instanceof AsaasError) return fail(error);
+    console.error(error);
+    return { ok: false as const, error: `O servidor de e-mail recusou: ${error instanceof Error ? error.message.slice(0, 160) : "erro desconhecido"}. Confira servidor, porta, e-mail e senha.` };
   }
 }

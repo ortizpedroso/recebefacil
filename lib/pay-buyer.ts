@@ -12,7 +12,8 @@ import { maskDocument } from "./masks";
 import { loadPlatformSettings } from "./platform-settings";
 import { cents } from "./money";
 import { findLinkProduct, inStock, isRealEstate } from "./pay-page";
-import { allowSubmission } from "./rate-limit";
+import { DEMO_READ_ONLY, PUBLIC_DEMO_KEY } from "./onboarding";
+import { allowAttempt, FORM_LIMIT } from "./rate-limit";
 import { charges, clients, organizations } from "./schema";
 import { signToken } from "./secret";
 
@@ -23,9 +24,9 @@ const MAX_NAME = 120;
 
 // Formulário de compra do link de produto: cria ou reusa o cliente pelo documento, cria a venda à vista de origem 'link'
 // e a cobrança pendente. O estoque só é conferido aqui; a baixa acontece na confirmação do pagamento (ledger.ts).
-export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: string; now?: Date }): Promise<BuyerResult> {
+export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: string | null; now?: Date }): Promise<BuyerResult> {
   const now = ctx.now ?? new Date();
-  if (!allowSubmission(ctx.ip, now)) return { ok: false, error: "limite de envios atingido" };
+  if (ctx.ip && !(await allowAttempt(db, `form:${ctx.ip}`, FORM_LIMIT, now))) return { ok: false, error: "limite de envios atingido" };
 
   const nome = String(input.nome ?? "").trim();
   const whatsapp = String(input.whatsapp ?? "").trim();
@@ -41,6 +42,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   if (!product || isRealEstate(product.category)) return { ok: false, error: "dados incompletos" };
   const [org] = await db.select().from(organizations).where(eq(organizations.id, product.organizationId));
   if (!org) return { ok: false, error: "dados incompletos" };
+  if (org.viewerKey === PUBLIC_DEMO_KEY) return { ok: false, error: DEMO_READ_ONLY };
   try {
     await assertCanSell(db, org, now);
   } catch (error) {

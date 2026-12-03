@@ -59,6 +59,7 @@ export function fakeAsaas(options: Options = {}) {
   const payments = new Map<string, FakePayment>();
   const subscriptions = new Map<string, FakeSubscription>();
   const customers = new Map<string, string>();
+  const notificationsOf = new Map<string, Record<string, unknown>[]>();
   const failures: Failure[] = [];
   const accounts = new Map<string, { id: string; status: string; balance: number }>();
   const transfers = new Map<string, { id: string; key: string; value: number; status: string; externalReference: string | null }>();
@@ -140,6 +141,23 @@ export function fakeAsaas(options: Options = {}) {
     if (method === "GET" && path === "/customers") {
       const found = customers.get(call.query.cpfCnpj ?? "");
       return json(200, { object: "list", data: found ? [{ id: found }] : [] });
+    }
+    const customerNotifications = method === "GET" ? /^\/customers\/([^/]+)\/notifications$/.exec(path) : null;
+    if (customerNotifications) {
+      const customer = decodeURIComponent(customerNotifications[1]);
+      if (!notificationsOf.has(customer)) {
+        notificationsOf.set(customer, ["PAYMENT_CREATED", "PAYMENT_OVERDUE"].map((event, index) => ({ id: `not_${customer}_${index}`, event, enabled: true, emailEnabledForCustomer: true, smsEnabledForCustomer: true, whatsappEnabledForCustomer: true, phoneCallEnabledForCustomer: false })));
+      }
+      return json(200, { object: "list", data: notificationsOf.get(customer) });
+    }
+    if (method === "PUT" && path === "/notifications/batch") {
+      const body = call.body as { customer: string; notifications: { id: string }[] };
+      const current = notificationsOf.get(body.customer) ?? [];
+      for (const change of body.notifications) {
+        const target = current.find((notification) => notification.id === change.id);
+        if (target) Object.assign(target, change);
+      }
+      return json(200, { notifications: current });
     }
     if (method === "POST" && path === "/customers") {
       sequence += 1;
@@ -247,6 +265,7 @@ export function fakeAsaas(options: Options = {}) {
     payments,
     subscriptions,
     customers,
+    notificationsOf,
     state,
     accounts,
     transfers,

@@ -23,19 +23,39 @@ npm run build
 npm start
 ```
 
-`DATABASE_URL` aponta para o Postgres. O arquivo `cursor-app.json` pede esse banco na publicação.
+Para subir na VPS da Hostinger com Docker, Postgres e HTTPS, siga `docs/deploy-vps.md`.
+
+`DATABASE_URL` aponta para o Postgres. Em produção, sem `DATABASE_URL` e sem `RECEBEFACIL_DATA`, o app não sobe, para não gravar num disco que some a cada deploy. As migrações rodam em toda subida, protegidas por um advisory lock, então duas instâncias subindo juntas não brigam.
+
+## Login
+
+Cada lojista cria a própria conta em `/criar-conta` com nome, e-mail e senha, e entra em `/entrar`. A senha é guardada com scrypt. A sessão é um cookie `rf_session` (`HttpOnly`, `Secure` em produção, `SameSite=Lax`, 30 dias), e o banco guarda só o hash do token. O limite de tentativas fica no banco e vale entre servidores. Entrar aceita 30 tentativas por hora por IP e 10 senhas erradas por conta a cada 15 minutos. O IP vem de `X-Forwarded-For` lido a `TRUSTED_PROXY_HOPS` do fim. Quem chega sem sessão vê a demonstração pública. Quem tinha sessão e ela expirou volta para `/entrar` com o aviso de sessão expirada, e não cai na demonstração.
+
+Quem esqueceu a senha pede um link em `/esqueci-senha`. O link vale uma vez, por 60 minutos, e trocar a senha encerra todas as sessões abertas. O link usa só `APP_ORIGIN` (ou `NEXT_PUBLIC_SITE_URL`), nunca o cabeçalho Host da requisição, que quem pede pode forjar. Em produção, sem uma das duas, a recuperação fica desligada. A resposta é a mesma e sai no mesmo tempo para e-mail com ou sem conta, porque a busca e o envio rodam depois da resposta.
+
+Ao criar a conta, a pessoa recebe um link para confirmar o e-mail, válido por 7 dias e de uso único. Até confirmar, o painel mostra um aviso com Reenviar link. Trocar a senha pelo link do e-mail também confirma. Só o e-mail confirmado dá acesso à equipe que convidou a pessoa, e só se a empresa própria dela ainda estiver vazia. O e-mail confirmado também é exigido para abrir a página Plataforma.
+
+## E-mail
+
+O app envia e-mail por SMTP com a caixa de e-mail da plataforma. O dono preenche em Mais, Plataforma, E-mail: servidor, porta (465 com SSL ou 587 com STARTTLS), endereço que envia, senha e nome de quem envia. A senha fica cifrada no banco. O botão Enviar e-mail de teste manda uma mensagem para o e-mail do dono.
+
+Na Hostinger, crie uma caixa como `nao-responda@seudominio.com.br` no hPanel e use `smtp.hostinger.com`, porta 465. A Hostinger proíbe envio em massa e limita o envio diário por plano, então este e-mail serve para recuperação de senha e avisos, não para campanhas.
 
 ## Variáveis
 
-`DATABASE_URL` é opcional no desenvolvimento.
+`DATABASE_URL` é obrigatória em produção e opcional no desenvolvimento.
+
+`TRUSTED_PROXY_HOPS` diz quantos proxies confiáveis ficam na frente do app. O padrão é 1, que serve à Vercel e à maioria das hospedagens. Com 0, o limite por IP fica desligado e só o limite por conta vale.
 
 `RECEBEFACIL_SECRET` (mínimo de 32 caracteres) assina os links de pagamento e cifra as credenciais do Asaas guardadas no banco. Em produção ela é obrigatória. Trocá-la invalida os links já enviados e torna ilegíveis a chave e o token salvos, que o dono precisa informar de novo. No desenvolvimento, sem a variável, um segredo é gerado e guardado em `.secret` na pasta de dados.
 
-`PLATFORM_OWNER_EMAILS` lista, separados por vírgula, os e-mails que podem abrir a página Plataforma (sem diferenciar maiúsculas). Só vale para identidade verificada. No desenvolvimento local, o visitante simulado também é dono. Em produção nunca é, e a demonstração pública nunca é.
+`PLATFORM_OWNER_EMAILS` lista, separados por vírgula, os e-mails que podem abrir a página Plataforma (sem diferenciar maiúsculas). A demonstração pública nunca é dona.
+
+`PLATFORM_OWNER_CODE` (mínimo de 12 caracteres) protege esses e-mails no primeiro cadastro, antes de o SMTP existir. Uma conta com e-mail da lista só nasce se quem cria informar este código em "Sou o dono da plataforma", e ela já nasce confirmada. Sem a variável, esses e-mails não conseguem criar conta.
 
 `NEXT_PUBLIC_SITE_URL` é o endereço público do app, por exemplo `https://recebefacil.com.br`. Com ela, as prévias de link (Open Graph) usam endereço absoluto e o `robots.txt` aponta para o `sitemap.xml`. Sem ela, o sitemap sai vazio.
 
-Na demonstração pública (visitante sem login), dados da empresa, equipe, assinatura, nota fiscal, mensagens e suporte ficam desligados, e o link de pagamento avisa que é demonstração.
+A demonstração pública (visitante sem login) é só leitura. Salvar qualquer coisa, inclusive pagar ou deixar contato no link de um produto da demonstração, mostra o aviso "Na demonstração nada é salvo. Crie sua conta grátis e teste por 14 dias." Quem quer testar de verdade usa os 14 dias grátis da própria conta.
 
 Chave de API e token do Asaas não vão em variável de ambiente, nem no código, nem em arquivo. Elas são digitadas na página Plataforma e ficam cifradas no banco.
 
@@ -47,8 +67,8 @@ A cobrança é criada na conta Asaas da plataforma. Um split manda para a cartei
 
 ### Configuração pelo dono da plataforma
 
-1. Defina `RECEBEFACIL_SECRET` e `PLATFORM_OWNER_EMAILS` e publique.
-2. Entre com um e-mail da lista, abra Mais e depois Plataforma.
+1. Defina `RECEBEFACIL_SECRET`, `PLATFORM_OWNER_EMAILS` e `PLATFORM_OWNER_CODE` e publique. Crie sua conta em `/criar-conta` com o e-mail da lista e o código.
+2. Abra Mais e depois Plataforma.
 3. Comece pelo ambiente Sandbox. Crie uma conta em `https://sandbox.asaas.com`, gere uma chave de API e cole no campo Chave de API. A chave de Sandbox tem `_hmlg_` e a de Produção tem `_prod_`. O app recusa salvar uma chave no ambiente errado.
 4. Clique em Gerar token, copie o token que aparece (ele só aparece uma vez) e salve.
 5. Ao salvar, o app consulta a conta no Asaas, guarda a carteira da plataforma e mostra o nome da conta e o ambiente. Se o Asaas recusar, a configuração fica salva e o motivo aparece em Testar a conexão. O botão Testar conexão confere de novo. Os lojistas só veem o modo Integrado quando chave, token e carteira estão prontos.

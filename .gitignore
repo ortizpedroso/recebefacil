@@ -10,3 +10,11 @@ coverage/
 .env*
 !.env.example
 tsconfig.tsbuildinfo
+
+# Cache e log da skill Hallmark (preflight, rodízio de temas).
+.hallmark/
+ux-audit.json
+
+# Produção na VPS
+deploy/.env
+deploy/backups/

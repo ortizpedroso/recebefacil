@@ -79,7 +79,7 @@ async function payerDocument(db: DB, client: typeof clients.$inferSelect, given:
 
 async function customerOf(db: DB, asaas: AsaasClient, client: typeof clients.$inferSelect, document: string): Promise<string> {
   if (client.asaasCustomerId) return client.asaasCustomerId;
-  const id = await asaas.findOrCreateCustomer({ name: client.name, cpfCnpj: onlyDigits(document), ...customerContact(client.email, client.whatsapp || client.phone) });
+  const id = await asaas.findOrCreateCustomer({ name: client.name, cpfCnpj: onlyDigits(document), ...customerContact(client.email, client.whatsapp || client.phone), silent: true });
   await db.update(clients).set({ asaasCustomerId: id }).where(eq(clients.id, client.id));
   return id;
 }

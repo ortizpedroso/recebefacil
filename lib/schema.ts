@@ -411,11 +411,16 @@ export const platformSettings = pgTable("platform_settings", {
   whatsappPhoneNumberId: text("whatsapp_phone_number_id").notNull().default(""),
   whatsappAppSecretEnc: text("whatsapp_app_secret_enc").notNull().default(""),
   whatsappVerifyTokenEnc: text("whatsapp_verify_token_enc").notNull().default(""),
+  smtpHost: text("smtp_host").notNull().default(""),
+  smtpPort: integer("smtp_port").notNull().default(465),
+  smtpUser: text("smtp_user").notNull().default(""),
+  smtpPasswordEnc: text("smtp_password_enc").notNull().default(""),
+  smtpFromName: text("smtp_from_name").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),
 });
 
-export type ReminderStage = "antes" | "no_dia" | "depois";
+export type ReminderStage = "antes" | "no_dia" | "depois" | "atraso_7" | "atraso_15";
 export type ReminderStatus = "pendente" | "enviado" | "entregue" | "lido" | "falhou";
 
 // Um lembrete por cobrança e etapa (índice único): é o que impede o envio em dobro.
@@ -482,4 +487,61 @@ export const receipts = pgTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("receipts_org").on(table.organizationId, table.createdAt)],
+);
+
+export const users = pgTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  emailVerifiedAt: text("email_verified_at"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("user_sessions_token").on(table.tokenHash), index("user_sessions_user").on(table.userId)],
+);
+
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("password_resets_token").on(table.tokenHash)],
+);
+
+export const emailVerifications = pgTable(
+  "email_verifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    usedAt: text("used_at"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("email_verifications_token").on(table.tokenHash)],
+);
+
+export const attempts = pgTable(
+  "attempts",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull(),
+    at: text("at").notNull(),
+  },
+  (table) => [index("attempts_key_at").on(table.key, table.at)],
 );

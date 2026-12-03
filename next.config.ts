@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Gera .next/standalone com só o necessário para rodar: a imagem Docker da VPS copia essa pasta.
+  output: "standalone",
   serverExternalPackages: ["@electric-sql/pglite"],
   agentRules: false,
   // Sem isto o Next bloqueia o JavaScript da página em http://127.0.0.1 durante o desenvolvimento e nenhum botão responde.

@@ -368,11 +368,58 @@ alter table platform_settings add column if not exists whatsapp_access_token_enc
 alter table platform_settings add column if not exists whatsapp_phone_number_id text not null default '';
 alter table platform_settings add column if not exists whatsapp_app_secret_enc text not null default '';
 alter table platform_settings add column if not exists whatsapp_verify_token_enc text not null default '';
+alter table platform_settings add column if not exists smtp_host text not null default '';
+alter table platform_settings add column if not exists smtp_port integer not null default 465;
+alter table platform_settings add column if not exists smtp_user text not null default '';
+alter table platform_settings add column if not exists smtp_password_enc text not null default '';
+alter table platform_settings add column if not exists smtp_from_name text not null default '';
+create table if not exists users (
+  id text primary key,
+  email text not null,
+  name text not null,
+  password_hash text not null,
+  created_at text not null
+);
+create unique index if not exists users_email on users (lower(email));
+create table if not exists user_sessions (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  token_hash text not null,
+  expires_at text not null,
+  created_at text not null
+);
+create unique index if not exists user_sessions_token on user_sessions (token_hash);
+create index if not exists user_sessions_user on user_sessions (user_id);
+alter table users add column if not exists email_verified_at text;
+create table if not exists email_verifications (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  token_hash text not null,
+  expires_at text not null,
+  used_at text,
+  created_at text not null
+);
+create unique index if not exists email_verifications_token on email_verifications (token_hash);
+create table if not exists attempts (
+  id text primary key,
+  key text not null,
+  at text not null
+);
+create index if not exists attempts_key_at on attempts (key, at);
+create table if not exists password_resets (
+  id text primary key,
+  user_id text not null references users(id) on delete cascade,
+  token_hash text not null,
+  expires_at text not null,
+  used_at text,
+  created_at text not null
+);
+create unique index if not exists password_resets_token on password_resets (token_hash);
 create table if not exists reminder_log (
   id text primary key,
   organization_id text not null references organizations(id),
   charge_id text not null,
-  stage text not null check (stage in ('antes', 'no_dia', 'depois')),
+  stage text not null,
   status text not null default 'pendente' check (status in ('pendente', 'enviado', 'entregue', 'lido', 'falhou')),
   attempts integer not null default 0 check (attempts >= 0),
   message_id text,
@@ -456,4 +503,11 @@ export const MIGRATION_STATEMENTS = [
     from organizations o
     where o.viewer_key <> 'public:demonstracao' and not exists (select 1 from subscriptions s where s.organization_id = o.id)`,
   bestEffortUnique("create unique index if not exists subscriptions_organization on subscriptions (organization_id)"),
+  // A régua ganhou as etapas de 7 e 15 dias de atraso.
+  `do $$ begin
+    if not exists (select 1 from pg_constraint where conname = 'reminder_log_stage_check' and pg_get_constraintdef(oid) like '%atraso_15%') then
+      alter table reminder_log drop constraint if exists reminder_log_stage_check;
+      alter table reminder_log add constraint reminder_log_stage_check check (stage in ('antes', 'no_dia', 'depois', 'atraso_7', 'atraso_15'));
+    end if;
+  end $$`,
 ];

@@ -1,0 +1,79 @@
+# Produção na VPS: app, Postgres, agendador e backup diário.
+# O HTTPS fica com a borda comum dos SaaS (/opt/borda), dona das portas 80 e 443. Só o app entra na rede "borda",
+# com o nome recebefacil_app. O banco, o agendador e o backup ficam numa rede só do RecebeFácil.
+# Uso, dentro desta pasta: docker compose up -d --build
+name: recebefacil
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: recebefacil
+      POSTGRES_USER: recebefacil
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no deploy/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      interna:
+        # Nome único: o app enxerga duas redes, e um "db" genérico poderia ser o de outro SaaS.
+        aliases: [recebefacil_db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U recebefacil -d recebefacil"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: ..
+    image: recebefacil-app
+    container_name: recebefacil_app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://recebefacil:${POSTGRES_PASSWORD}@recebefacil_db:5432/recebefacil
+      APP_ORIGIN: https://${APP_DOMAIN:?Defina APP_DOMAIN no deploy/.env}
+      NEXT_PUBLIC_SITE_URL: https://${APP_DOMAIN}
+      TRUSTED_PROXY_HOPS: "1"
+    networks:
+      - interna
+      - borda
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cron:
+    image: recebefacil-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      CRON_TARGET: http://recebefacil_app:3000
+    command: ["node", "cron.mjs"]
+    networks:
+      - interna
+    depends_on:
+      - app
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    networks:
+      - interna
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  interna:
+  borda:
+    external: true
+    name: borda
+
+volumes:
+  pgdata:

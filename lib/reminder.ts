@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { daysLate, shiftDays, todayIn } from "./dates";
 import { loadAccess } from "./billing";
 import type { DB } from "./db";
 import { chargeTitle } from "./labels";
-import { lateCharges } from "./late";
+import { lateCharges, type LateSettings } from "./late";
 import { collectionMessage } from "./messages";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { charges, clients, organizations, reminderLog, sales, type ReminderStage, type ReminderStatus } from "./schema";
@@ -18,16 +18,19 @@ export type RunDeps = { now: Date; origin: string; fetch: typeof fetch };
 
 // `offset` é o dia da etapa em relação ao vencimento. `until` é o dia (também em relação ao vencimento) em que as
 // novas tentativas dessa etapa deixam de fazer sentido, porque a etapa seguinte já assumiu.
-const STAGES: readonly { stage: ReminderStage; offset: number; until: number }[] = [
-  { stage: "antes", offset: -3, until: 0 },
-  { stage: "no_dia", offset: 0, until: 2 },
-  { stage: "depois", offset: 2, until: 9 },
+export const STAGES: readonly { stage: ReminderStage; offset: number; until: number; label: string }[] = [
+  { stage: "antes", offset: -3, until: 0, label: "Lembrete antes do vencimento" },
+  { stage: "no_dia", offset: 0, until: 2, label: "Vence hoje" },
+  { stage: "depois", offset: 2, until: 7, label: "Atrasado" },
+  { stage: "atraso_7", offset: 7, until: 15, label: "Atrasado há uma semana" },
+  { stage: "atraso_15", offset: 15, until: 22, label: "Atrasado há duas semanas" },
 ];
-const STAGE_RANK: Record<ReminderStage, number> = { antes: 0, no_dia: 1, depois: 2 };
+const STAGE_RANK = Object.fromEntries(STAGES.map(({ stage }, rank) => [stage, rank])) as Record<ReminderStage, number>;
+const DELIVERED: ReadonlySet<ReminderStatus> = new Set(["enviado", "entregue", "lido"]);
 // Se a rotina não rodou no dia da etapa, ela ainda recupera no dia seguinte.
 const RECOVERY_DAYS = 1;
 // Cobranças mais antigas que isto já não têm etapa nem tentativa pendente.
-const LOOKBACK_DAYS = 9;
+const LOOKBACK_DAYS = 22;
 const LOOKAHEAD_DAYS = 3;
 
 export async function listReminders(db: DB, organizationId: string): Promise<ReminderRow[]> {
@@ -63,18 +66,52 @@ async function candidatesOf(db: DB, org: Org, today: string): Promise<Candidate[
 }
 
 // O texto sai com o total do dia do envio: principal em aberto mais multa e juros de mora até hoje.
-function bodyOf(org: Org, candidate: Candidate, today: string, origin: string): string {
+// Quanto mais tempo de atraso, mais a mensagem abre espaço para conversar em vez de só repetir o link.
+const CLOSING: Partial<Record<ReminderStage, string>> = {
+  atraso_7: " Se estiver com alguma dificuldade, me conta que a gente combina algo que caiba.",
+  atraso_15: " Quero resolver com você da melhor forma. Posso te passar uma condição para quitar?",
+};
+
+export type ReminderInput = {
+  clientName: string;
+  company: string;
+  title: string;
+  dueOn: string;
+  openCents: number;
+  today: string;
+  late: LateSettings;
+  link: string;
+  stage?: ReminderStage;
+};
+
+// Puro, para a página de venda mostrar exatamente a mensagem que o lojista manda.
+export function reminderText(input: ReminderInput): string {
+  const fees = lateCharges(input.openCents, input.dueOn, input.today, input.late);
+  return (
+    collectionMessage({
+      clientName: input.clientName,
+      company: input.company,
+      title: input.title,
+      dueOn: input.dueOn,
+      openCents: input.openCents + fees.fineCents + fees.interestCents,
+      late: Math.max(0, daysLate(input.dueOn, input.today)),
+      link: input.link,
+    }) + (input.stage ? (CLOSING[input.stage] ?? "") : "")
+  );
+}
+
+function bodyOf(org: Org, candidate: Candidate, today: string, origin: string, stage?: ReminderStage): string {
   const { charge, client } = candidate;
-  const open = charge.amountCents - charge.paidCents;
-  const fees = lateCharges(open, charge.dueOn, today, org);
-  return collectionMessage({
+  return reminderText({
     clientName: client.name,
     company: org.tradeName,
     title: chargeTitle(charge),
     dueOn: charge.dueOn,
-    openCents: open + fees.fineCents + fees.interestCents,
-    late: Math.max(0, daysLate(charge.dueOn, today)),
+    openCents: charge.amountCents - charge.paidCents,
+    today,
+    late: org,
     link: `${origin}/pagar/${signToken(charge.id)}`,
+    stage,
   });
 }
 
@@ -139,7 +176,7 @@ async function remindOrganization(db: DB, org: Org, deps: RunDeps, report: Remin
       } else if (reminder.status !== "pendente" || reminder.attempts >= MAX_ATTEMPTS || today < stageDay || today >= shiftDays(charge.dueOn, until)) {
         continue;
       }
-      await attempt(db, reminder, bodyOf(org, candidate, today, deps.origin), client.whatsapp, deps, report);
+      await attempt(db, reminder, bodyOf(org, candidate, today, deps.origin, stage), client.whatsapp, deps, report);
     }
   }
 }
@@ -157,4 +194,67 @@ export async function runReminders(db: DB, deps: RunDeps): Promise<ReminderRepor
     await remindOrganization(db, org, deps, report);
   }
   return report;
+}
+
+export type QueueItem = {
+  chargeId: string;
+  clientId: string;
+  clientName: string;
+  whatsapp: string;
+  stage: ReminderStage;
+  label: string;
+  dueOn: string;
+  message: string;
+};
+
+// A etapa em vigor hoje: a última que já começou e cuja janela ainda não fechou.
+export function currentStage(dueOn: string, today: string): ReminderStage | null {
+  const open = STAGES.filter(({ offset, until }) => today >= shiftDays(dueOn, offset) && today < shiftDays(dueOn, until));
+  return open.at(-1)?.stage ?? null;
+}
+
+// Fila de hoje: o lojista envia pelo WhatsApp dele, sem custo de API. Some da fila a etapa já enviada, por aqui ou pela API.
+export async function reminderQueue(db: DB, org: Org, today: string, origin: string): Promise<QueueItem[]> {
+  const candidates = await candidatesOf(db, org, today);
+  if (candidates.length === 0) return [];
+  const logged = await db
+    .select()
+    .from(reminderLog)
+    .where(and(eq(reminderLog.organizationId, org.id), inArray(reminderLog.chargeId, candidates.map((candidate) => candidate.charge.id))));
+  const items: QueueItem[] = [];
+  for (const candidate of candidates) {
+    const stage = currentStage(candidate.charge.dueOn, today);
+    if (!stage) continue;
+    const done = logged.some((row) => row.chargeId === candidate.charge.id && DELIVERED.has(row.status) && STAGE_RANK[row.stage] >= STAGE_RANK[stage]);
+    if (done) continue;
+    items.push({
+      chargeId: candidate.charge.id,
+      clientId: candidate.client.id,
+      clientName: candidate.client.name,
+      whatsapp: candidate.client.whatsapp,
+      stage,
+      label: STAGES[STAGE_RANK[stage]].label,
+      dueOn: candidate.charge.dueOn,
+      message: bodyOf(org, candidate, today, origin, stage),
+    });
+  }
+  return items.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.clientName.localeCompare(b.clientName));
+}
+
+// Idempotente: marcar duas vezes, ou marcar uma etapa que a API já enviou, deixa o mesmo registro "enviado".
+export async function markReminderSent(db: DB, organizationId: string, chargeId: string, stage: ReminderStage, now: Date): Promise<void> {
+  const [charge] = await db.select({ id: charges.id }).from(charges).where(and(eq(charges.id, chargeId), eq(charges.organizationId, organizationId)));
+  if (!charge) return;
+  const at = now.toISOString();
+  await db
+    .insert(reminderLog)
+    .values({ id: randomUUID(), organizationId, chargeId, stage, status: "enviado", createdAt: at, updatedAt: at })
+    .onConflictDoUpdate({ target: [reminderLog.chargeId, reminderLog.stage], set: { status: "enviado", error: "", updatedAt: at }, setWhere: notInArray(reminderLog.status, [...DELIVERED]) });
+}
+
+// Desfaz só a marcação manual da fila (sem messageId). Um envio que saiu pela API fica registrado.
+export async function unmarkReminderSent(db: DB, organizationId: string, chargeId: string, stage: ReminderStage): Promise<void> {
+  await db
+    .delete(reminderLog)
+    .where(and(eq(reminderLog.organizationId, organizationId), eq(reminderLog.chargeId, chargeId), eq(reminderLog.stage, stage), eq(reminderLog.status, "enviado"), isNull(reminderLog.messageId)));
 }

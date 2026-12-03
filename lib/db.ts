@@ -36,20 +36,45 @@ export async function openIsolatedDatabase(dir: string): Promise<DB> {
   return db;
 }
 
-async function openDatabase(): Promise<DB> {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (databaseUrl) {
-    const pool = new pg.Pool({ connectionString: databaseUrl, max: 4 });
-    const db = drizzlePg(pool, { schema });
-    await migrate(async (statement) => {
-      await pool.query(statement);
-    });
-    return db;
+export type DatabaseTarget = { kind: "postgres"; url: string } | { kind: "pglite"; dir: string };
+
+// Em produção o banco precisa sobreviver a um reinício: Postgres, ou PGlite numa pasta persistente escolhida de propósito.
+export function databaseTarget(env: Record<string, string | undefined> = process.env): DatabaseTarget {
+  if (env.DATABASE_URL) return { kind: "postgres", url: env.DATABASE_URL };
+  if (env.RECEBEFACIL_DATA) return { kind: "pglite", dir: env.RECEBEFACIL_DATA };
+  if (env.NODE_ENV === "production") {
+    throw new Error("Defina DATABASE_URL (Postgres) ou RECEBEFACIL_DATA (uma pasta que persiste entre reinícios). Sem isso os dados se perdem a cada reinício.");
   }
-  return openIsolatedDatabase(dataDir());
+  return { kind: "pglite", dir: dataDir() };
 }
 
+// Duas instâncias subindo juntas migrariam ao mesmo tempo; a trava do Postgres faz uma esperar a outra.
+const MIGRATION_LOCK = 727274;
+
+async function openDatabase(): Promise<DB> {
+  const target = databaseTarget();
+  if (target.kind === "pglite") return openIsolatedDatabase(target.dir);
+  const pool = new pg.Pool({ connectionString: target.url, max: 4 });
+  const client = await pool.connect();
+  try {
+    await client.query("select pg_advisory_lock($1)", [MIGRATION_LOCK]);
+    await migrate(async (statement) => {
+      await client.query(statement);
+    });
+  } finally {
+    await client.query("select pg_advisory_unlock($1)", [MIGRATION_LOCK]).catch(() => undefined);
+    client.release();
+  }
+  return drizzlePg(pool, { schema });
+}
+
+// Uma falha ao abrir não fica guardada: a próxima requisição tenta de novo em vez de herdar o erro para sempre.
 export function getDb(): Promise<DB> {
-  if (!globalDb.recebefacilDb) globalDb.recebefacilDb = openDatabase();
+  if (!globalDb.recebefacilDb) {
+    globalDb.recebefacilDb = openDatabase().catch((error) => {
+      globalDb.recebefacilDb = undefined;
+      throw error;
+    });
+  }
   return globalDb.recebefacilDb;
 }

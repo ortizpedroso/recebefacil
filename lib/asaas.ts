@@ -152,6 +152,10 @@ const paymentListSchema = z.object({ data: z.array(paymentSchema) });
 const walletsSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) })) });
 const accountSchema = z.object({ name: text, company: text, tradingName: text, walletId: text });
 const customerSchema = z.object({ id: z.string().min(1) });
+// Canais pagos que o Asaas usa para avisar o pagador. O e-mail é gratuito e fica ligado.
+const PAID_CHANNELS = ["smsEnabledForCustomer", "whatsappEnabledForCustomer", "phoneCallEnabledForCustomer"] as const;
+const notificationsSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) }).catchall(z.unknown())) });
+const anySchema = z.unknown();
 const customersSchema = z.object({ data: z.array(customerSchema) });
 const pixSchema = z
   .object({ encodedImage: z.string().min(1), payload: z.string().min(1), expirationDate: text })
@@ -207,7 +211,8 @@ export type NewPayment = {
   split: SplitShare[];
 };
 export type NewSubscription = { customer: string; valueCents: Cents; nextDueDate: string; description: string; externalReference: string };
-export type NewCustomer = { name: string; cpfCnpj: string; email?: string; phone?: string };
+// silent desliga SMS, WhatsApp e ligação do Asaas, que são pagos e repetem a régua do app. O e-mail do Asaas continua.
+export type NewCustomer = { name: string; cpfCnpj: string; email?: string; phone?: string; silent?: boolean };
 
 export type AsaasDeps = {
   apiKey: string;
@@ -220,7 +225,7 @@ export type AsaasDeps = {
 const TIMEOUT_MS = 20_000;
 const RETRY_BACKOFF_MS = 400;
 
-type Call = { method: "GET" | "POST" | "DELETE"; path: string; query?: Record<string, string>; body?: unknown };
+type Call = { method: "GET" | "POST" | "PUT" | "DELETE"; path: string; query?: Record<string, string>; body?: unknown };
 
 export function createAsaasClient(deps: AsaasDeps) {
   const key = deps.apiKey.trim();
@@ -307,6 +312,22 @@ export function createAsaasClient(deps: AsaasDeps) {
     return parsed.data;
   }
 
+  // Idempotente: só manda o lote quando algum canal pago ainda está ligado. Uma falha aqui não impede a cobrança.
+  async function muteCustomer(customer: string): Promise<void> {
+    try {
+      const { data } = await request({ method: "GET", path: `/customers/${encodeURIComponent(customer)}/notifications` }, notificationsSchema);
+      const notifications = data
+        .map((notification) => {
+          const off = PAID_CHANNELS.filter((channel) => notification[channel] === true);
+          return off.length ? { id: notification.id, ...Object.fromEntries(off.map((channel) => [channel, false])) } : null;
+        })
+        .filter((item) => item !== null);
+      if (notifications.length) await request({ method: "PUT", path: "/notifications/batch", body: { customer, notifications } }, anySchema);
+    } catch (error) {
+      console.error("asaas: não foi possível desligar SMS e WhatsApp do cliente", customer, error);
+    }
+  }
+
   const paymentPath = (id: string) => `/payments/${encodeURIComponent(id)}`;
   const subscriptionPath = (id: string) => `/subscriptions/${encodeURIComponent(id)}`;
 
@@ -357,16 +378,21 @@ export function createAsaasClient(deps: AsaasDeps) {
 
     async findOrCreateCustomer(input: NewCustomer): Promise<string> {
       const found = await request({ method: "GET", path: "/customers", query: { cpfCnpj: input.cpfCnpj, limit: "1" } }, customersSchema);
-      if (found.data[0]) return found.data[0].id;
-      const created = await request(
-        {
-          method: "POST",
-          path: "/customers",
-          body: { name: input.name.slice(0, 100), cpfCnpj: input.cpfCnpj, ...(input.email ? { email: input.email } : {}), ...(input.phone ? { mobilePhone: input.phone } : {}) },
-        },
-        customerSchema,
-      );
-      return created.id;
+      const existing = found.data[0];
+      const id = existing
+        ? existing.id
+        : (
+            await request(
+              {
+                method: "POST",
+                path: "/customers",
+                body: { name: input.name.slice(0, 100), cpfCnpj: input.cpfCnpj, ...(input.email ? { email: input.email } : {}), ...(input.phone ? { mobilePhone: input.phone } : {}) },
+              },
+              customerSchema,
+            )
+          ).id;
+      if (input.silent) await muteCustomer(id);
+      return id;
     },
 
     createPayment(input: NewPayment): Promise<AsaasPayment> {

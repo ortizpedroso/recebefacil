@@ -37,7 +37,7 @@ export function PlanCards({ prices, feeBp, cta, current }: { prices: PlanPrices;
         return (
           <section key={code} className={`flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${highlighted ? "border-teal-700 ring-1 ring-teal-700" : "border-slate-200"}`}>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-lg font-bold text-slate-900">{PLAN_LABEL[code]}</h3>
+              <h2 className="text-lg font-bold text-slate-900">{PLAN_LABEL[code]}</h2>
               {current === code ? <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">Seu plano</span> : null}
             </div>
             <p className="mt-1 text-sm text-slate-600">{TAGLINE[code]}</p>

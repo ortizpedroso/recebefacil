@@ -110,6 +110,11 @@ function platformSettingsRow() {
     whatsappPhoneNumberId: "",
     whatsappAppSecretEnc: "",
     whatsappVerifyTokenEnc: "",
+    smtpHost: "",
+    smtpPort: 465,
+    smtpUser: "",
+    smtpPasswordEnc: "",
+    smtpFromName: "",
     updatedAt: "",
     updatedBy: "",
   };

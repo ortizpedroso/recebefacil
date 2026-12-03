@@ -18,7 +18,7 @@ export function ReceivableLine({ row, context, subject = "client", showWhat = fa
       <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-auto">
         {subject === "client" ? (
           <>
-            <Link href={target} className="block truncate font-semibold text-slate-900 hover:text-teal-700">
+            <Link href={target} className="-my-2.5 block truncate py-2.5 font-semibold text-slate-900 hover:text-teal-700">
               {row.clientName}
             </Link>
             <span className="block truncate text-[13px] text-slate-500">

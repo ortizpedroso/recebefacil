@@ -65,7 +65,7 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
         </Field>
       ) : null}
       <FormError message={error} />
-      <button type="submit" disabled={busy} className={`${buttonClass} w-full`}>
+      <button type="submit" disabled={busy} className={`${buttonClass} w-full py-3 text-base`}>
         {busy ? "Enviando..." : "Continuar para o pagamento"}
       </button>
     </form>

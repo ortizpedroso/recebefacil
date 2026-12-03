@@ -9,6 +9,10 @@ import { rowContext } from "@/lib/pay-link";
 import { homeKpis, listReceivables } from "@/lib/receivables";
 import { catalogItems, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
+import { canMember } from "@/lib/access";
+import { reminderQueue } from "@/lib/reminder";
+import { ReminderQueue } from "@/components/reminder-queue";
+import { DEFAULT_COMPANY_NAME } from "@/lib/onboarding";
 
 const plural = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
 
@@ -25,6 +29,7 @@ export default async function InicioPage() {
     db.select({ total: count() }).from(catalogItems).where(eq(catalogItems.organizationId, org.id)),
     db.select({ total: count() }).from(sales).where(eq(sales.organizationId, org.id)),
   ]);
+  const queue = canMember(session, "cobrancas.contatar") ? await reminderQueue(db, org, today, context.origin) : [];
   const steps = onboardingSteps({ tradeName: org.tradeName, pixKey: org.pixKey, products: Number(products?.total ?? 0), sales: Number(salesCount?.total ?? 0) });
   const month = kpis.monthLabel;
   const cards = [
@@ -34,8 +39,8 @@ export default async function InicioPage() {
   ];
   return (
     <div className="space-y-5">
-      <Title hint={`${month.charAt(0).toUpperCase()}${month.slice(1)} de ${today.slice(0, 4)} · hoje é ${formatDateBR(today)}`} action={<span className="hidden md:inline-flex"><Link href="/vendas/nova" className={buttonClass}>+ Nova venda</Link></span>}>
-        Olá, {org.tradeName}
+      <Title hint={`${month.charAt(0).toUpperCase()}${month.slice(1)} de ${today.slice(0, 4)} · hoje é ${formatDateBR(today)}`} action={<span className="hidden md:inline-flex"><Link href="/vendas/nova" className={buttonClass}>+ Cobrar</Link></span>}>
+        Olá, {org.tradeName === DEFAULT_COMPANY_NAME ? session.userName.split(" ")[0] : org.tradeName}
       </Title>
 
       {allDone(steps) ? null : (
@@ -57,6 +62,8 @@ export default async function InicioPage() {
         </Card>
       )}
 
+      <ReminderQueue items={queue.map(({ chargeId, clientName, whatsapp, stage, label, message }) => ({ chargeId, clientName, whatsapp, stage, label, message }))} />
+
       <div className="grid gap-3 sm:grid-cols-3">
         {cards.map((card) => (
           <Link key={card.href} href={card.href} className="flex flex-col gap-1 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm hover:border-slate-300">
@@ -71,7 +78,7 @@ export default async function InicioPage() {
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-bold text-slate-900">Precisa de atenção</h2>
           {kpis.late.count > late.length ? (
-            <Link href="/receber?filtro=atrasadas" className="text-sm font-semibold text-teal-700">
+            <Link href="/receber?filtro=atrasadas" className="-my-3 inline-block py-3 text-sm font-semibold text-teal-700">
               Ver todos os {kpis.late.count}
             </Link>
           ) : null}
@@ -82,7 +89,7 @@ export default async function InicioPage() {
       <section>
         <div className="mb-2.5 flex items-baseline justify-between gap-3">
           <h2 className="text-[17px] font-bold text-slate-900">Vence nos próximos 7 dias</h2>
-          <Link href="/receber?filtro=mes" className="text-sm font-semibold text-teal-700">
+          <Link href="/receber?filtro=mes" className="-my-3 inline-block py-3 text-sm font-semibold text-teal-700">
             Ver o mês
           </Link>
         </div>

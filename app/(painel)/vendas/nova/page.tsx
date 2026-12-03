@@ -20,7 +20,7 @@ export default async function NovaVendaPage({ searchParams }: { searchParams: Pr
   ]);
   return (
     <div>
-      <Title hint="Uma tela só. Escolha o cliente, toque nos produtos e diga como vai receber.">Nova venda</Title>
+      <Title hint="Para quem, o quê e como vai receber. O link sai pronto para o WhatsApp.">Cobrar</Title>
       <NewSale
         today={todayIn(org.timezone)}
         initialClientId={cliente ?? ""}

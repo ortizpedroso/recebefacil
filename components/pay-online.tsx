@@ -9,7 +9,7 @@ import { documentKind } from "@/lib/documents";
 import { maskCpfOrCnpj } from "@/lib/masks";
 import { CopyButton } from "./copy-button";
 import { FormError } from "./dialog";
-import { Field, inputClass, money, secondaryButtonClass } from "./ui";
+import { buttonClass, Field, inputClass, money, secondaryButtonClass } from "./ui";
 
 type Method = PayMethod;
 type Screen = { kind: "choose" } | { kind: "loading"; method: Method } | CheckoutView;
@@ -147,17 +147,17 @@ function PixPanel({ token, view, onNew, onBack, onPaid }: { token: string; view:
         </div>
       ) : (
         <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`data:image/png;base64,${view.image}`} alt="QR Code do Pix" className="mx-auto h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
-          <p className="text-sm text-slate-600">Abra o app do seu banco, escolha pagar com Pix e leia o QR Code. Ou use o Pix copia e cola:</p>
-          <div className="flex gap-2 text-left">
-            <input readOnly value={view.payload} aria-label="Pix copia e cola" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800" />
-            <CopyButton text={view.payload} className={secondaryButtonClass} doneMessage="Pix copiado">
-              Copiar
-            </CopyButton>
-          </div>
+          <CopyButton text={view.payload} className={`${buttonClass} w-full py-3 text-base`} doneMessage="Código Pix copiado">
+            Copiar código Pix
+          </CopyButton>
+          <p className="text-sm text-slate-600">Abra o app do seu banco, escolha Pix copia e cola e cole o código. O valor já vai preenchido.</p>
+          <details className="rounded-lg border border-slate-200 px-3 py-2 text-left">
+            <summary className="cursor-pointer py-1.5 text-sm font-semibold text-slate-700">Pagar por outro celular com QR Code</summary>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`data:image/png;base64,${view.image}`} alt="QR Code do Pix" className="mx-auto mt-3 h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
+          </details>
           {left !== null ? <p className="text-sm font-semibold tabular-nums text-slate-700">Expira em {clock(left)}</p> : null}
-          <p className="text-sm text-slate-500">Assim que o pagamento cair, esta tela avisa.</p>
+          <p role="status" className="text-sm text-slate-500">Assim que o pagamento cair, esta tela avisa.</p>
         </>
       )}
       <button type="button" className="text-sm font-semibold text-teal-700 hover:underline" onClick={onBack}>

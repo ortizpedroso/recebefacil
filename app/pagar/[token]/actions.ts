@@ -1,8 +1,8 @@
 "use server";
 
-import { headers } from "next/headers";
 import { AsaasError } from "@/lib/asaas";
 import { isPayMethod, NeedsDocumentError, startCheckout, type CheckoutView } from "@/lib/asaas-checkout";
+import { clientIp } from "@/lib/client-ip";
 import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { createLead, type LeadResult } from "@/lib/lead";
@@ -27,12 +27,6 @@ export async function startPaymentAction(token: string, method: string, document
   }
 }
 
-// O IP vem do proxy. Sem proxy confiável na frente, qualquer cabeçalho é forjável, então o limite é melhor esforço.
-async function clientIp(): Promise<string> {
-  const list = await headers();
-  const forwarded = (list.get("x-forwarded-for") ?? "").split(",").map((part) => part.trim()).filter(Boolean);
-  return forwarded.at(-1) ?? "desconhecido";
-}
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const INVALID_LINK = "Este link de pagamento não é válido.";

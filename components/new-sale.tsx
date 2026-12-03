@@ -10,7 +10,7 @@ import { maskCpfOrCnpj, maskMoney, maskPhone } from "@/lib/masks";
 import { cents, formatBRL, formatPercentBp, MAX_INSTALLMENTS, parsePercentBp, parseReais } from "@/lib/money";
 import { itemsTotal, previewDraft, toSaleInput, trimmedRows, type Draft, type DraftLine, type PlanKind } from "@/lib/sale-draft";
 import { FormError } from "./dialog";
-import { buttonClass, Field, inputClass, ProductPhoto, secondaryButtonClass } from "./ui";
+import { buttonClass, Field, inputClass, ProductPhoto, secondaryButtonClass, smallButtonClass } from "./ui";
 
 export type PickerClient = { id: string; name: string; phone: string };
 export type PickerItem = { id: string; name: string; priceCents: number; kind: "produto" | "servico" | "mensalidade"; photoId: string | null; stock: number | null };
@@ -66,8 +66,8 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
   const [person, setPerson] = useState({ name: "", phone: "", document: "" });
   const [pickerText, setPickerText] = useState("");
   const [lines, setLines] = useState<DraftLine[]>(sale?.lines ?? []);
-  const [custom, setCustom] = useState({ open: false, description: "", price: "" });
-  const [plan, setPlan] = useState<PlanKind>(sale?.plan ?? "parcelado");
+  const [custom, setCustom] = useState({ open: catalog.length === 0 && !sale, description: "", price: "" });
+  const [plan, setPlan] = useState<PlanKind>(sale?.plan ?? "avista");
   const [count, setCount] = useState(String(sale?.count ?? 3));
   const [entry, setEntry] = useState(reais(sale?.entryCents ?? 0));
   const [firstDue, setFirstDue] = useState(sale?.firstDue ?? addPeriod(today, "mensal", 1));
@@ -152,6 +152,7 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
   }
 
   const rows = preview.ok ? trimmedRows(preview.rows) : null;
+  const finishLabel = pending ? "Salvando..." : sale ? "Salvar alterações" : "Gerar cobrança";
   const longPlan = plan === "parcelado" && (draft.count > 12 || draft.interestBp > 0 || draft.adjustBp > 0);
 
   return (
@@ -219,8 +220,34 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
         </section>
 
         <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
-          <h2 className="font-bold text-slate-900">2. O que está vendendo</h2>
-          {catalog.length === 0 ? <p className="text-sm text-slate-500">Você ainda não cadastrou produtos. Use &ldquo;Outro item&rdquo; abaixo ou cadastre em Produtos.</p> : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-slate-900">2. O que vai cobrar</h2>
+            {custom.open ? null : (
+              <button type="button" className={smallButtonClass} onClick={() => setCustom({ ...custom, open: true })}>
+                + Valor livre
+              </button>
+            )}
+          </div>
+          {custom.open ? (
+            <div className="grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-[1fr_9rem_auto] sm:items-end">
+              <Field label="O que é">
+                <input className={inputClass} value={custom.description} onChange={(event) => setCustom({ ...custom, description: event.target.value })} placeholder="Ex.: Honorários, conserto, pipoca" />
+              </Field>
+              <Field label="Valor">
+                <input className={inputClass} inputMode="numeric" value={custom.price} onChange={(event) => setCustom({ ...custom, price: maskMoney(event.target.value) })} placeholder="0,00" />
+              </Field>
+              <div className="flex gap-2">
+                <button type="button" className={buttonClass} onClick={addCustom}>
+                  Adicionar
+                </button>
+                {catalog.length > 0 ? (
+                  <button type="button" className={secondaryButtonClass} onClick={() => setCustom({ open: false, description: "", price: "" })}>
+                    Cancelar
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {catalog.map((item) => {
               const line = lines.find((row) => row.catalogItemId === item.id);
@@ -236,28 +263,6 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
               );
             })}
           </div>
-          {custom.open ? (
-            <div className="grid gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-[1fr_9rem_auto] sm:items-end">
-              <Field label="O que é">
-                <input className={inputClass} value={custom.description} onChange={(event) => setCustom({ ...custom, description: event.target.value })} placeholder="Ex.: Taxa de instalação" />
-              </Field>
-              <Field label="Preço">
-                <input className={inputClass} inputMode="numeric" value={custom.price} onChange={(event) => setCustom({ ...custom, price: maskMoney(event.target.value) })} placeholder="0,00" />
-              </Field>
-              <div className="flex gap-2">
-                <button type="button" className={buttonClass} onClick={addCustom}>
-                  Adicionar
-                </button>
-                <button type="button" className={secondaryButtonClass} onClick={() => setCustom({ open: false, description: "", price: "" })}>
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button type="button" className="text-sm font-semibold text-teal-700 hover:underline" onClick={() => setCustom({ ...custom, open: true })}>
-              + Outro item (sem cadastro)
-            </button>
-          )}
         </section>
 
         <section className="space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
@@ -342,9 +347,10 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
             </div>
           </details>
         </section>
+        <div className="h-16 lg:hidden" aria-hidden="true" />
       </div>
 
-      <aside className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm lg:sticky lg:top-20">
+      <aside aria-label="Resumo da cobrança" className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm lg:sticky lg:top-20">
         <h2 className="font-bold text-slate-900">Resumo</h2>
         {lines.length === 0 ? <p className="text-sm text-slate-500">Toque nos produtos para adicionar.</p> : null}
         <ul className="space-y-2">
@@ -401,11 +407,21 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
         {!preview.ok && preview.error ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{preview.error}</p> : null}
         {percentError || countError ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{percentError || countError}</p> : null}
         <FormError message={error} />
-        <button type="button" className={`${buttonClass} w-full py-3`} disabled={!canFinish} onClick={finish}>
-          {pending ? "Salvando..." : sale ? "Salvar alterações" : "Concluir venda"}
+        <button type="button" className={`${buttonClass} hidden w-full py-3 lg:flex`} disabled={!canFinish} onClick={finish}>
+          {finishLabel}
         </button>
-        {missing ? <p className="text-xs text-slate-500">{missing}</p> : null}
+        {missing ? <p className="hidden text-xs text-slate-500 lg:block">{missing}</p> : null}
       </aside>
+
+      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-20 flex items-center gap-3 border-t border-slate-200 bg-white px-4 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] md:bottom-0 lg:hidden">
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold tabular-nums text-slate-900">{formatBRL(cents(Math.max(itemsTotal(lines) - draft.discountCents, 0)))}</span>
+          <span className="block truncate text-xs text-slate-500">{missing || (plan === "avista" ? "À vista" : plan === "mensalidade" ? "Todo mês" : `${draft.count}x`)}</span>
+        </span>
+        <button type="button" className={`${buttonClass} shrink-0`} disabled={!canFinish} onClick={finish}>
+          {finishLabel}
+        </button>
+      </div>
     </div>
   );
 }
