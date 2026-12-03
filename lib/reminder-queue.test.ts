@@ -3,8 +3,8 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 import { createCharge } from "./ledger";
 import { cents } from "./money";
-import { currentStage, listReminders, markReminderSent, reminderQueue } from "./reminder";
-import { clients, organizations } from "./schema";
+import { currentStage, listReminders, markReminderSent, reminderQueue, unmarkReminderSent } from "./reminder";
+import { clients, organizations, reminderLog } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 
 test("a etapa em vigor segue o vencimento: 3 dias antes, no dia, 2, 7 e 15 dias depois, e some depois de 22", () => {
@@ -58,4 +58,17 @@ test("marcar enviado não mexe em cobrança de outra empresa", async () => {
   const [item] = await reminderQueue(db, org, "2026-12-10", "https://app.test");
   await markReminderSent(db, "outra-empresa", item.chargeId, item.stage, new Date());
   assert.equal((await reminderQueue(db, org, "2026-12-10", "https://app.test")).length, 1);
+});
+
+test("desfazer devolve o lembrete marcado à fila, sem apagar um envio feito pela API", async () => {
+  const { db, org } = await setup();
+  const [item] = await reminderQueue(db, org, "2026-12-10", "https://app.test");
+  await markReminderSent(db, org.id, item.chargeId, item.stage, new Date());
+  assert.equal((await reminderQueue(db, org, "2026-12-10", "https://app.test")).length, 0);
+  await unmarkReminderSent(db, org.id, item.chargeId, item.stage);
+  assert.equal((await reminderQueue(db, org, "2026-12-10", "https://app.test"))[0]?.chargeId, item.chargeId);
+
+  await db.insert(reminderLog).values({ id: "api-1", organizationId: org.id, chargeId: item.chargeId, stage: item.stage, status: "enviado", messageId: "wamid.X", createdAt: "x", updatedAt: "x" });
+  await unmarkReminderSent(db, org.id, item.chargeId, item.stage);
+  assert.equal((await reminderQueue(db, org, "2026-12-10", "https://app.test")).length, 0, "o envio da API continua registrado");
 });

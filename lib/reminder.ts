@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gte, inArray, lte, ne, notInArray } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { daysLate, shiftDays, todayIn } from "./dates";
 import { loadAccess } from "./billing";
 import type { DB } from "./db";
@@ -222,4 +222,11 @@ export async function markReminderSent(db: DB, organizationId: string, chargeId:
     .insert(reminderLog)
     .values({ id: randomUUID(), organizationId, chargeId, stage, status: "enviado", createdAt: at, updatedAt: at })
     .onConflictDoUpdate({ target: [reminderLog.chargeId, reminderLog.stage], set: { status: "enviado", error: "", updatedAt: at }, setWhere: notInArray(reminderLog.status, [...DELIVERED]) });
+}
+
+// Desfaz só a marcação manual da fila (sem messageId). Um envio que saiu pela API fica registrado.
+export async function unmarkReminderSent(db: DB, organizationId: string, chargeId: string, stage: ReminderStage): Promise<void> {
+  await db
+    .delete(reminderLog)
+    .where(and(eq(reminderLog.organizationId, organizationId), eq(reminderLog.chargeId, chargeId), eq(reminderLog.stage, stage), eq(reminderLog.status, "enviado"), isNull(reminderLog.messageId)));
 }

@@ -26,7 +26,7 @@ import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, sa
 import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets, type ReminderStage } from "../lib/schema";
-import { markReminderSent, STAGES } from "../lib/reminder";
+import { markReminderSent, STAGES, unmarkReminderSent } from "../lib/reminder";
 import { saveEmailForm, sendEmail } from "../lib/mailer";
 import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
@@ -723,12 +723,12 @@ export async function supportAction(formData: FormData) {
   }
 }
 
-export async function markReminderSentAction(chargeId: string, stage: string) {
+export async function markReminderSentAction(chargeId: string, stage: string, sent = true) {
   try {
     const { db, org } = await allow("cobrancas.contatar");
     if (!STAGES.some((entry) => entry.stage === stage)) throw new DomainError("Etapa desconhecida.");
-    await markReminderSent(db, org.id, String(chargeId), stage as ReminderStage, new Date());
-    revalidatePath("/");
+    if (sent) await markReminderSent(db, org.id, String(chargeId), stage as ReminderStage, new Date());
+    else await unmarkReminderSent(db, org.id, String(chargeId), stage as ReminderStage);
     return { ok: true as const };
   } catch (error) {
     return fail(error);
