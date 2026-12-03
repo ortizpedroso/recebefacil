@@ -66,9 +66,27 @@ Base desta revisão: leitura do código no commit `8f7fa5d`, testes (`npm test` 
 4. **Sem páginas de intenção de busca.** Exemplos: "/link-de-pagamento", "/cobranca-recorrente", "/pix-automatico", "/para-personal-trainer", "/para-escola". Cada uma com texto próprio e chamada para criar conta.
 5. **`NEXT_PUBLIC_SITE_URL` é opcional.** Sem ela o sitemap sai vazio e o Open Graph usa endereço relativo. Tornar obrigatória em produção.
 
-## 4. Sobre a pasta `D:\21 SISTEMAS`
+## 4. Modelos da pasta do Google Drive
 
-Essa pasta fica no seu computador Windows. Nesta sessão não há computador conectado, então não consegui abrir os modelos. Para eu avaliar, conecte o computador pelo app do Claude (Configurações, Claude Code, Remote Control) e escolha uma pasta que não seja a raiz do disco, ou envie os arquivos para o repositório.
+A pasta tem 21 modelos feitos no Builder do Núcleo de I.A. Cada um é um app Vite e React que guarda os dados no `localStorage` do navegador, sem servidor, sem login e sem gateway (`gateway: "manual"`). Nenhum deles serve para colar no RecebeFácil, mas sete têm ideias que encaixam. Li o código desses sete. Os outros 14 (prospecção, SDR, conteúdo, e-mail marketing, lançamento e afins) ficam fora do objetivo de cobrar e receber.
+
+| Modelo | O que aproveitar | Onde entra no RecebeFácil |
+| --- | --- | --- |
+| `cobranca-automatica-com-i-a` | Régua em cinco etapas (3 dias antes, no dia, 3, 7 e 15 dias depois), textos editáveis em tom amigável, mensagem de agradecimento depois do pagamento, situação "negociando" e a tela "Fila de hoje", que monta a mensagem e abre o WhatsApp com um clique | Maior ganho. Hoje `lib/reminder.ts` tem três etapas fixas (-3, 0, +2) e só envia pela API oficial do WhatsApp, que pede aprovação da Meta. Uma "Fila de hoje" com `wa.me` faz a régua funcionar desde o primeiro dia, sem custo, usando o `reminder_log` que já existe |
+| `dashboard-de-gestao-com-i-a` | "Agenda do caixa" com a receber, a pagar e diferença no período | Mostrar quanto entra em cada dia, já com o prazo do cartão e a opção de antecipar |
+| `recuperacao-de-carrinho-abandonado` | Lista de orçamentos não fechados com lembrete | Quem abriu o link de produto e não pagou (venda de origem `link` pendente) recebe um lembrete |
+| `notificacao-automatica-de-clientes` | Prévia da mensagem antes do envio e página do cliente com o status | Página do pagador com histórico e botão para cancelar a assinatura |
+| `catalogo-de-produtos-com-i-a` | Vitrine com vários produtos e pedido | Uma página pública da loja com todos os produtos ativos, além do link de um produto só |
+| `onboarding-automatico-de-clientes` | Checklist guiado | Usar o mesmo formato no cadastro da subconta Asaas |
+| `reativacao-de-clientes-inativos` | Campanha para quem parou de comprar | Fica para depois |
+
+## 4.1 Taxa de antecipação
+
+O código já trata a antecipação. `lib/fees.ts` cobra 1,25% ao mês no cartão à vista e 1,70% ao mês no parcelado, e `quoteFees` mostra a linha "Antecipação do cartão (Asaas)". A tela de saque oferece "Antecipar". Então o prazo de 32 dias do cartão não é obrigatório: o lojista escolhe entre esperar ou receber antes pagando a taxa. O que falta é mostrar as duas opções lado a lado na hora de cobrar, por exemplo, numa venda de R$ 100,00 no cartão à vista, `quoteFees` dá "R$ 95,02 em 32 dias ou R$ 93,81 antecipado" (taxa do Asaas R$ 3,48, margem da plataforma R$ 1,50 e antecipação R$ 1,21). A tabela de taxas é de julho de 2026 e o próprio arquivo avisa que o cartão e a antecipação não foram conferidos de novo.
+
+## 4.2 Por que o Cursor aparece
+
+O login do app depende de um cabeçalho de identidade do Cursor. `lib/session.ts` importa `getIdentity` de `cursor/identity.ts`, e esse arquivo lê o cabeçalho `x-cursor-identity-v2`, que só o portão de publicação de apps do Cursor envia. Os commits que criaram essa parte são do autor "Cursor Agent" (`d14e291`, `5bd6142`, `0f5384a`). Se o app for publicado em outro lugar, ninguém consegue entrar com conta própria: cada visitante cai na demonstração, ou numa conta única quando `RECEBEFACIL_LOCAL_OWNER=1`. É por isso que "login próprio" é o primeiro item do roadmap. Trocar esse arquivo por um login com e-mail ou Google tira o Cursor do projeto de vez.
 
 ## 5. O que entregar, cruzando a revisão com a pesquisa
 
@@ -78,8 +96,9 @@ As dores do mercado estão em `docs/pesquisa-mercado.md`. A ordem abaixo junta o
 
 1. **Cadastro e login próprios.** Sem isso nenhum lojista comum entra.
 2. **Botão único "Cobrar".** O quê, de quem e como (uma vez, parcelado, todo mês). No fim, link com "Enviar no WhatsApp".
+2.1 **Fila de hoje e régua em cinco etapas**, vindas do modelo `cobranca-automatica-com-i-a`. Funciona sem a API da Meta.
 3. **Assinatura que cobra sozinha.** Cartão salvo via assinatura do Asaas e Pix Automático, com o pagador podendo cancelar sozinho. Hoje a "Mensalidade" gera uma cobrança por mês para pagar à mão.
-4. **Taxa visível antes de cobrar.** Mostrar "você recebe R$ X em D+N" na tela de cobrança. "Taxa escondida" e "prazo inesperado" estão entre as maiores queixas.
+4. **Taxa visível antes de cobrar.** Mostrar "você recebe R$ X em D+N" e, no cartão, a alternativa antecipada na tela de cobrança. "Taxa escondida" e "prazo inesperado" estão entre as maiores queixas.
 5. **Notificações do Asaas.** `findOrCreateCustomer` (`lib/asaas.ts`) não envia `notificationDisabled`. Se o padrão do Asaas for notificação paga ligada, a plataforma paga por SMS e WhatsApp que duplicam a régua própria. Confirmar na documentação do Asaas e decidir.
 
 ### Depois
