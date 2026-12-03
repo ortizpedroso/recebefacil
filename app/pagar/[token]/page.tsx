@@ -4,9 +4,10 @@ import { CopyButton } from "@/components/copy-button";
 import { PayOnline } from "@/components/pay-online";
 import { BuyerForm, InterestForm } from "@/components/product-forms";
 import { Toaster } from "@/components/toast";
-import { ProductPhoto, secondaryButtonClass } from "@/components/ui";
+import { buttonClass, ProductPhoto, secondaryButtonClass } from "@/components/ui";
 import { money } from "@/components/ui";
-import { formatDateBR } from "@/lib/dates";
+import { formatDateBR, whatsAppHref } from "@/lib/dates";
+import { staticPixPayload } from "@/lib/pix-static";
 import { getDb } from "@/lib/db";
 import { loadPayPage, loadProductPage, photoPath, productIdOf, type ProductPage } from "@/lib/pay-page";
 import { loadPlatformSettings } from "@/lib/platform-settings";
@@ -28,7 +29,7 @@ function ProductView({ token, page, margin }: { token: string; page: ProductPage
       </header>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
-        <ProductPhoto name={product.name} src={product.photoId ? photoPath(product.photoId) : undefined} className="aspect-[4/3] w-full rounded-[10px] text-3xl" />
+        {product.photoId ? <ProductPhoto name={product.name} src={photoPath(product.photoId)} className="aspect-[4/3] w-full rounded-[10px] text-3xl" /> : null}
         <h2 className="text-lg font-bold text-slate-900">{product.name}</h2>
         {product.description ? <p className="whitespace-pre-line text-sm text-slate-600">{product.description}</p> : null}
         <p className="text-2xl font-bold tabular-nums text-slate-900">{money(product.priceCents)}</p>
@@ -42,7 +43,7 @@ function ProductView({ token, page, margin }: { token: string; page: ProductPage
         <BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} />
       )}
 
-      <footer className="pt-2 text-center text-xs text-slate-400">{contact || company.name}</footer>
+      <footer className="pt-2 text-center text-sm text-slate-600">{contact || company.name}</footer>
       <Toaster />
     </main>
   );
@@ -60,6 +61,9 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
   if (!page) notFound();
   const { company } = page;
   const contact = [company.phone, company.email].filter(Boolean).join(" · ");
+  const pixCode = page.state === "open" && !page.online && !page.demo && company.pixKey ? staticPixPayload({ key: company.pixKey, merchant: company.name, amountCents: page.totalCents }) : null;
+  const receiptHref =
+    company.phone.replace(/\D/g, "").length >= 10 ? whatsAppHref(company.phone, `Olá! Paguei ${page.title} de ${money(page.totalCents)} e envio o comprovante.`) : null;
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-8">
       <header className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
@@ -87,11 +91,11 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
           <span className="text-sm text-slate-700">
             {page.title} · vence {formatDateBR(page.dueOn)}
           </span>
-          {page.state === "open" ? <span className="text-2xl font-bold tabular-nums text-slate-900">{money(page.totalCents)}</span> : null}
+          {page.state === "open" ? <span className="whitespace-nowrap text-2xl font-bold tabular-nums text-slate-900">{money(page.totalCents)}</span> : null}
         </div>
         {page.state === "open" && page.feeCents > 0 ? (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Este pagamento está atrasado. O valor de {money(page.openCents)} inclui {money(page.feeCents)} de multa e juros.
+            Este pagamento está atrasado. O total de {money(page.totalCents)} já inclui {money(page.feeCents)} de multa e juros sobre {money(page.openCents)}.
           </p>
         ) : null}
       </section>
@@ -109,11 +113,19 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
       {page.state === "open" && !page.online ? (
         <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
           <h2 className="font-bold text-slate-900">Como pagar</h2>
+          {pixCode ? (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600">Copie o código, abra o app do seu banco e escolha Pix copia e cola. O valor já vai preenchido.</p>
+              <CopyButton text={pixCode} className={`${buttonClass} w-full py-3 text-base`} doneMessage="Código Pix copiado">
+                Copiar código Pix de {money(page.totalCents)}
+              </CopyButton>
+            </div>
+          ) : null}
           {company.pixKey ? (
             <div className="space-y-1.5">
-              <p className="text-sm text-slate-600">Pague por Pix usando esta chave:</p>
+              <p className="text-sm text-slate-600">{pixCode ? "Ou pague pela chave Pix e digite o valor:" : `Pague ${money(page.totalCents)} por Pix usando esta chave:`}</p>
               <div className="flex gap-2">
-                <input readOnly value={company.pixKey} aria-label="Chave Pix" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800" />
+                <input readOnly value={company.pixKey} aria-label="Chave Pix" className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-800" />
                 <CopyButton text={company.pixKey} className={secondaryButtonClass} doneMessage="Chave Pix copiada">
                   Copiar
                 </CopyButton>
@@ -123,11 +135,17 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
             <p className="text-sm text-slate-600">Peça a chave Pix para {company.name}{contact ? `: ${contact}` : ""}.</p>
           )}
           {company.instructions ? <p className="whitespace-pre-line text-sm text-slate-700">{company.instructions}</p> : null}
-          <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">Depois de pagar, envie o comprovante para {company.name}.</p>
+          {receiptHref ? (
+            <a href={receiptHref} target="_blank" rel="noopener noreferrer" className={`${secondaryButtonClass} w-full py-3`}>
+              Já paguei: enviar o comprovante no WhatsApp
+            </a>
+          ) : (
+            <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">Depois de pagar, envie o comprovante para {company.name}.</p>
+          )}
         </section>
       ) : null}
 
-      <footer className="pt-2 text-center text-xs text-slate-400">{contact || company.name}</footer>
+      <footer className="pt-2 text-center text-sm text-slate-600">{contact || company.name}</footer>
       <Toaster />
     </main>
   );
