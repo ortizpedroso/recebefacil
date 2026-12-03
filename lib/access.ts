@@ -23,7 +23,6 @@ export const permissions = [
   "cobrancas.gravar",
   "suporte.abrir",
   "relatorios.ler",
-  "demo.resetar",
   "saque.solicitar",
   "clientes.dados",
 ] as const;
@@ -85,7 +84,6 @@ export const grantablePermissions = [
   { value: "cobrancas.gravar", label: "Criar cobranças" },
   { value: "suporte.abrir", label: "Abrir suporte" },
   { value: "relatorios.ler", label: "Ver relatórios" },
-  { value: "demo.resetar", label: "Resetar demonstração" },
   { value: "saque.solicitar", label: "Solicitar saque" },
   { value: "clientes.dados", label: "Ver dados dos clientes" },
 ] as const satisfies readonly { value: Permission; label: string }[];

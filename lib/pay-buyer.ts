@@ -12,6 +12,7 @@ import { maskDocument } from "./masks";
 import { loadPlatformSettings } from "./platform-settings";
 import { cents } from "./money";
 import { findLinkProduct, inStock, isRealEstate } from "./pay-page";
+import { DEMO_READ_ONLY, PUBLIC_DEMO_KEY } from "./onboarding";
 import { allowSubmission } from "./rate-limit";
 import { charges, clients, organizations } from "./schema";
 import { signToken } from "./secret";
@@ -41,6 +42,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   if (!product || isRealEstate(product.category)) return { ok: false, error: "dados incompletos" };
   const [org] = await db.select().from(organizations).where(eq(organizations.id, product.organizationId));
   if (!org) return { ok: false, error: "dados incompletos" };
+  if (org.viewerKey === PUBLIC_DEMO_KEY) return { ok: false, error: DEMO_READ_ONLY };
   try {
     await assertCanSell(db, org, now);
   } catch (error) {

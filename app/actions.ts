@@ -2,7 +2,8 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { allowedInDemo, canMember, type Permission } from "../lib/access";
+import { canMember, type Permission } from "../lib/access";
+import { DEMO_READ_ONLY } from "../lib/onboarding";
 import { AsaasError } from "../lib/asaas";
 import { linkMerchantAccount, setReceivingMode, unlinkMerchantAccount } from "../lib/asaas-merchant";
 import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
@@ -34,7 +35,7 @@ import { issueFiscalDocument } from "../lib/fiscal";
 import { eraseLead } from "../lib/lead";
 import { eraseClient } from "../lib/privacy";
 import { loadPlatformSettings } from "../lib/platform-settings";
-import { insertCatalog, insertClient, resetOrganization, updateCatalog, updateClient } from "../lib/tenant";
+import { insertCatalog, insertClient, updateCatalog, updateClient } from "../lib/tenant";
 import { isBrazilZone } from "../lib/zones";
 
 function fail(error: unknown) {
@@ -47,7 +48,7 @@ async function allow(permission: Permission) {
   const session = await requireSession();
   // O papel decide; as permissões extras do membro (hoje só "Fazer recibo") somam por cima.
   if (!canMember(session, permission)) throw new DomainError("Seu papel não pode fazer esta ação.");
-  if (session.publicDemo && !allowedInDemo(permission)) throw new DomainError("Na demonstração esta ação fica desligada. Entre com a sua conta para usar.");
+  if (session.publicDemo) throw new DomainError(DEMO_READ_ONLY);
   return session;
 }
 
@@ -382,13 +383,6 @@ export async function endSubscriptionAction(saleId: string) {
   } catch (error) {
     return fail(error);
   }
-}
-
-export async function resetDemoAction() {
-  const { db, org, userName, publicDemo } = await allow("demo.resetar");
-  if (!publicDemo) throw new DomainError("Só a demonstração pública pode ser restaurada.");
-  await resetOrganization(db, org.id, userName);
-  revalidatePath("/", "layout");
 }
 
 export async function companyAction(formData: FormData) {

@@ -25,7 +25,6 @@ test("a demonstração pública não muda o que o cliente final vê", () => {
   assert.equal(allowedInDemo("mensagens.enviar"), false);
   assert.equal(allowedInDemo("saque.solicitar"), false);
   assert.equal(allowedInDemo("vendas.criar"), true);
-  assert.equal(allowedInDemo("demo.resetar"), true);
 });
 
 test("fazer recibo vem por padrão para administrador e vendedor, não para financeiro e operador", () => {

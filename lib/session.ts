@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { actorMember } from "./actor";
 import { type Role } from "./access";
 import { SESSION_COOKIE, userFromToken } from "./auth";
@@ -33,6 +34,9 @@ export async function requireSession(): Promise<Session> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const db = await getDb();
   const user = await userFromToken(db, token);
+  // Cookie de sessão que não vale mais (venceu, saiu em outro aparelho, trocou a senha) nunca cai na demonstração: o
+  // formulário que a pessoa enviaria gravaria dados reais na empresa pública.
+  if (token && !user) redirect("/sair?expirou=1");
   if (!user) {
     const org = await ensureOrganization(db, "public:demonstracao", "Visitante");
     if (!org) throw new Error("Organização indisponível.");

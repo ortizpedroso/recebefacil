@@ -309,21 +309,3 @@ export async function ensureOrganization(db: DB, viewerKey: string, userName: st
   });
 }
 
-export async function resetOrganization(db: DB, organizationId: string, userName: string) {
-  await db.transaction(async (tx) => {
-    const scoped = tx as unknown as DB;
-    const rows = [receipts, campaignRecipients, campaigns, stockMoves, fiscalDocuments, platformInvoices, subscriptions, supportTickets, errorEvents, payments, contacts, dueChanges, charges, recurrences, saleItems, contracts, sales, catalogImages, organizationLogos, leads, catalogItems, clients, members];
-    for (const table of rows) {
-      await scoped.delete(table).where(eq(table.organizationId, organizationId));
-    }
-    await seedOrganization(scoped, organizationId);
-    await scoped.insert(members).values({
-      id: randomUUID(),
-      organizationId,
-      name: userName,
-      email: "voce@exemplo.com",
-      role: "administrador",
-      active: true,
-    });
-  });
-}

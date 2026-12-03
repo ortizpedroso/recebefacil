@@ -16,3 +16,5 @@ export function onboardingSteps(facts: { tradeName: string; pixKey: string; prod
 export function allDone(steps: Step[]) {
   return steps.every((step) => step.done);
 }
+
+export const DEMO_READ_ONLY = "Na demonstração nada é salvo. Crie sua conta grátis e teste por 14 dias.";

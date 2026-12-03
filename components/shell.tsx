@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, LogIn, LogOut, Package, Plus, Receipt, RotateCcw, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
-import { resetDemoAction } from "@/app/actions";
+import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, LogIn, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
 import { signOutAction } from "@/app/entrar/actions";
 import { normalize } from "@/lib/text";
 import { Modal } from "./dialog";
@@ -94,8 +93,6 @@ export function Shell({
   const [mobileSearch, setMobileSearch] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [highlight, setHighlight] = useState(-1);
   const current = ROUTE_LABELS.find(([href]) => pathname === href || pathname.startsWith(`${href}/`))?.[1] ?? "Início";
   const results = useMemo(() => {
@@ -329,18 +326,7 @@ export function Shell({
                           </button>
                         </form>
                       )}
-                      {publicDemo ? (
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            setConfirmReset(true);
-                          }}
-                        >
-                          <RotateCcw className="h-4 w-4 text-slate-400" /> Restaurar dados de exemplo
-                        </button>
-                      ) : null}
+                      
                     </div>
                   ) : null}
                 </div>
@@ -384,27 +370,6 @@ export function Shell({
         <BottomLink href="/mais" label="Configurações" icon={Settings} on={active("/mais")} />
       </nav>
 
-      <Modal open={confirmReset} onOpenChange={setConfirmReset} title="Restaurar dados de exemplo" description="Clientes, vendas e cobranças voltam ao conjunto original da demonstração.">
-        <div className="flex justify-end gap-2">
-          <button type="button" className={secondaryButtonClass} onClick={() => setConfirmReset(false)}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={resetting}
-            onClick={async () => {
-              setResetting(true);
-              await resetDemoAction();
-              setResetting(false);
-              setConfirmReset(false);
-              router.refresh();
-            }}
-          >
-            {resetting ? "Restaurando..." : "Restaurar dados"}
-          </button>
-        </div>
-      </Modal>
       <Toaster />
     </div>
   );
