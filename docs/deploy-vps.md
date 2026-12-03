@@ -9,7 +9,9 @@ O RecebeFácil roda em `https://recebefacil.inovesw.com.br`, na mesma VPS do eve
 | `cron` | Confere o Asaas de hora em hora e roda os lembretes uma vez por dia |
 | `backup` | Faz um backup do banco por dia em `deploy/backups` e guarda os últimos 14 |
 
-O HTTPS fica com o Caddy do eventosbr (`eventosbr-caddy-1`), que é o único dono das portas 80 e 443. Só o container do app entra na rede `eventosbr_eventosbr_internal`, com o nome `recebefacil_app`. O banco, o agendador e o backup ficam numa rede só do RecebeFácil. O banco atende pelo nome `recebefacil_db`, porque na rede do eventosbr já existe um `db`.
+O HTTPS fica com a borda comum dos SaaS da InoveSw (`/opt/borda`), um Caddy dono das portas 80 e 443 com um arquivo por SaaS. Só o container do app entra na rede `borda`, com o nome `recebefacil_app`. O banco, o agendador e o backup ficam numa rede só do RecebeFácil. O banco atende pelo nome `recebefacil_db`, para não se confundir com o `db` de outro SaaS.
+
+Enquanto a borda não existir, o passo 7 usa o Caddy do eventosbr. A migração para a borda está em andamento.
 
 ## 1. DNS
 

@@ -1,6 +1,6 @@
 # Produção na VPS: app, Postgres, agendador e backup diário.
-# O HTTPS fica com o Caddy do eventosbr, dono das portas 80 e 443. Só o app entra na rede dele, com o nome
-# recebefacil_app. O banco, o agendador e o backup ficam numa rede só do RecebeFácil.
+# O HTTPS fica com a borda comum dos SaaS (/opt/borda), dona das portas 80 e 443. Só o app entra na rede "borda",
+# com o nome recebefacil_app. O banco, o agendador e o backup ficam numa rede só do RecebeFácil.
 # Uso, dentro desta pasta: docker compose up -d --build
 name: recebefacil
 
@@ -16,7 +16,7 @@ services:
       - pgdata:/var/lib/postgresql/data
     networks:
       interna:
-        # Nome único: na rede do eventosbr também existe um "db", e o app enxerga as duas redes.
+        # Nome único: o app enxerga duas redes, e um "db" genérico poderia ser o de outro SaaS.
         aliases: [recebefacil_db]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U recebefacil -d recebefacil"]
@@ -73,7 +73,7 @@ networks:
   interna:
   borda:
     external: true
-    name: eventosbr_eventosbr_internal
+    name: borda
 
 volumes:
   pgdata:
