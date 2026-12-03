@@ -10,3 +10,6 @@ coverage/
 .env*
 !.env.example
 tsconfig.tsbuildinfo
+
+# Cache e log da skill Hallmark (preflight, rodízio de temas).
+.hallmark/
