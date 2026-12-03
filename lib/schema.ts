@@ -535,3 +535,13 @@ export const emailVerifications = pgTable(
   },
   (table) => [uniqueIndex("email_verifications_token").on(table.tokenHash)],
 );
+
+export const attempts = pgTable(
+  "attempts",
+  {
+    id: text("id").primaryKey(),
+    key: text("key").notNull(),
+    at: text("at").notNull(),
+  },
+  (table) => [index("attempts_key_at").on(table.key, table.at)],
+);

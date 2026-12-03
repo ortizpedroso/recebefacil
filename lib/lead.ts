@@ -4,7 +4,7 @@ import type { DB } from "./db";
 import { onlyDigits } from "./documents";
 import { findLinkProduct } from "./pay-page";
 import { DEMO_READ_ONLY, PUBLIC_DEMO_KEY } from "./onboarding";
-import { allowSubmission } from "./rate-limit";
+import { allowAttempt, FORM_LIMIT } from "./rate-limit";
 import { DomainError } from "./errors";
 import { leads, organizations } from "./schema";
 
@@ -21,9 +21,9 @@ export function validWhatsapp(value: string): boolean {
 }
 
 // Formulário de interesse (imóvel): grava o lead e nada mais. Não cria venda, cobrança nem cliente.
-export async function createLead(db: DB, input: LeadInput, ctx: { ip: string; now?: Date }): Promise<LeadResult> {
+export async function createLead(db: DB, input: LeadInput, ctx: { ip: string | null; now?: Date }): Promise<LeadResult> {
   const now = ctx.now ?? new Date();
-  if (!allowSubmission(ctx.ip, now)) return { ok: false, error: "limite de envios atingido" };
+  if (ctx.ip && !(await allowAttempt(db, `form:${ctx.ip}`, FORM_LIMIT, now))) return { ok: false, error: "limite de envios atingido" };
   const nome = String(input.nome ?? "").trim();
   const whatsapp = String(input.whatsapp ?? "").trim();
   const mensagem = String(input.mensagem ?? "").trim();

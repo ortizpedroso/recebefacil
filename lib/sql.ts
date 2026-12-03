@@ -400,6 +400,12 @@ create table if not exists email_verifications (
   created_at text not null
 );
 create unique index if not exists email_verifications_token on email_verifications (token_hash);
+create table if not exists attempts (
+  id text primary key,
+  key text not null,
+  at text not null
+);
+create index if not exists attempts_key_at on attempts (key, at);
 create table if not exists password_resets (
   id text primary key,
   user_id text not null references users(id) on delete cascade,
