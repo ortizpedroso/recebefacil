@@ -4,7 +4,7 @@ import { daysLate, shiftDays, todayIn } from "./dates";
 import { loadAccess } from "./billing";
 import type { DB } from "./db";
 import { chargeTitle } from "./labels";
-import { lateCharges } from "./late";
+import { lateCharges, type LateSettings } from "./late";
 import { collectionMessage } from "./messages";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { charges, clients, organizations, reminderLog, sales, type ReminderStage, type ReminderStatus } from "./schema";
@@ -72,19 +72,47 @@ const CLOSING: Partial<Record<ReminderStage, string>> = {
   atraso_15: " Quero resolver com você da melhor forma. Posso te passar uma condição para quitar?",
 };
 
+export type ReminderInput = {
+  clientName: string;
+  company: string;
+  title: string;
+  dueOn: string;
+  openCents: number;
+  today: string;
+  late: LateSettings;
+  link: string;
+  stage?: ReminderStage;
+};
+
+// Puro, para a página de venda mostrar exatamente a mensagem que o lojista manda.
+export function reminderText(input: ReminderInput): string {
+  const fees = lateCharges(input.openCents, input.dueOn, input.today, input.late);
+  return (
+    collectionMessage({
+      clientName: input.clientName,
+      company: input.company,
+      title: input.title,
+      dueOn: input.dueOn,
+      openCents: input.openCents + fees.fineCents + fees.interestCents,
+      late: Math.max(0, daysLate(input.dueOn, input.today)),
+      link: input.link,
+    }) + (input.stage ? (CLOSING[input.stage] ?? "") : "")
+  );
+}
+
 function bodyOf(org: Org, candidate: Candidate, today: string, origin: string, stage?: ReminderStage): string {
   const { charge, client } = candidate;
-  const open = charge.amountCents - charge.paidCents;
-  const fees = lateCharges(open, charge.dueOn, today, org);
-  return collectionMessage({
+  return reminderText({
     clientName: client.name,
     company: org.tradeName,
     title: chargeTitle(charge),
     dueOn: charge.dueOn,
-    openCents: open + fees.fineCents + fees.interestCents,
-    late: Math.max(0, daysLate(charge.dueOn, today)),
+    openCents: charge.amountCents - charge.paidCents,
+    today,
+    late: org,
     link: `${origin}/pagar/${signToken(charge.id)}`,
-  }) + (stage ? (CLOSING[stage] ?? "") : "");
+    stage,
+  });
 }
 
 async function attempt(db: DB, reminder: typeof reminderLog.$inferSelect, body: string, to: string, deps: RunDeps, report: ReminderReport) {
