@@ -193,6 +193,12 @@ export function PlatformForm({ view, webhookUrl, whatsappWebhookUrl, events }: {
             <Field label="Taxa da plataforma por transação (%)" hint="fica na sua conta Asaas">
               <input name="fee" className={inputClass} inputMode="decimal" defaultValue={formatPercentBp(view.feeBp)} />
             </Field>
+            <Field label="Margem no cartão (%)" hint="somada à taxa do Asaas, de 0 a 10">
+              <input name="marginPercent" className={inputClass} inputMode="decimal" defaultValue={formatPercentBp(view.marginBp)} />
+            </Field>
+            <Field label="Margem fixa por pagamento (R$)" hint="de R$ 0,00 a R$ 10,00">
+              <input name="marginFixed" className={inputClass} inputMode="numeric" defaultValue={reais(view.marginFixedCents)} onChange={(event) => (event.target.value = maskMoney(event.target.value))} />
+            </Field>
             <Field label="Preço do plano Gestão (R$)">
               <input name="planGestao" className={inputClass} inputMode="numeric" defaultValue={reais(view.planGestaoCents)} onChange={(event) => (event.target.value = maskMoney(event.target.value))} />
             </Field>

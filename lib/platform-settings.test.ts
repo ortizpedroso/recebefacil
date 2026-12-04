@@ -221,3 +221,11 @@ test("o formulário converte percentual e reais, e recusa o que não faz sentido
   assert.equal(parsePlatformForm({ ...form, apiKey: "$aact_hmlg_000abcdef" }).apiKey, "$aact_hmlg_000abcdef");
   assert.equal(parsePlatformForm({ ...form, apiKey: "$aact_YTU5YTE0M2M2" }).apiKey, "$aact_YTU5YTE0M2M2", "chave antiga, sem marca de ambiente, passa");
 });
+
+test("o formulário da Plataforma tem um campo para cada valor que o servidor exige", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../components/platform-form.tsx", import.meta.url), "utf8");
+  for (const field of ["environment", "apiKey", "webhookToken", "fee", "marginPercent", "marginFixed", "planGestao", "planIntegrado"]) {
+    assert.match(source, new RegExp(`name="${field}"`), `falta o campo ${field}: o envio chegaria nulo`);
+  }
+});
