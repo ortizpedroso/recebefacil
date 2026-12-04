@@ -545,6 +545,6 @@ test("REQ-016: apagar um lead o remove; o documento fiscal é anonimizado (nota 
     const report = await runReminders(db, { now: new Date("2026-10-14T15:00:00Z"), origin: "https://loja.exemplo.com.br", fetch: metaFetch });
     assert.equal(sentTo.includes("55" + onlyDigits(WA_ANA)), true, "controle: quem não pediu apagamento recebe o lembrete");
     assert.equal(sentTo.includes("55" + onlyDigits(WA_BRUNO)), false, "FEATURE AUSENTE: o cliente apagado ainda recebeu lembrete (opt-out não foi ligado)");
-    assert.deepEqual(report, { generated: 1, sent: 1, failed: 0 }, "só a cobrança da Ana gera lembrete");
+    assert.deepEqual(report, { generated: 1, sent: 1, failed: 0, emailed: 0 }, "só a cobrança da Ana gera lembrete");
   });
 });

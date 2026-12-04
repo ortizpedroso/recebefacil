@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { EmailSettingsForm } from "@/components/email-settings-form";
 import { PlatformForm } from "@/components/platform-form";
 import { CourtesyControl, PromotionAdmin } from "@/components/promotion-admin";
+import { MetaSignupForm } from "@/components/whatsapp-connect";
 import { emailView } from "@/lib/mailer";
 import { Card, Table } from "@/components/ui";
 import { WEBHOOK_EVENTS_TO_ENABLE } from "@/lib/asaas-webhook";
@@ -35,6 +36,7 @@ export default async function PlataformaPage() {
         <p>O token é o mesmo do webhook de cobranças. Só passa saque pedido pelo próprio lojista no RecebeFácil, com o mesmo valor.</p>
       </Card>
       <PromotionAdmin promotions={promotions} today={today} />
+      <MetaSignupForm appId={settings.metaAppId} configId={settings.metaConfigId} hasSecret={Boolean(settings.whatsappAppSecretEnc)} />
       <Card className="space-y-3">
         <div>
           <h2 className="font-bold text-slate-900">Assinantes</h2>

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Shell, type ShellAlert, type ShellSearch } from "@/components/shell";
 import { money } from "@/components/ui";
 import { loadAccess } from "@/lib/billing";
-import { formatDateBR, todayIn } from "@/lib/dates";
+import { daysLate, formatDateBR, todayIn } from "@/lib/dates";
 import { advanceRecurrences } from "@/lib/ledger";
 import { alertRows } from "@/lib/receivables";
 import { isRealEstate } from "@/lib/pay-page";
@@ -13,6 +13,8 @@ import { normalize } from "@/lib/text";
 
 // O painel é dado de empresa. Só a página de planos pede para ser indexada.
 export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+const dueLabel = (ahead: number) => (ahead <= 0 ? "Vence hoje" : ahead === 1 ? "Vence amanhã" : `Faltam ${ahead} dias`);
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
@@ -56,7 +58,7 @@ export default async function PainelLayout({ children }: { children: React.React
     ...alertData.soon.map((row) => ({
       id: row.id,
       tone: "soon" as const,
-      label: "Vence logo",
+      label: dueLabel(-daysLate(row.dueOn, today)),
       amount: money(row.openCents),
       detail: `${row.clientName} · vence ${formatDateBR(row.dueOn)}`,
       href: "/receber?filtro=mes",

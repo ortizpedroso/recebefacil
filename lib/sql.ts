@@ -463,6 +463,25 @@ create table if not exists organization_logos (
 );
 create unique index if not exists platform_entries_payment on platform_entries (asaas_payment_id, reversal);
 create index if not exists platform_entries_occurred on platform_entries (occurred_on);
+create table if not exists whatsapp_accounts (
+  organization_id text primary key references organizations(id),
+  waba_id text not null,
+  phone_number_id text not null,
+  display_phone text not null default '',
+  access_token_enc text not null,
+  template_status text not null default 'pendente' check (template_status in ('pendente', 'aprovado', 'recusado')),
+  connected_at text not null,
+  updated_at text not null
+);
+create table if not exists email_reminders (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  charge_id text not null,
+  stage text not null,
+  sent_at text not null
+);
+create unique index if not exists email_reminders_charge_stage on email_reminders (charge_id, stage);
+create index if not exists email_reminders_org on email_reminders (organization_id, sent_at);
 create table if not exists courtesies (
   organization_id text primary key references organizations(id),
   ends_on text,
@@ -544,4 +563,8 @@ export const MIGRATION_STATEMENTS = [
   "alter table subscriptions add column if not exists promotion_id text",
   "alter table subscriptions add column if not exists discount_percent integer not null default 0",
   "alter table subscriptions add column if not exists discount_months integer not null default 0",
+  "alter table subscriptions add column if not exists welcome_sent_at text",
+  "alter table platform_settings add column if not exists meta_app_id text not null default ''",
+  "alter table platform_settings add column if not exists meta_config_id text not null default ''",
+  "alter table reminder_log add column if not exists via text not null default ''",
 ];

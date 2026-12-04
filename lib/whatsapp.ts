@@ -44,12 +44,24 @@ function errorText(value: unknown): string {
   return String(value).slice(0, 300);
 }
 
-// Nunca lança. Sem token ou phone_number_id não há chamada de rede. O token só é decifrado aqui, na hora de enviar.
-export async function sendWhatsApp(db: DB, message: { to: string; body: string }, deps: { fetch: typeof fetch }): Promise<SendResult> {
+export type WhatsAppCredentials = { token: string; phoneNumberId: string };
+
+// Credenciais do número único da plataforma, ou null se faltar alguma. O token só é decifrado aqui, na hora de enviar.
+export async function platformCredentials(db: DB): Promise<WhatsAppCredentials | null> {
   const settings = await loadPlatformSettings(db);
   const token = secretOf(settings.whatsappAccessTokenEnc);
-  const phoneNumberId = settings.whatsappPhoneNumberId;
-  if (!token || !phoneNumberId) return { ok: false, error: NOT_CONFIGURED };
+  return token && settings.whatsappPhoneNumberId ? { token, phoneNumberId: settings.whatsappPhoneNumberId } : null;
+}
+
+// Nunca lança. Sem token ou phone_number_id não há chamada de rede.
+export async function sendWhatsApp(db: DB, message: { to: string; body: string }, deps: { fetch: typeof fetch }): Promise<SendResult> {
+  const credentials = await platformCredentials(db);
+  if (!credentials) return { ok: false, error: NOT_CONFIGURED };
+  return sendWhatsAppWith(credentials, message, deps);
+}
+
+// Envia o template do lembrete pelo número informado: o da plataforma ou o do próprio lojista. Nunca lança.
+export async function sendWhatsAppWith({ token, phoneNumberId }: WhatsAppCredentials, message: { to: string; body: string }, deps: { fetch: typeof fetch }): Promise<SendResult> {
   try {
     const response = await deps.fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`, {
       method: "POST",

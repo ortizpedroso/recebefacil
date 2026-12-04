@@ -7,8 +7,8 @@ import { DomainError } from "./errors";
 import { loadPlatformSettings, type PlatformSettingsRow } from "./platform-settings";
 import { platformSettings } from "./schema";
 
-export type Email = { to: string; subject: string; text: string };
-export type MailTransport = { sendMail(message: { from: string; to: string; subject: string; text: string }): Promise<unknown> };
+export type Email = { to: string; subject: string; text: string; html?: string; replyTo?: string };
+export type MailTransport = { sendMail(message: { from: string; to: string; subject: string; text: string; html?: string; replyTo?: string }): Promise<unknown> };
 export type MailDeps = { transport?: (row: PlatformSettingsRow, password: string) => MailTransport };
 
 export const EMAIL_NOT_CONFIGURED = "O envio de e-mail não está configurado. Preencha os dados em Plataforma, E-mail.";
@@ -50,7 +50,7 @@ export async function sendEmail(db: DB, email: Email, deps: MailDeps = {}): Prom
   }
   const transport = (deps.transport ?? smtpTransport)(row, password);
   const from = row.smtpFromName ? `"${row.smtpFromName.replace(/["\r\n]/g, "")}" <${row.smtpUser}>` : row.smtpUser;
-  await transport.sendMail({ from, to: email.to, subject: email.subject, text: email.text });
+  await transport.sendMail({ from, to: email.to, subject: email.subject, text: email.text, ...(email.html ? { html: email.html } : {}), ...(email.replyTo ? { replyTo: email.replyTo } : {}) });
 }
 
 const formSchema = z.object({
