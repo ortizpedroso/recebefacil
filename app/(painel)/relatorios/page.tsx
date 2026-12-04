@@ -1,14 +1,30 @@
 import { MoneyChart } from "@/components/charts";
+import { PlatformRevenueView, ReportViewSwitch } from "@/components/platform-revenue-view";
 import { Card, Empty, inputClass, money, Title } from "@/components/ui";
 import { SALE_STATUS_FILTERS, saleStatusLabel } from "@/lib/labels";
 import { clientFinance, loadBook, monthlySeries, receiptsByMethod, salesByItem } from "@/lib/read";
+import { currentMonth, isMonth, platformReport } from "@/lib/platform-revenue";
+import { isPlatformOwner } from "@/lib/platform-owner";
 import { requireSession } from "@/lib/session";
 
 const buttonLink = "rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50";
 
-export default async function RelatoriosPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; cliente?: string; status?: string }> }) {
+export default async function RelatoriosPage({ searchParams }: { searchParams: Promise<{ de?: string; ate?: string; cliente?: string; status?: string; visao?: string; mes?: string }> }) {
   const params = await searchParams;
   const session = await requireSession();
+  const owner = isPlatformOwner(session);
+  if (owner && params.visao === "plataforma") {
+    const thisMonth = currentMonth();
+    const month = isMonth(params.mes) ? params.mes : thisMonth;
+    const report = await platformReport(session.db, month);
+    return (
+      <div className="space-y-4">
+        <Title hint="O que entrou na conta Asaas da plataforma: mensalidades e margem dos pagamentos.">Relatórios</Title>
+        <ReportViewSwitch current="plataforma" />
+        <PlatformRevenueView report={report} isCurrentMonth={month >= thisMonth} />
+      </div>
+    );
+  }
   const book = await loadBook(session.db, session.org.id, session.org.timezone);
   const query = new URLSearchParams();
   if (params.de) query.set("de", params.de);
@@ -35,6 +51,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-4">
       <Title hint="Vendas e recebimentos da sua empresa. Dá para baixar em Excel, CSV ou PDF.">Relatórios</Title>
+      {owner ? <ReportViewSwitch current="empresa" /> : null}
       {empty ? (
         <Empty title="Ainda não há o que mostrar" action={{ href: "/vendas/nova", label: "Fazer a primeira venda" }}>
           O gráfico, o ranking de clientes e os totais aparecem depois da sua primeira venda.

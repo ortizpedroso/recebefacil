@@ -18,7 +18,9 @@ export type FakePayment = {
   dueDate: string;
   externalReference: string | null;
   description: string;
-  split: { walletId: string; percentualValue: number }[];
+  split: { walletId: string; percentualValue?: number; fixedValue?: number; totalFixedValue?: number }[];
+  // Líquido depois da taxa do Asaas. Sem ele, a fatura de mentira não informa netValue.
+  netValue?: number;
   paymentDate: string | null;
   deleted: boolean;
   subscription: string | null;
@@ -84,6 +86,8 @@ export function fakeAsaas(options: Options = {}) {
     subscription: payment.subscription,
     installmentCount: payment.installmentCount ?? null,
     installmentValue: payment.installmentValue ?? null,
+    netValue: payment.netValue ?? null,
+    ...(payment.split.length > 0 ? { split: payment.split } : {}),
   });
   const subscriptionView = (subscription: FakeSubscription) => ({ object: "subscription", ...subscription });
   const addPayment = (fields: Pick<FakePayment, "customer" | "value" | "billingType" | "dueDate" | "externalReference" | "description"> & Partial<FakePayment>) => {

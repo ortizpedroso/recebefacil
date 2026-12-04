@@ -4,6 +4,7 @@ import { AsaasError, stageOf, type AsaasClient, type AsaasPayment, type AsaasSub
 import { forgetLink, settleFromAsaas, undoFromAsaas } from "./asaas-settle";
 import type { DB } from "./db";
 import { logError } from "./log";
+import { notePlatformEntry } from "./platform-revenue";
 import { checkWebhookToken, loadPlatformSettings, platformClientFor } from "./platform-settings";
 import { asaasWebhookEvents } from "./schema";
 import { subscriptionRoute } from "./subscription-webhook";
@@ -175,6 +176,7 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
       if (!inserted) return "duplicado";
       if (paymentEvent) {
         await route.handle({ kind: "payment", db: tx, effect: paymentEvent.effect, event: parsed.event, paymentId: paymentEvent.payment.id, remote: remotePayment, now });
+        if (remotePayment && (paymentEvent.effect === "settle" || paymentEvent.effect === "undo")) await notePlatformEntry(tx, paymentEvent.effect, remotePayment, now);
       } else if (subscriptionEvent) {
         await route.handle({ kind: "subscription", db: tx, event: parsed.event, subscriptionId: subscriptionEvent.subscription.id, remote: remoteSubscription, now });
       }

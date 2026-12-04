@@ -545,3 +545,24 @@ export const attempts = pgTable(
   },
   (table) => [index("attempts_key_at").on(table.key, table.at)],
 );
+
+export type PlatformEntryKind = "mensalidade" | "margem";
+
+// O que entra na conta da plataforma: a mensalidade de um lojista, ou a margem de uma cobrança dele. Estorno é a mesma linha com os valores negativos.
+export const platformEntries = pgTable(
+  "platform_entries",
+  {
+    id: text("id").primaryKey(),
+    asaasPaymentId: text("asaas_payment_id").notNull(),
+    kind: text("kind").$type<PlatformEntryKind>().notNull(),
+    reversal: boolean("reversal").notNull(),
+    organizationId: text("organization_id").notNull(),
+    occurredOn: text("occurred_on").notNull(),
+    grossCents: integer("gross_cents").notNull(),
+    asaasFeeCents: integer("asaas_fee_cents").notNull(),
+    merchantCents: integer("merchant_cents").notNull(),
+    platformCents: integer("platform_cents").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("platform_entries_payment").on(table.asaasPaymentId, table.reversal), index("platform_entries_occurred").on(table.occurredOn)],
+);

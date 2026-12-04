@@ -448,7 +448,21 @@ create table if not exists organization_logos (
   mime text not null,
   bytes text not null,
   created_at text not null
+);create table if not exists platform_entries (
+  id text primary key,
+  asaas_payment_id text not null,
+  kind text not null check (kind in ('mensalidade', 'margem')),
+  reversal boolean not null,
+  organization_id text not null references organizations(id),
+  occurred_on text not null,
+  gross_cents integer not null,
+  asaas_fee_cents integer not null,
+  merchant_cents integer not null,
+  platform_cents integer not null,
+  created_at text not null
 );
+create unique index if not exists platform_entries_payment on platform_entries (asaas_payment_id, reversal);
+create index if not exists platform_entries_occurred on platform_entries (occurred_on);
 `;
 
 // Blocos com ponto e vírgula interno rodam inteiros, na ordem, depois do SCHEMA_SQL.

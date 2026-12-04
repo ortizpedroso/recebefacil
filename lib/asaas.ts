@@ -60,6 +60,24 @@ function isoFromAsaasDateTime(value: string | null | undefined): string | null {
 
 const text = z.string().nullish();
 
+const splitSchema = z.object({
+  fixedValue: z.number().nullish(),
+  totalFixedValue: z.number().nullish(),
+  totalValue: z.number().nullish(),
+  percentualValue: z.number().nullish(),
+});
+
+// Cartão parcelado: cada parcela do Asaas carrega o split do total, então a parcela leva a sua fração.
+function splitTotal(shares: z.infer<typeof splitSchema>[], netValue: number, installments: number): Cents {
+  const reais = shares.reduce((sum, share) => {
+    if (share.totalValue != null) return sum + share.totalValue;
+    if (share.fixedValue != null) return sum + share.fixedValue;
+    if (share.totalFixedValue != null) return sum + share.totalFixedValue / Math.max(installments, 1);
+    return sum + (netValue * (share.percentualValue ?? 0)) / 100;
+  }, 0);
+  return fromReais(Number(reais.toFixed(2)));
+}
+
 const paymentSchema = z
   .object({
     id: z.string().min(1),
@@ -76,6 +94,9 @@ const paymentSchema = z
     deleted: z.boolean().nullish(),
     installmentCount: z.number().nullish(),
     installmentValue: z.number().nullish(),
+    // Campos novos nunca derrubam a leitura do pagamento: formato inesperado vira null.
+    netValue: z.number().nullish().catch(null),
+    split: z.array(splitSchema).nullish().catch(null),
   })
   .transform((raw) => ({
     id: raw.id,
@@ -92,6 +113,9 @@ const paymentSchema = z
     invoiceUrl: raw.invoiceUrl ?? null,
     bankSlipUrl: raw.bankSlipUrl ?? null,
     deleted: raw.deleted ?? false,
+    // Líquido depois da taxa do Asaas, e quanto o split mandou para outras carteiras. Só o livro da plataforma lê.
+    netCents: raw.netValue == null ? null : fromReais(raw.netValue),
+    splitCents: raw.split ? splitTotal(raw.split, raw.netValue ?? 0, raw.installmentCount ?? 1) : null,
   }));
 
 export type AsaasPayment = z.output<typeof paymentSchema>;
