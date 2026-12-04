@@ -83,7 +83,6 @@ export default async function PlanosPage() {
         <div className="mt-4">
           <PlanCards
             prices={settings}
-            feeBp={settings.platformFeeBp}
             cta={(code) =>
               signedIn ? (
                 <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installmentSurchargeCents } from "./asaas-fees";
-import { anticipationCents, quoteFees, withdrawalFeeCents } from "./fees";
+import { anticipationCents, marginLabel, quoteFees, withdrawalFeeCents } from "./fees";
 
 const MARGIN = { marginBp: 100, marginFixedCents: 50 };
 
@@ -88,4 +88,10 @@ test("installmentSurchargeCents é finito para qualquer número de parcelas e tr
   assert.ok(Number.isFinite(at21) && at21 > 0);
   for (const n of [22, 100, 1_000_000, Infinity]) assert.equal(installmentSurchargeCents(10_000, n), at21);
   assert.equal(installmentSurchargeCents(10_000, NaN), 0);
+});
+test("o texto da margem segue o valor configurado em Plataforma", () => {
+  assert.equal(marginLabel({ marginBp: 100, marginFixedCents: 50 }), "1% no cartão + R$ 0,50 por cobrança");
+  assert.equal(marginLabel({ marginBp: 250, marginFixedCents: 125 }), "2,5% no cartão + R$ 1,25 por cobrança");
+  assert.equal(marginLabel({ marginBp: 0, marginFixedCents: 75 }), "R$ 0,75 por cobrança");
+  assert.equal(marginLabel({ marginBp: 0, marginFixedCents: 0 }), "sem margem");
 });

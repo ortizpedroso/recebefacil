@@ -1,4 +1,4 @@
-import type { Cents } from "./money";
+import { cents, formatBRL, type Cents } from "./money";
 
 // Valores de referência herdados do eventosbr (tabela pública do Asaas de jul/2026). Em nov/2026 o site mostrava
 // Pix e boleto a R$ 2,15 com promoção de R$ 1,08; cartão e antecipação não foram conferidos de novo.
@@ -35,6 +35,13 @@ export const DEFAULT_MARGIN_BP = 100;
 export const DEFAULT_MARGIN_FIXED_CENTS = 50;
 
 export type PlatformMargin = { marginBp: number; marginFixedCents: number };
+
+// Texto da margem para as telas de venda, sempre a partir do valor configurado em Plataforma. Ex.: "1% no cartão + R$ 0,50 por cobrança".
+export function marginLabel({ marginBp, marginFixedCents }: PlatformMargin): string {
+  const percent = (marginBp / 100).toFixed(2).replace(/\.?0+$/, "").replace(".", ",");
+  const parts = [marginBp > 0 ? `${percent}% no cartão` : "", marginFixedCents > 0 ? `${formatBRL(cents(marginFixedCents))} por cobrança` : ""].filter(Boolean);
+  return parts.length ? parts.join(" + ") : "sem margem";
+}
 
 const percentOf = (cents: number, bp: number) => Math.round((cents * bp) / 10_000);
 
