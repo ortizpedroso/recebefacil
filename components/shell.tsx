@@ -319,6 +319,9 @@ export function Shell({
                           <Link href="/entrar" className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
                             <LogIn className="h-4 w-4 text-slate-400" /> Entrar
                           </Link>
+                          <a href="/demo/sair" className="flex items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
+                            <LogOut className="h-4 w-4 text-slate-400" /> Sair da demonstração
+                          </a>
                         </>
                       ) : (
                         <form action={signOutAction}>
@@ -339,7 +342,8 @@ export function Shell({
         {publicDemo ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-teal-200 bg-teal-50 px-4 py-2.5 text-sm text-teal-900 sm:px-6 print:hidden">
             <span>Você está vendo uma demonstração com dados de exemplo.</span>
-            <span className="flex shrink-0 gap-2">
+            <span className="flex flex-wrap gap-2">
+              <a href="/demo/sair" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold text-teal-900 hover:bg-teal-100">Sair da demonstração</a>
               <Link href="/entrar" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold text-teal-900 hover:bg-teal-100">Entrar</Link>
               <Link href="/criar-conta" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg bg-teal-700 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-teal-800">Criar conta grátis</Link>
             </span>

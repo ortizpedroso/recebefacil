@@ -1,8 +1,10 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { AuthState } from "@/app/entrar/actions";
+import { Logo } from "@/components/logo";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 
 type Props = { mode: "entrar" | "criar"; action: (state: AuthState, form: FormData) => Promise<AuthState> };
@@ -65,12 +67,17 @@ export function AuthPage({ title, hint, children }: { title: string; hint: strin
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] px-4 py-10">
       <div className="w-full max-w-sm space-y-6">
-        <div className="text-center">
-          <Link href="/" className="font-display text-xl font-bold text-teal-800">RecebeFácil</Link>
+        <div className="flex flex-col items-center text-center">
+          <Logo />
           <h1 className="mt-4 font-display text-2xl font-bold text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-600">{hint}</p>
         </div>
         <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">{children}</div>
+        {/* <a> e não <Link>: o Link pré-carrega o endereço, e esta rota apaga o cookie da demonstração. */}
+        <a href="/demo/sair" className="mx-auto flex min-h-11 w-fit items-center gap-1 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-white">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Voltar para o site
+        </a>
       </div>
     </main>
   );
