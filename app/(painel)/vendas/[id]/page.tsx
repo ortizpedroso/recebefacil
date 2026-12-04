@@ -93,11 +93,11 @@ export default async function VendaPage({ params, searchParams }: { params: Prom
         <div className="flex flex-wrap items-center gap-2">
           {share ? (
             <>
-              <CopyButton text={share.link} className={secondaryButtonClass} doneMessage="Link copiado">
+              <CopyButton text={share.link} className={secondaryButtonClass} doneMessage="Link copiado" send>
                 Copiar link de pagamento
               </CopyButton>
               {share.whatsapp ? (
-                <a href={share.whatsapp} target="_blank" rel="noopener noreferrer" className={secondaryButtonClass}>
+                <a href={share.whatsapp} target="_blank" rel="noopener noreferrer" className={secondaryButtonClass} data-send={share.link}>
                   <MessageCircle className="h-4 w-4" />
                   WhatsApp
                 </a>

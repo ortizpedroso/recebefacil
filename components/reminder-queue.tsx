@@ -56,7 +56,7 @@ export function ReminderQueue({ items }: { items: QueueRow[] }) {
                   Desfazer
                 </button>
               ) : (
-                <a href={whatsAppHref(item.whatsapp, item.message)} target="_blank" rel="noopener noreferrer" className={smallPrimaryClass} onClick={() => flip(item, true)}>
+                <a href={whatsAppHref(item.whatsapp, item.message)} target="_blank" rel="noopener noreferrer" className={smallPrimaryClass} data-send={item.message} onClick={() => flip(item, true)}>
                   <MessageCircle className="h-4 w-4" /> Enviar
                 </a>
               )}

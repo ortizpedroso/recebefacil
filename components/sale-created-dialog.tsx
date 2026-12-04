@@ -22,7 +22,7 @@ export function SaleCreatedDialog({ saleId, clientName, total, link, whatsapp, r
           <p className="text-sm text-slate-600">O link de pagamento já está pronto. Envie para o cliente pagar.</p>
           <div className="flex gap-2">
             <input readOnly value={link} aria-label="Link de pagamento" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[13px] text-slate-700" onFocus={(event) => event.currentTarget.select()} />
-            <CopyButton text={link} className={secondaryButtonClass} doneMessage="Link copiado">
+            <CopyButton text={link} className={secondaryButtonClass} doneMessage="Link copiado" send>
               Copiar
             </CopyButton>
           </div>
@@ -32,7 +32,7 @@ export function SaleCreatedDialog({ saleId, clientName, total, link, whatsapp, r
               Ver venda
             </button>
             {whatsapp ? (
-              <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={buttonClass} onClick={() => close(false)}>
+              <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={buttonClass} data-send={link} onClick={() => close(false)}>
                 <MessageCircle className="h-4 w-4" />
                 Enviar pelo WhatsApp
               </a>

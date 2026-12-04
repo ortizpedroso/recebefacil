@@ -72,8 +72,9 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
   const { company } = page;
   const contact = [company.phone, company.email].filter(Boolean).join(" · ");
   const pixCode = page.state === "open" && !page.online && !page.demo && company.pixKey ? staticPixPayload({ key: company.pixKey, merchant: company.name, amountCents: page.totalCents }) : null;
-  const receiptHref =
-    company.phone.replace(/\D/g, "").length >= 10 ? whatsAppHref(company.phone, `Olá! Paguei ${page.title} de ${money(page.totalCents)} e envio o comprovante.`) : null;
+  const hasPhone = company.phone.replace(/\D/g, "").length >= 10;
+  const receiptHref = hasPhone ? whatsAppHref(company.phone, `Olá! Paguei ${page.title} de ${money(page.totalCents)} e envio o comprovante.`) : null;
+  const askPixHref = hasPhone && !company.pixKey ? whatsAppHref(company.phone, `Olá! Quero pagar ${page.title} de ${money(page.totalCents)}. Qual é a chave Pix?`) : null;
   return (
     <PayFrame company={company} greeting={`${page.clientFirstName ? `Olá, ${page.clientFirstName}. ` : ""}Este é o seu pagamento.`} demo={page.demo}>
 
@@ -141,6 +142,13 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
                   Copiar
                 </CopyButton>
               </div>
+            </div>
+          ) : askPixHref ? (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600">{company.name} vai te passar a chave Pix pelo WhatsApp. A mensagem já vai pronta.</p>
+              <a href={askPixHref} target="_blank" rel="noopener noreferrer" className={`${buttonClass} w-full py-3 text-base`}>
+                Pedir a chave Pix no WhatsApp
+              </a>
             </div>
           ) : (
             <p className="text-sm text-slate-600">Peça a chave Pix para {company.name}{contact ? `: ${contact}` : ""}.</p>

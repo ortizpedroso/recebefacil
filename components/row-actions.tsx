@@ -184,7 +184,7 @@ export function RowActions({ data, today, perms }: { data: RowActionData; today:
     <div className="flex flex-wrap items-center justify-end gap-1.5">
       {open ? (
         data.whatsapp ? (
-          <a href={data.whatsapp} target="_blank" rel="noopener noreferrer" className={smallButtonClass}>
+          <a href={data.whatsapp} target="_blank" rel="noopener noreferrer" className={smallButtonClass} data-send={data.link}>
             <MessageCircle className="h-3.5 w-3.5" />
             Cobrar
           </a>
@@ -209,6 +209,7 @@ export function RowActions({ data, today, perms }: { data: RowActionData; today:
       <Menu label={`Mais opções de ${data.title}`} className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 sm:h-8 sm:w-8" trigger={<MoreHorizontal className="h-4 w-4" />}>
         {open ? (
           <MenuItem
+            send={data.link}
             onSelect={async () => {
               toast((await copyText(data.link)) ? "Link copiado" : "Não deu para copiar o link.");
             }}
@@ -241,7 +242,7 @@ export function RowActions({ data, today, perms }: { data: RowActionData; today:
             <Link href={`/clientes/${data.clientId}`} className={secondaryButtonClass}>
               Abrir o cliente
             </Link>
-            <CopyButton text={data.link} className={buttonClass} doneMessage="Link copiado">
+            <CopyButton text={data.link} className={buttonClass} doneMessage="Link copiado" send>
               Copiar link de pagamento
             </CopyButton>
           </div>
