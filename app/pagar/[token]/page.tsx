@@ -16,17 +16,28 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Seu pagamento", robots: { index: false, follow: false } };
 
 // Link de produto: mostra o produto e o formulário. Cumprimenta de forma genérica, sem nome de cliente reaproveitado pelo documento.
-function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
-  const { company, product } = page;
+// Moldura das duas páginas de pagamento: a empresa no topo, o contato no rodapé.
+function PayFrame({ company, greeting, demo, children }: { company: { name: string; phone: string; email: string }; greeting: string; demo: boolean; children: React.ReactNode }) {
   const contact = [company.phone, company.email].filter(Boolean).join(" · ");
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-8">
       <header className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
         <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">{company.name.charAt(0).toUpperCase()}</span>
         <h1 className="text-xl font-bold text-slate-900">{company.name}</h1>
-        <p className="text-sm text-slate-500">Olá!</p>
-        {page.demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
+        <p className="text-sm text-slate-500">{greeting}</p>
+        {demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
       </header>
+      {children}
+      <footer className="pt-2 text-center text-sm text-slate-600">{contact || company.name}</footer>
+      <Toaster />
+    </main>
+  );
+}
+
+function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
+  const { company, product } = page;
+  return (
+    <PayFrame company={company} greeting="Olá!" demo={page.demo}>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
         {product.photoId ? <ProductPhoto name={product.name} src={photoPath(product.photoId)} className="aspect-[4/3] w-full rounded-[10px] text-3xl" /> : null}
@@ -43,9 +54,7 @@ function ProductView({ token, page, margin }: { token: string; page: ProductPage
         <BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} />
       )}
 
-      <footer className="pt-2 text-center text-sm text-slate-600">{contact || company.name}</footer>
-      <Toaster />
-    </main>
+    </PayFrame>
   );
 }
 
@@ -65,13 +74,7 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
   const receiptHref =
     company.phone.replace(/\D/g, "").length >= 10 ? whatsAppHref(company.phone, `Olá! Paguei ${page.title} de ${money(page.totalCents)} e envio o comprovante.`) : null;
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-8">
-      <header className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
-        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">{company.name.charAt(0).toUpperCase()}</span>
-        <h1 className="text-xl font-bold text-slate-900">{company.name}</h1>
-        <p className="text-sm text-slate-500">{page.clientFirstName ? `Olá, ${page.clientFirstName}. ` : ""}Este é o seu pagamento.</p>
-        {page.demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
-      </header>
+    <PayFrame company={company} greeting={`${page.clientFirstName ? `Olá, ${page.clientFirstName}. ` : ""}Este é o seu pagamento.`} demo={page.demo}>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
         {page.items.map((item) => (
@@ -145,8 +148,6 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
         </section>
       ) : null}
 
-      <footer className="pt-2 text-center text-sm text-slate-600">{contact || company.name}</footer>
-      <Toaster />
-    </main>
+    </PayFrame>
   );
 }
