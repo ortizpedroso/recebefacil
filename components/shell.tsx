@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, LogIn, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
+import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, Globe, LogIn, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
 import { signOutAction } from "@/app/entrar/actions";
 import { normalize } from "@/lib/text";
 import { VerifyBanner } from "./verify-banner";
@@ -324,11 +324,16 @@ export function Shell({
                           </a>
                         </>
                       ) : (
-                        <form action={signOutAction}>
-                          <button type="submit" className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50">
-                            <LogOut className="h-4 w-4 text-slate-400" /> Sair
-                          </button>
-                        </form>
+                        <>
+                          <a href="/conheca" className="flex items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
+                            <Globe className="h-4 w-4 text-slate-400" /> Ver o site
+                          </a>
+                          <form action={signOutAction}>
+                            <button type="submit" className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50">
+                              <LogOut className="h-4 w-4 text-slate-400" /> Sair
+                            </button>
+                          </form>
+                        </>
                       )}
                       
                     </div>
