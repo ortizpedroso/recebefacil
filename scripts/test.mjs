@@ -1,0 +1,21 @@
+// Roda os testes com um TMPDIR só desta rodada e apaga tudo no fim. Cada teste cria um banco PGlite numa pasta
+// temporária própria, e sem isto cada rodada deixava gigabytes em /tmp.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const root = mkdtempSync(join(tmpdir(), "recebefacil-tests-"));
+const files = process.argv.slice(2);
+const child = spawn(join("node_modules", ".bin", "tsx"), ["--test", ...(files.length ? files : ["lib/*.test.ts"])], {
+  stdio: "inherit",
+  shell: true,
+  env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
+});
+
+const cleanup = () => rmSync(root, { recursive: true, force: true });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+child.on("exit", (code, signal) => {
+  cleanup();
+  process.exit(code ?? (signal ? 1 : 0));
+});
