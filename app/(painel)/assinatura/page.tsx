@@ -3,7 +3,7 @@ import { count, desc, eq } from "drizzle-orm";
 import { cancelPlanAction } from "@/app/actions";
 import { ConfirmAction } from "@/components/confirm-action";
 import { PlanCards } from "@/components/plan-cards";
-import { PlanCheckout, type CheckoutMode } from "@/components/plan-checkout";
+import { PlanCheckout, PlanPay, type CheckoutMode } from "@/components/plan-checkout";
 import { buttonClass, Card, dangerButtonClass, money, Title } from "@/components/ui";
 import { canMember } from "@/lib/access";
 import { isAsaasUrl } from "@/lib/asaas";
@@ -70,7 +70,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
     }
   }
   const invoices = subscription ? await db.select().from(platformInvoices).where(eq(platformInvoices.subscriptionId, subscription.id)).orderBy(desc(platformInvoices.dueOn)).limit(24) : [];
-  const payable = invoices.find((invoice) => (invoice.status === "vencida" || invoice.status === "aberta") && invoice.invoiceUrl && isAsaasUrl(invoice.invoiceUrl));
+  const payable = invoices.find((invoice) => invoice.status === "vencida" || invoice.status === "aberta");
   const live = Boolean(subscription?.asaasSubscriptionId) && subscription?.status !== "cancelada" && subscription?.status !== "teste";
   const paying = subscription?.status === "aguardando_pagamento" || subscription?.status === "inadimplente";
   const chosen: PlanCode | null = plano && isPlan(plano) ? plano : null;
@@ -108,13 +108,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
             <p className="font-semibold text-slate-900">{situationOf(subscription, access).title}</p>
             <p className="mt-0.5 text-sm text-slate-600">{situationOf(subscription, access).text}</p>
           </div>
-          {payable && paying ? (
-            <div>
-              <a href={payable.invoiceUrl ?? "#"} className={buttonClass}>
-                Pagar a mensalidade de {money(payable.amountCents)}
-              </a>
-            </div>
-          ) : null}
+          {payable && paying && mayManage && !chosen ? <PlanPay amountCents={payable.amountCents} /> : null}
         </Card>
       ) : (
         <Card>

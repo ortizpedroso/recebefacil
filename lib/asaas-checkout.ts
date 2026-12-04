@@ -11,6 +11,7 @@ import { quoteFees } from "./fees";
 import { chargeTitle } from "./labels";
 import { collapseLinkSaleToAvista, linkSaleAvistaTotal } from "./ledger";
 import { lateCharges } from "./late";
+import { logWarning } from "./log";
 import { maskDocument } from "./masks";
 import { cents } from "./money";
 import { isIntegrated, loadPlatformSettings, platformClientFor, type PlatformSettingsRow } from "./platform-settings";
@@ -53,6 +54,8 @@ export type CheckoutView =
   | { kind: "boleto"; identificationField: string | null; bankSlipUrl: string | null; dueOn: string | null; valueCents: number }
   | { kind: "card"; url: string; valueCents: number }
   | { kind: "paid" };
+
+export type StartPaymentResult = { ok: true; view: CheckoutView } | { ok: false; error: string; needsDocument?: boolean };
 
 export type CheckoutDeps = { fetch?: typeof fetch; now?: Date };
 
@@ -117,7 +120,7 @@ async function discard(db: DB, asaas: AsaasClient, row: typeof charges.$inferSel
   return "gone";
 }
 
-async function present(db: DB, asaas: AsaasClient, rowId: string, method: PayMethod, valueCents: number, dueOn: string | null, now: Date): Promise<CheckoutView> {
+async function present(db: DB, asaas: AsaasClient, rowId: string, method: PayMethod, valueCents: number, dueOn: string | null, now: Date, returnUrl: string | undefined): Promise<CheckoutView> {
   const [row] = await db.select().from(charges).where(eq(charges.id, rowId));
   if (!row?.asaasPaymentId) throw new AsaasError("response", "A cobrança não ficou registrada. Tente de novo.");
   const id = row.asaasPaymentId;
@@ -141,10 +144,20 @@ async function present(db: DB, asaas: AsaasClient, rowId: string, method: PayMet
     return { kind: "boleto", identificationField: field, bankSlipUrl: row.asaasBankSlipUrl, dueOn, valueCents };
   }
   if (!row.asaasInvoiceUrl || !isAsaasUrl(row.asaasInvoiceUrl)) throw new AsaasError("response", "O Asaas não devolveu o link de pagamento. Tente de novo.");
+  if (returnUrl) await setReturnUrl(asaas, id, returnUrl);
   return { kind: "card", url: row.asaasInvoiceUrl, valueCents };
 }
 
-export async function startCheckout(db: DB, input: { chargeId: string; method: PayMethod; document?: string }, deps: CheckoutDeps = {}): Promise<CheckoutView> {
+// A volta automática é um conforto. Se o Asaas recusar (domínio fora do cadastro da conta), o cliente paga do mesmo jeito.
+export async function setReturnUrl(asaas: AsaasClient, paymentId: string, url: string): Promise<void> {
+  try {
+    await asaas.setReturnUrl(paymentId, url);
+  } catch (error) {
+    logWarning("asaas.volta_da_fatura", error);
+  }
+}
+
+export async function startCheckout(db: DB, input: { chargeId: string; method: PayMethod; document?: string; returnUrl?: string }, deps: CheckoutDeps = {}): Promise<CheckoutView> {
   const now = deps.now ?? new Date();
   const [charge] = await db.select().from(charges).where(eq(charges.id, input.chargeId));
   if (!charge) throw new DomainError("Cobrança não encontrada.");
@@ -186,7 +199,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
         if ((await settleOrDrop(db, row.id, verdict.remote, now)) === "paid") return { kind: "paid" };
         continue;
       }
-      if (verdict.kind === "reuse") return present(db, asaas, row.id, input.method, shownCents, verdict.remote.dueDate, now);
+      if (verdict.kind === "reuse") return present(db, asaas, row.id, input.method, shownCents, verdict.remote.dueDate, now, input.returnUrl);
       if ((await discard(db, asaas, row, now)) === "paid") {
         const [after] = await db.select().from(charges).where(eq(charges.id, row.id));
         if (after && !isOpen(after)) return { kind: "paid" };
@@ -243,7 +256,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
       await asaas.deletePayment(created.id).catch(() => undefined);
       continue;
     }
-    return present(db, asaas, row.id, input.method, shownCents, created.dueDate, now);
+    return present(db, asaas, row.id, input.method, shownCents, created.dueDate, now, input.returnUrl);
   }
   throw new DomainError("Não foi possível gerar o pagamento agora. Tente de novo em instantes.");
 }

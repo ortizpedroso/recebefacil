@@ -416,6 +416,11 @@ export function createAsaasClient(deps: AsaasDeps) {
       );
     },
 
+    // Depois de pagar na fatura, o Asaas devolve o cliente para successUrl. A URL precisa ser do domínio cadastrado na conta.
+    setReturnUrl(id: string, successUrl: string): Promise<AsaasPayment> {
+      return request({ method: "PUT", path: paymentPath(id), body: { callback: { successUrl, autoRedirect: true } } }, paymentSchema);
+    },
+
     getPayment(id: string): Promise<AsaasPayment> {
       return request({ method: "GET", path: paymentPath(id) }, paymentSchema);
     },

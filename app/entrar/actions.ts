@@ -9,6 +9,7 @@ import { logError } from "@/lib/log";
 import { EMAIL_NOT_CONFIGURED, sendEmail } from "@/lib/mailer";
 import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
+import { trustedOrigin } from "@/lib/app-origin";
 import { clientIp } from "@/lib/client-ip";
 import { emailView } from "@/lib/mailer";
 import { loadPlatformSettings } from "@/lib/platform-settings";
@@ -90,14 +91,6 @@ export async function signOutAction() {
   await endSession(await getDb(), jar.get(SESSION_COOKIE)?.value);
   jar.delete(SESSION_COOKIE);
   redirect("/entrar");
-}
-
-// O link do e-mail usa só a origem configurada no servidor. O cabeçalho Host vem de quem pede e poderia mandar o token
-// para outro site.
-function trustedOrigin(): string | null {
-  const configured = process.env.APP_ORIGIN || process.env.NEXT_PUBLIC_SITE_URL;
-  if (configured) return configured;
-  return process.env.NODE_ENV === "production" ? null : "http://localhost:3000";
 }
 
 export type ResetRequestState = { error: string; sent: boolean; email: string };
