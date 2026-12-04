@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { isLinkCharge, payMethodsFor, type PayMethod } from "./asaas-checkout";
-import { onlineAllowed } from "./billing";
+import { canReceiveOnlineNow, onlineAllowed } from "./billing";
 import { todayIn } from "./dates";
 import type { DB } from "./db";
 import { documentKind } from "./documents";
@@ -11,6 +11,12 @@ import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
 import { catalogImages, catalogItems, charges, clients, contracts, organizations, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
+
+// Mesma regra da página de pagamento: sem chave Pix e sem o Integrado ativo, o link mostra a cobrança mas não tem como pagar.
+export async function linkPayable(db: DB, org: typeof organizations.$inferSelect): Promise<boolean> {
+  if (org.pixKey.trim()) return true;
+  return isIntegrated(org, await loadPlatformSettings(db)) && canReceiveOnlineNow(db, org);
+}
 
 export type PayPage = {
   company: { name: string; phone: string; email: string; pixKey: string; instructions: string };

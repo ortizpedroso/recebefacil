@@ -65,7 +65,7 @@ export function Menu({ trigger, label, className = "", align = "right", children
 const itemClass = (danger: boolean) =>
   `flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-slate-50 ${danger ? "text-rose-700 hover:bg-rose-50" : "text-slate-800"}`;
 
-export function MenuItem({ onSelect, href, newTab = false, danger = false, children }: { onSelect?: () => void; href?: string; newTab?: boolean; danger?: boolean; children: React.ReactNode }) {
+export function MenuItem({ onSelect, href, newTab = false, danger = false, send, children }: { onSelect?: () => void; href?: string; newTab?: boolean; danger?: boolean; send?: string; children: React.ReactNode }) {
   if (href) {
     return (
       <Link role="menuitem" href={href} target={newTab ? "_blank" : undefined} className={itemClass(danger)}>
@@ -74,7 +74,7 @@ export function MenuItem({ onSelect, href, newTab = false, danger = false, child
     );
   }
   return (
-    <button type="button" role="menuitem" className={itemClass(danger)} onClick={onSelect}>
+    <button type="button" role="menuitem" className={itemClass(danger)} data-send={send} onClick={onSelect}>
       {children}
     </button>
   );

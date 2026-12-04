@@ -1,12 +1,13 @@
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import { SendGate } from "@/components/send-gate";
 import { Shell, type ShellAlert, type ShellSearch } from "@/components/shell";
 import { money } from "@/components/ui";
 import { loadAccess } from "@/lib/billing";
 import { daysLate, formatDateBR, todayIn } from "@/lib/dates";
 import { advanceRecurrences } from "@/lib/ledger";
 import { alertRows } from "@/lib/receivables";
-import { isRealEstate } from "@/lib/pay-page";
+import { isRealEstate, linkPayable } from "@/lib/pay-page";
 import { catalogItems, clients, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { normalize } from "@/lib/text";
@@ -21,12 +22,13 @@ export default async function PainelLayout({ children }: { children: React.React
   const { db, org } = session;
   const today = todayIn(org.timezone);
   await advanceRecurrences(db, org.id, today);
-  const [people, saleRows, alertData, { access }, catalog] = await Promise.all([
+  const [people, saleRows, alertData, { access }, catalog, payable] = await Promise.all([
     db.select({ id: clients.id, name: clients.name, document: clients.document, phone: clients.whatsapp }).from(clients).where(eq(clients.organizationId, org.id)),
     db.select({ id: sales.id, code: sales.code, clientId: sales.clientId, total: sales.totalCents }).from(sales).where(eq(sales.organizationId, org.id)),
     alertRows(db, org.id, today),
     loadAccess(db, org),
     db.select({ category: catalogItems.category }).from(catalogItems).where(eq(catalogItems.organizationId, org.id)),
+    linkPayable(db, org),
   ]);
   const hasRealEstate = catalog.some((item) => isRealEstate(item.category));
   const names = new Map(people.map((client) => [client.id, client.name]));
@@ -79,7 +81,7 @@ export default async function PainelLayout({ children }: { children: React.React
       plan={{ banner: access.banner ?? null, blocked: !access.canSell }}
       hasRealEstate={hasRealEstate}
     >
-      {children}
+      <SendGate payable={payable}>{children}</SendGate>
     </Shell>
   );
 }

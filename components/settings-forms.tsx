@@ -274,7 +274,7 @@ export function ReceivingForm({ pixKey, instructions, initialMode, link, offer, 
       ) : null}
 
       <Field label="Chave Pix" hint="aparece no link de pagamento no modo Gestão">
-        <input name="pixKey" className={inputClass} defaultValue={pixKey} placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" />
+        <input id="pix" name="pixKey" className={`${inputClass} scroll-mt-28`} defaultValue={pixKey} placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória" />
       </Field>
       <Field label="Instruções de pagamento" hint="o cliente lê isto ao pagar">
         <textarea name="instructions" className={inputClass} rows={3} defaultValue={instructions} placeholder="Ex.: Depois de pagar, envie o comprovante pelo WhatsApp." />

@@ -22,12 +22,13 @@ export async function copyText(text: string) {
   }
 }
 
-export function CopyButton({ text, className, children = "Copiar", doneMessage = "Copiado" }: { text: string; className: string; children?: React.ReactNode; doneMessage?: string }) {
+export function CopyButton({ text, className, children = "Copiar", doneMessage = "Copiado", send = false }: { text: string; className: string; children?: React.ReactNode; doneMessage?: string; send?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
       className={className}
+      data-send={send ? text : undefined}
       onClick={async () => {
         if (await copyText(text)) {
           setCopied(true);
