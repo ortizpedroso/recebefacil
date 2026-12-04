@@ -205,10 +205,10 @@ export function Shell({
     <div className="flex min-h-screen bg-slate-50 text-[#0F172B]">
       <aside aria-label="Menu principal" className="sticky top-0 hidden h-screen w-[232px] shrink-0 border-r border-slate-200 bg-white md:flex md:flex-col print:hidden">
         <div className="flex h-16 shrink-0 items-center px-5">
-          <Link href="/" className="flex items-center gap-2.5">
+          <HomeLink demo={publicDemo} className="flex items-center gap-2.5">
             <Logo />
             <span className="text-base font-bold tracking-tight text-slate-900">RecebeFácil</span>
-          </Link>
+          </HomeLink>
         </div>
         <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Menu principal">
           {mainNav.filter((item) => item.href !== "/leads" || hasRealEstate).map((item) => {
@@ -252,9 +252,9 @@ export function Shell({
           ) : (
             <>
               <div className="flex min-w-0 items-center gap-3">
-                <Link href="/" className="flex h-11 w-11 items-center justify-center md:hidden" aria-label="Início">
+                <HomeLink demo={publicDemo} className="flex h-11 w-11 items-center justify-center md:hidden" label={publicDemo ? "Voltar para o site" : "Início"}>
                   <Logo />
-                </Link>
+                </HomeLink>
                 <div className="flex min-w-0 items-center gap-2 text-sm text-slate-500">
                   <span className="hidden truncate sm:inline">{company}</span>
                   <span className="hidden sm:inline" aria-hidden="true">/</span>
@@ -320,7 +320,7 @@ export function Shell({
                             <LogIn className="h-4 w-4 text-slate-400" /> Entrar
                           </Link>
                           <a href="/demo/sair" className="flex items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
-                            <LogOut className="h-4 w-4 text-slate-400" /> Sair da demonstração
+                            <LogOut className="h-4 w-4 text-slate-400" /> Voltar para o site
                           </a>
                         </>
                       ) : (
@@ -348,7 +348,7 @@ export function Shell({
           <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-teal-200 bg-teal-50 px-4 py-2.5 text-sm text-teal-900 sm:px-6 print:hidden">
             <span>Você está vendo uma demonstração com dados de exemplo.</span>
             <span className="flex flex-wrap gap-2">
-              <a href="/demo/sair" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold text-teal-900 hover:bg-teal-100">Sair da demonstração</a>
+              <a href="/demo/sair" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold text-teal-900 hover:bg-teal-100">Voltar para o site</a>
               <Link href="/entrar" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-semibold text-teal-900 hover:bg-teal-100">Entrar</Link>
               <Link href="/criar-conta" className="min-h-11 sm:min-h-0 inline-flex items-center rounded-lg bg-teal-700 px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-teal-800">Criar conta grátis</Link>
             </span>
@@ -392,6 +392,19 @@ function BottomLink({ href, label, icon: Icon, on, badge = 0 }: { href: string; 
       <Icon className="h-[22px] w-[22px]" />
       {label}
       {badge > 0 ? <span className="absolute right-[22%] top-0 rounded-full bg-rose-700 px-1.5 text-xs font-bold leading-4 text-white">{badge}</span> : null}
+    </Link>
+  );
+}
+
+// Na demonstração, a logo leva de volta ao site e encerra a demonstração. <a> e não <Link>: o Link pré-carregaria /demo/sair e apagaria o cookie sem clique.
+function HomeLink({ demo, className, label, children }: { demo: boolean; className: string; label?: string; children: React.ReactNode }) {
+  return demo ? (
+    <a href="/demo/sair" className={className} aria-label={label}>
+      {children}
+    </a>
+  ) : (
+    <Link href="/" className={className} aria-label={label}>
+      {children}
     </Link>
   );
 }
