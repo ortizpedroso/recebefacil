@@ -12,7 +12,7 @@ export function SettingsTabs({ tabs }: { tabs: SettingsTab[] }) {
   return (
     <>
       {current ? <Title hint={current.hint}>{current.label}</Title> : null}
-      <nav aria-label="Configurações" className="-mx-4 my-4 overflow-x-auto overflow-y-hidden border-b border-[#E2E8F0] px-4 sm:mx-0 sm:px-0">
+      <nav aria-label="Configurações" className="sticky top-14 z-20 -mx-4 my-4 overflow-x-auto overflow-y-hidden border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 sm:top-16 sm:mx-0 sm:px-0">
         <div className="flex gap-1">
           {tabs.map((tab) => {
             const on = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
