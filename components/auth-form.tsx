@@ -65,19 +65,19 @@ export function AuthForm({ mode, action }: Props) {
 
 export function AuthPage({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh flex-col bg-[#F8FAFC] px-4 py-4">
-      {/* /conheca e não "/": quem já abriu a demonstração cairia no painel de exemplo. */}
-      <Link href="/conheca" className="inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-white">
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Voltar para o site
-      </Link>
-      <div className="m-auto w-full max-w-sm space-y-6 py-6">
+    <main className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] px-4 py-10">
+      <div className="w-full max-w-sm space-y-6">
         <div className="flex flex-col items-center text-center">
           <Logo />
           <h1 className="mt-4 font-display text-2xl font-bold text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-600">{hint}</p>
         </div>
         <div className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm">{children}</div>
+        {/* <a> e não <Link>: o Link pré-carrega o endereço, e esta rota apaga o cookie da demonstração. */}
+        <a href="/demo/sair" className="mx-auto flex min-h-11 w-fit items-center gap-1 rounded-lg px-3 text-sm font-semibold text-slate-700 hover:bg-white">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Voltar para o site
+        </a>
       </div>
     </main>
   );
