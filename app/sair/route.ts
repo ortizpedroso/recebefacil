@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth";
+import { redirectTo } from "@/lib/redirect";
 
 export function GET(request: Request) {
   const expired = new URL(request.url).searchParams.has("expirou");
-  const response = NextResponse.redirect(new URL(expired ? "/entrar?expirou=1" : "/entrar", request.url));
+  const response = redirectTo(expired ? "/entrar?expirou=1" : "/entrar");
   response.cookies.delete(SESSION_COOKIE);
   return response;
 }
