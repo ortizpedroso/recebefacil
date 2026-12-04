@@ -5,7 +5,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
   return (
     <Card>
       <p className="mb-4 text-[13px] text-slate-500">Vigente desde {document.updatedOn}.</p>
-        <div className="space-y-5 text-sm leading-6 text-[#334155]">
+        <div className="space-y-5 text-justify text-sm leading-6 text-[#334155] hyphens-auto" lang="pt-BR">
           {document.sections.map((section) => (
             <section key={section.title} className="space-y-2">
               <h2 className="font-bold text-slate-900">{section.title}</h2>
