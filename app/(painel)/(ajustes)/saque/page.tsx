@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Card, money, Table } from "@/components/ui";
 import { FeeSimulator, WithdrawForm } from "@/components/withdraw";
 import { canMember } from "@/lib/access";
-import { formatDateTimeBR } from "@/lib/dates";
+import { formatDateTimeBR, todayIn } from "@/lib/dates";
 import { ASAAS_FEES } from "@/lib/fees";
 import { formatPercentBp } from "@/lib/money";
 import { loadPlatformSettings } from "@/lib/platform-settings";
+import { activeCourtesy } from "@/lib/promotions";
 import { requireSession } from "@/lib/session";
 import { refreshSubaccountStatus, SUBACCOUNT_LABEL } from "@/lib/subaccount";
 import { loadWallet, WITHDRAWAL_LABEL } from "@/lib/withdrawals";
@@ -20,7 +21,8 @@ export default async function SaquePage() {
   const settings = await loadPlatformSettings(db);
   const status = org.asaasAccountId ? await refreshSubaccountStatus(db, org, settings).catch(() => org.asaasAccountStatus) : "";
   const wallet = org.asaasAccountId ? await loadWallet(db, { ...org, asaasAccountStatus: status }, settings) : null;
-  const { marginBp, marginFixedCents } = settings;
+  const courtesy = Boolean(await activeCourtesy(db, org.id, todayIn(org.timezone)));
+  const { marginBp, marginFixedCents } = courtesy ? { marginBp: 0, marginFixedCents: 0 } : settings;
   const rows: [string, string, string][] = [
     ["Pix recebido", `${money(ASAAS_FEES.pixCents)} por cobrança`, "Na hora"],
     ["Boleto pago", `${money(ASAAS_FEES.boletoCents)} por boleto`, `${ASAAS_FEES.boletoSettlementDays} dia útil depois do pagamento`],
@@ -116,7 +118,13 @@ export default async function SaquePage() {
         <div>
           <h2 className="font-bold text-slate-900">Todas as taxas</h2>
           <p className="text-sm text-slate-500">
-            As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Além delas, a plataforma soma uma margem, já embutida nos valores abaixo: <strong className="text-slate-900">{money(marginFixedCents)}</strong> onde o Asaas cobra valor fixo e <strong className="text-slate-900">{percent(marginBp)}</strong> a mais onde cobra porcentagem (cartão). Não há outra cobrança.
+            {courtesy ? (
+              <>As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Sua empresa está em cortesia: a plataforma não soma margem nenhuma. Não há outra cobrança.</>
+            ) : (
+              <>
+                As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Além delas, a plataforma soma uma margem, já embutida nos valores abaixo: <strong className="text-slate-900">{money(marginFixedCents)}</strong> onde o Asaas cobra valor fixo e <strong className="text-slate-900">{percent(marginBp)}</strong> a mais onde cobra porcentagem (cartão). Não há outra cobrança.
+              </>
+            )}
           </p>
         </div>
         <Table>
@@ -137,7 +145,7 @@ export default async function SaquePage() {
             ))}
             <tr>
               <td className="px-3 py-2 font-medium text-slate-900">Margem da plataforma</td>
-              <td className="px-3 py-2 text-slate-700">{money(marginFixedCents)} por pagamento{`, mais ${percent(marginBp)} do valor no cartão`}, descontado automaticamente</td>
+              <td className="px-3 py-2 text-slate-700">{courtesy ? "Nenhuma, sua empresa está em cortesia" : `${money(marginFixedCents)} por pagamento, mais ${percent(marginBp)} do valor no cartão, descontado automaticamente`}</td>
               <td className="px-3 py-2 text-slate-700">No momento do pagamento</td>
             </tr>
           </tbody>

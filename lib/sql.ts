@@ -463,6 +463,23 @@ create table if not exists organization_logos (
 );
 create unique index if not exists platform_entries_payment on platform_entries (asaas_payment_id, reversal);
 create index if not exists platform_entries_occurred on platform_entries (occurred_on);
+create table if not exists courtesies (
+  organization_id text primary key references organizations(id),
+  ends_on text,
+  granted_by text not null,
+  created_at text not null
+);
+create table if not exists promotions (
+  id text primary key,
+  name text not null,
+  percent_off integer not null check (percent_off between 1 and 100),
+  months integer not null check (months between 1 and 36),
+  starts_on text not null,
+  ends_on text not null,
+  max_signups integer check (max_signups is null or max_signups > 0),
+  created_at text not null
+);
+create index if not exists promotions_ends on promotions (ends_on);
 `;
 
 // Blocos com ponto e vírgula interno rodam inteiros, na ordem, depois do SCHEMA_SQL.
@@ -524,4 +541,7 @@ export const MIGRATION_STATEMENTS = [
       alter table reminder_log add constraint reminder_log_stage_check check (stage in ('antes', 'no_dia', 'depois', 'atraso_7', 'atraso_15'));
     end if;
   end $$`,
+  "alter table subscriptions add column if not exists promotion_id text",
+  "alter table subscriptions add column if not exists discount_percent integer not null default 0",
+  "alter table subscriptions add column if not exists discount_months integer not null default 0",
 ];

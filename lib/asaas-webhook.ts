@@ -3,10 +3,11 @@ import { z } from "zod";
 import { AsaasError, stageOf, type AsaasClient, type AsaasPayment, type AsaasSubscription } from "./asaas";
 import { forgetLink, settleFromAsaas, undoFromAsaas } from "./asaas-settle";
 import type { DB } from "./db";
-import { logError } from "./log";
+import { logError, logWarning } from "./log";
 import { notePlatformEntry } from "./platform-revenue";
 import { checkWebhookToken, loadPlatformSettings, platformClientFor } from "./platform-settings";
 import { asaasWebhookEvents } from "./schema";
+import { settlePlanPrice } from "./subscription";
 import { subscriptionRoute } from "./subscription-webhook";
 
 export const MAX_WEBHOOK_BYTES = 512 * 1024;
@@ -70,6 +71,17 @@ export const chargeRoute: PaymentRoute = {
     if (effect === "forget") await forgetLink(db, paymentId);
   },
 };
+
+const SUBSCRIPTION_PREFIX = "sub:";
+
+// Volta ao preço cheio depois da última mensalidade com desconto. Fica fora da transação: uma falha aqui não desfaz o pagamento, e o agendador tenta de novo.
+async function settlePlanPriceQuietly(db: DB, organizationId: string, deps: { fetch?: typeof fetch; now?: Date }) {
+  try {
+    await settlePlanPrice(db, organizationId, deps);
+  } catch (error) {
+    logWarning("assinatura.preco", error);
+  }
+}
 
 export const PAYMENT_ROUTES: PaymentRoute[] = [chargeRoute, subscriptionRoute];
 
@@ -183,6 +195,7 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
       await tx.update(asaasWebhookEvents).set({ processedAt: new Date().toISOString() }).where(eq(asaasWebhookEvents.id, parsed.id));
       return "ok";
     });
+    if (outcome === "ok" && paymentEvent?.effect === "settle" && reference?.startsWith(SUBSCRIPTION_PREFIX)) await settlePlanPriceQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
     return reply(200, { status: outcome });
   } catch (error) {
     // A transação desfeita leva o registro do evento junto, então o Asaas reenvia e o evento é processado do zero.

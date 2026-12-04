@@ -23,7 +23,8 @@ import { parsePhoto, saveCatalogPhoto } from "../lib/photos";
 import { isPlatformOwner } from "../lib/platform-owner";
 import { generateWebhookToken, parsePlatformForm, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
 import { requireSession, type Session } from "../lib/session";
-import { cancelPlan, choosePlan, payPlanInvoice, planPaid } from "../lib/subscription";
+import { cancelPlan, choosePlan, grantCourtesy, payPlanInvoice, planPaid, revokeCourtesy } from "../lib/subscription";
+import { createPromotion, endPromotion, parsePromotionForm } from "../lib/promotions";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
@@ -518,6 +519,53 @@ export async function savePlatformAction(formData: FormData) {
     const connection = (await loadPlatformSettings(db)).asaasApiKeyEnc ? await connectPlatform(db) : null;
     revalidatePath("/", "layout");
     return { ok: true as const, connection };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Cortesia: a empresa usa sem pagar nada. Sem data de fim, não tem prazo.
+export async function grantCourtesyAction(organizationId: string, formData: FormData) {
+  try {
+    const { db, viewerEmail, userName } = await owner();
+    const endsOn = String(formData.get("endsOn") ?? "").trim();
+    await grantCourtesy(db, organizationId, endsOn === "" ? null : endsOn, viewerEmail || userName);
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function revokeCourtesyAction(organizationId: string) {
+  try {
+    const { db } = await owner();
+    await revokeCourtesy(db, organizationId);
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function createPromotionAction(formData: FormData) {
+  try {
+    const { db } = await owner();
+    const input = parsePromotionForm(Object.fromEntries(formData));
+    await createPromotion(db, input, await loadPlatformSettings(db), todayIn("America/Sao_Paulo"));
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function endPromotionAction(id: string) {
+  try {
+    const { db } = await owner();
+    await endPromotion(db, id, todayIn("America/Sao_Paulo"));
+    revalidatePath("/", "layout");
+    return { ok: true as const };
   } catch (error) {
     return fail(error);
   }

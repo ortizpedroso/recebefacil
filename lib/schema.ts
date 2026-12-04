@@ -307,6 +307,10 @@ export const subscriptions = pgTable(
     trialEndsOn: text("trial_ends_on").notNull(),
     periodEndsOn: text("period_ends_on").notNull(),
     asaasSubscriptionId: text("asaas_subscription_id"),
+    // Desconto de campanha gravado na contratação: vale nas primeiras discountMonths mensalidades pagas.
+    promotionId: text("promotion_id"),
+    discountPercent: integer("discount_percent").notNull().default(0),
+    discountMonths: integer("discount_months").notNull().default(0),
   },
   (table) => [
     uniqueIndex("subscriptions_organization").on(table.organizationId),
@@ -565,4 +569,28 @@ export const platformEntries = pgTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("platform_entries_payment").on(table.asaasPaymentId, table.reversal), index("platform_entries_occurred").on(table.occurredOn)],
+);
+
+// Empresa que usa o sistema sem pagar nada: sem mensalidade e sem margem nas cobranças. Sem endsOn, não tem prazo.
+export const courtesies = pgTable("courtesies", {
+  organizationId: text("organization_id").primaryKey(),
+  endsOn: text("ends_on"),
+  grantedBy: text("granted_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+// Campanha de desconto na mensalidade para quem contrata pela primeira vez entre startsOn e endsOn.
+export const promotions = pgTable(
+  "promotions",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    percentOff: integer("percent_off").notNull(),
+    months: integer("months").notNull(),
+    startsOn: text("starts_on").notNull(),
+    endsOn: text("ends_on").notNull(),
+    maxSignups: integer("max_signups"),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [index("promotions_ends").on(table.endsOn)],
 );
