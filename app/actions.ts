@@ -9,7 +9,8 @@ import { trustedOrigin } from "../lib/app-origin";
 import { isPayMethod, type StartPaymentResult } from "../lib/asaas-checkout";
 import { linkMerchantAccount, setReceivingMode, unlinkMerchantAccount } from "../lib/asaas-merchant";
 import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
-import { assertCanSell, isPlan } from "../lib/billing";
+import { assertCanSell, canReceiveOnlineNow, isPlan } from "../lib/billing";
+import { connectWhatsApp, disconnectWhatsApp, saveSignupSettings } from "../lib/whatsapp-connect";
 import { todayIn } from "../lib/dates";
 import { documentKind, isValidCnpj } from "../lib/documents";
 import { DomainError } from "../lib/errors";
@@ -826,5 +827,40 @@ export async function testEmailAction() {
     if (error instanceof DomainError || error instanceof AsaasError) return fail(error);
     console.error(error);
     return { ok: false as const, error: `O servidor de e-mail recusou: ${error instanceof Error ? error.message.slice(0, 160) : "erro desconhecido"}. Confira servidor, porta, e-mail e senha.` };
+  }
+}
+
+export async function saveMetaSignupAction(formData: FormData) {
+  try {
+    const { db, viewerEmail, userName } = await owner();
+    await saveSignupSettings(db, { appId: String(formData.get("appId") ?? ""), configId: String(formData.get("configId") ?? ""), appSecret: String(formData.get("appSecret") ?? "") }, viewerEmail || userName);
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// O lojista conecta o próprio número pelo cadastro incorporado da Meta. Só quem recebe online (Integrado, teste ou cortesia) usa o envio automático.
+export async function connectWhatsAppAction(input: { code: string; wabaId: string; phoneNumberId: string; coexistence: boolean }) {
+  try {
+    const { db, org } = await allow("empresa.gravar");
+    if (!(await canReceiveOnlineNow(db, org))) throw new DomainError("O envio automático pelo seu WhatsApp faz parte do plano Integrado.");
+    await connectWhatsApp(db, org.id, { code: String(input.code ?? ""), wabaId: String(input.wabaId ?? ""), phoneNumberId: String(input.phoneNumberId ?? ""), coexistence: Boolean(input.coexistence) }, { fetch: globalThis.fetch });
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function disconnectWhatsAppAction() {
+  try {
+    const { db, org } = await allow("empresa.gravar");
+    await disconnectWhatsApp(db, org.id);
+    revalidatePath("/", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
   }
 }

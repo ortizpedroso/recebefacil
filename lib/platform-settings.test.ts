@@ -114,6 +114,8 @@ function platformSettingsRow() {
     smtpPort: 465,
     smtpUser: "",
     smtpPasswordEnc: "",
+    metaAppId: "",
+    metaConfigId: "",
     smtpFromName: "",
     updatedAt: "",
     updatedBy: "",

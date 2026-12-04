@@ -1,20 +1,27 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, gte, inArray, isNull, lte, ne, notInArray } from "drizzle-orm";
+import { and, count, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray } from "drizzle-orm";
 import { daysLate, shiftDays, todayIn } from "./dates";
-import { loadAccess } from "./billing";
+import { canReceiveOnlineNow, loadAccess } from "./billing";
 import type { DB } from "./db";
 import { chargeTitle } from "./labels";
 import { lateCharges, type LateSettings } from "./late";
 import { collectionMessage } from "./messages";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
-import { charges, clients, organizations, reminderLog, sales, type ReminderStage, type ReminderStatus } from "./schema";
+import { EMAIL_PATTERN, reminderEmail } from "./reminder-email";
+import { charges, clients, emailReminders, organizations, reminderLog, sales, type ReminderStage, type ReminderStatus, type ReminderVia } from "./schema";
 import { signToken } from "./secret";
 import { isOpen } from "./status";
-import { MAX_ATTEMPTS, NOT_CONFIGURED, sendWhatsApp, validWhatsApp } from "./whatsapp";
+import { emailView, sendEmail } from "./mailer";
+import { loadPlatformSettings } from "./platform-settings";
+import { MAX_ATTEMPTS, NOT_CONFIGURED, platformCredentials, sendWhatsAppWith, validWhatsApp, type WhatsAppCredentials } from "./whatsapp";
+import { storeCredentials } from "./whatsapp-connect";
 
-export type ReminderReport = { generated: number; sent: number; failed: number };
+export type ReminderReport = { generated: number; sent: number; failed: number; emailed: number };
 export type ReminderRow = { chargeId: string; stage: ReminderStage; status: ReminderStatus; attempts: number; messageId: string | null };
-export type RunDeps = { now: Date; origin: string; fetch: typeof fetch };
+export type RunDeps = { now: Date; origin: string; fetch: typeof fetch; mail?: Parameters<typeof sendEmail>[2] };
+
+// Lembretes automáticos pelo número da plataforma, por empresa e por mês. O número do próprio lojista não tem cota: ele paga a Meta.
+export const PLATFORM_MONTHLY_QUOTA = 150;
 
 // `offset` é o dia da etapa em relação ao vencimento. `until` é o dia (também em relação ao vencimento) em que as
 // novas tentativas dessa etapa deixam de fazer sentido, porque a etapa seguinte já assumiu.
@@ -46,8 +53,8 @@ type Candidate = {
   client: typeof clients.$inferSelect;
 };
 
-// Cobrança aberta, de cliente com WhatsApp válido e sem opt-out, que não nasceu do link de produto.
-async function candidatesOf(db: DB, org: Org, today: string): Promise<Candidate[]> {
+// Cobrança aberta, de cliente sem opt-out, que não nasceu do link de produto.
+async function openCandidates(db: DB, org: Org, today: string): Promise<Candidate[]> {
   const rows = await db
     .select({ charge: charges, client: clients, source: sales.source })
     .from(charges)
@@ -62,7 +69,11 @@ async function candidatesOf(db: DB, org: Org, today: string): Promise<Candidate[
         eq(clients.optOutReminders, false),
       ),
     );
-  return rows.filter((row) => isOpen(row.charge) && row.source !== "link" && validWhatsApp(row.client.whatsapp)).map(({ charge, client }) => ({ charge, client }));
+  return rows.filter((row) => isOpen(row.charge) && row.source !== "link").map(({ charge, client }) => ({ charge, client }));
+}
+
+async function candidatesOf(db: DB, org: Org, today: string): Promise<Candidate[]> {
+  return (await openCandidates(db, org, today)).filter((candidate) => validWhatsApp(candidate.client.whatsapp));
 }
 
 // O texto sai com o total do dia do envio: principal em aberto mais multa e juros de mora até hoje.
@@ -115,7 +126,9 @@ function bodyOf(org: Org, candidate: Candidate, today: string, origin: string, s
   });
 }
 
-async function attempt(db: DB, reminder: typeof reminderLog.$inferSelect, body: string, to: string, deps: RunDeps, report: ReminderReport) {
+type Sender = () => { credentials: WhatsAppCredentials; via: ReminderVia } | null;
+
+async function attempt(db: DB, reminder: typeof reminderLog.$inferSelect, body: string, to: string, sender: Sender, deps: RunDeps, report: ReminderReport) {
   const at = deps.now.toISOString();
   // Reserva a tentativa antes de enviar: duas rotinas ao mesmo tempo não enviam o mesmo lembrete duas vezes.
   const claimed = await db
@@ -124,16 +137,18 @@ async function attempt(db: DB, reminder: typeof reminderLog.$inferSelect, body: 
     .where(and(eq(reminderLog.id, reminder.id), eq(reminderLog.status, "pendente"), eq(reminderLog.attempts, reminder.attempts)))
     .returning({ id: reminderLog.id });
   if (claimed.length === 0) return;
-  const result = await sendWhatsApp(db, { to, body }, { fetch: deps.fetch });
+  const chosen = sender();
+  const result = chosen ? await sendWhatsAppWith(chosen.credentials, { to, body }, { fetch: deps.fetch }) : ({ ok: false, error: NOT_CONFIGURED } as const);
   if (result.ok) {
-    await db.update(reminderLog).set({ status: "enviado", messageId: result.messageId, error: "", updatedAt: at }).where(eq(reminderLog.id, reminder.id));
+    await db.update(reminderLog).set({ status: "enviado", messageId: result.messageId, error: "", via: chosen?.via ?? "", updatedAt: at }).where(eq(reminderLog.id, reminder.id));
     report.sent += 1;
     return;
   }
   report.failed += 1;
   if (result.error === NOT_CONFIGURED) {
-    // Não é falha do cliente nem da Meta: não queima tentativa e continua "pendente". Quando a plataforma configurar o WhatsApp,
-    // a próxima rotina envia a etapa (enquanto ela ainda estiver na janela). "falhou" é terminal e fica só para tentativas esgotadas.
+    // Não é falha do cliente nem da Meta: não queima tentativa e continua "pendente". Quando houver número para enviar (o da
+    // plataforma configurado, cota livre ou o do lojista conectado), a próxima rotina envia a etapa enquanto ela estiver na janela.
+    // "falhou" é terminal e fica só para tentativas esgotadas. Enquanto isso, a etapa segue na fila de um toque.
     await db.update(reminderLog).set({ status: "pendente", attempts: reminder.attempts, error: result.error, updatedAt: at }).where(eq(reminderLog.id, reminder.id));
     return;
   }
@@ -149,8 +164,10 @@ async function remindOrganization(db: DB, org: Org, deps: RunDeps, report: Remin
   if (org.viewerKey === PUBLIC_DEMO_KEY) return;
   const { access, today } = await loadAccess(db, org, deps.now);
   if (!access.canSell) return;
+  await emailOrganization(db, org, today, deps, report);
   const candidates = await candidatesOf(db, org, today);
   if (candidates.length === 0) return;
+  const sender = await senderFor(db, org, today, deps);
   const existing = await db
     .select()
     .from(reminderLog)
@@ -176,14 +193,56 @@ async function remindOrganization(db: DB, org: Org, deps: RunDeps, report: Remin
       } else if (reminder.status !== "pendente" || reminder.attempts >= MAX_ATTEMPTS || today < stageDay || today >= shiftDays(charge.dueOn, until)) {
         continue;
       }
-      await attempt(db, reminder, bodyOf(org, candidate, today, deps.origin, stage), client.whatsapp, deps, report);
+      await attempt(db, reminder, bodyOf(org, candidate, today, deps.origin, stage), client.whatsapp, sender, deps, report);
+    }
+  }
+}
+
+// Primeiro o número do próprio lojista, recurso de quem recebe online (Integrado, teste grátis e cortesia). Depois o da
+// plataforma, para qualquer plano, até a cota do mês. Sem nenhum, o lembrete fica na fila de um toque.
+async function senderFor(db: DB, org: Org, today: string, deps: RunDeps): Promise<Sender> {
+  const store = (await canReceiveOnlineNow(db, org, deps.now)) ? await storeCredentials(db, org.id, { fetch: deps.fetch, now: deps.now }) : null;
+  if (store) return () => ({ credentials: store, via: "loja" });
+  const platform = await platformCredentials(db);
+  if (!platform) return () => null;
+  const [used] = await db
+    .select({ total: count() })
+    .from(reminderLog)
+    .where(and(eq(reminderLog.organizationId, org.id), eq(reminderLog.via, "plataforma"), isNotNull(reminderLog.messageId), gte(reminderLog.updatedAt, `${today.slice(0, 7)}-01`)));
+  let left = PLATFORM_MONTHLY_QUOTA - Number(used?.total ?? 0);
+  return () => {
+    if (left <= 0) return null;
+    left -= 1;
+    return { credentials: platform, via: "plataforma" };
+  };
+}
+
+// E-mail da régua, de graça para todos os planos. Cobrança que já tem pagamento no Asaas fica de fora: o Asaas já manda o e-mail dele.
+// Reserva a etapa antes de enviar (índice único). Se o envio falhar, libera para a próxima rotina tentar de novo.
+async function emailOrganization(db: DB, org: Org, today: string, deps: RunDeps, report: ReminderReport) {
+  if (!emailView(await loadPlatformSettings(db)).configured) return;
+  const candidates = (await openCandidates(db, org, today)).filter(({ charge, client }) => !charge.asaasPaymentId && EMAIL_PATTERN.test(client.email.trim()));
+  for (const candidate of candidates) {
+    for (const { stage, offset } of STAGES) {
+      const stageDay = shiftDays(candidate.charge.dueOn, offset);
+      if (today < stageDay || today > shiftDays(stageDay, RECOVERY_DAYS)) continue;
+      const id = randomUUID();
+      const [claimed] = await db.insert(emailReminders).values({ id, organizationId: org.id, chargeId: candidate.charge.id, stage, sentAt: deps.now.toISOString() }).onConflictDoNothing().returning({ id: emailReminders.id });
+      if (!claimed) continue;
+      const email = reminderEmail({ company: org.tradeName, companyEmail: org.email, stage, dueOn: candidate.charge.dueOn, today, title: chargeTitle(candidate.charge), body: bodyOf(org, candidate, today, deps.origin, stage) });
+      try {
+        await sendEmail(db, { to: candidate.client.email.trim(), ...email }, deps.mail);
+        report.emailed += 1;
+      } catch {
+        await db.delete(emailReminders).where(eq(emailReminders.id, id));
+      }
     }
   }
 }
 
 // Varre cada organização no fuso dela, gera os lembretes devidos (um por cobrança e etapa) e envia cada um pelo WhatsApp.
 export async function runReminders(db: DB, deps: RunDeps): Promise<ReminderReport> {
-  const report: ReminderReport = { generated: 0, sent: 0, failed: 0 };
+  const report: ReminderReport = { generated: 0, sent: 0, failed: 0, emailed: 0 };
   for (const org of await db.select().from(organizations)) {
     // `todayIn` falha com fuso inválido: uma organização com cadastro ruim não derruba as demais.
     try {

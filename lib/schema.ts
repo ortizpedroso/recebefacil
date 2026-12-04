@@ -311,6 +311,8 @@ export const subscriptions = pgTable(
     promotionId: text("promotion_id"),
     discountPercent: integer("discount_percent").notNull().default(0),
     discountMonths: integer("discount_months").notNull().default(0),
+    // O e-mail de boas-vindas sai uma vez, quando a primeira mensalidade é paga.
+    welcomeSentAt: text("welcome_sent_at"),
   },
   (table) => [
     uniqueIndex("subscriptions_organization").on(table.organizationId),
@@ -420,11 +422,15 @@ export const platformSettings = pgTable("platform_settings", {
   smtpUser: text("smtp_user").notNull().default(""),
   smtpPasswordEnc: text("smtp_password_enc").notNull().default(""),
   smtpFromName: text("smtp_from_name").notNull().default(""),
+  // Cadastro incorporado da Meta: cada lojista conecta o próprio número. O segredo do app é o whatsappAppSecretEnc.
+  metaAppId: text("meta_app_id").notNull().default(""),
+  metaConfigId: text("meta_config_id").notNull().default(""),
   updatedAt: text("updated_at").notNull().default(""),
   updatedBy: text("updated_by").notNull().default(""),
 });
 
 export type ReminderStage = "antes" | "no_dia" | "depois" | "atraso_7" | "atraso_15";
+export type ReminderVia = "" | "loja" | "plataforma";
 export type ReminderStatus = "pendente" | "enviado" | "entregue" | "lido" | "falhou";
 
 // Um lembrete por cobrança e etapa (índice único): é o que impede o envio em dobro.
@@ -439,6 +445,8 @@ export const reminderLog = pgTable(
     attempts: integer("attempts").notNull().default(0),
     messageId: text("message_id"),
     error: text("error").notNull().default(""),
+    // De qual número saiu: o do próprio lojista ("loja") ou o da plataforma ("plataforma"), que conta na cota do mês.
+    via: text("via").$type<ReminderVia>().notNull().default(""),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
@@ -593,4 +601,31 @@ export const promotions = pgTable(
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("promotions_ends").on(table.endsOn)],
+);
+
+export type TemplateStatus = "pendente" | "aprovado" | "recusado";
+
+// O WhatsApp do próprio lojista, conectado pelo cadastro incorporado da Meta. O lojista paga as mensagens direto à Meta.
+export const whatsappAccounts = pgTable("whatsapp_accounts", {
+  organizationId: text("organization_id").primaryKey(),
+  wabaId: text("waba_id").notNull(),
+  phoneNumberId: text("phone_number_id").notNull(),
+  displayPhone: text("display_phone").notNull().default(""),
+  accessTokenEnc: text("access_token_enc").notNull(),
+  templateStatus: text("template_status").$type<TemplateStatus>().notNull().default("pendente"),
+  connectedAt: text("connected_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+// Um e-mail por cobrança e etapa da régua (índice único), como no WhatsApp.
+export const emailReminders = pgTable(
+  "email_reminders",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    chargeId: text("charge_id").notNull(),
+    stage: text("stage").$type<ReminderStage>().notNull(),
+    sentAt: text("sent_at").notNull(),
+  },
+  (table) => [uniqueIndex("email_reminders_charge_stage").on(table.chargeId, table.stage), index("email_reminders_org").on(table.organizationId, table.sentAt)],
 );

@@ -99,7 +99,7 @@ test("webhook da Meta: verificação GET, assinatura e falha que reentra no retr
       return new Response("{}");
     }) as typeof fetch;
     const report = await runReminders(empty, { now: at("2026-12-07"), origin: "https://x.test", fetch: fetchImpl });
-    assert.deepEqual(report, { generated: 1, sent: 0, failed: 1 });
+    assert.deepEqual(report, { generated: 1, sent: 0, failed: 1, emailed: 0 });
     assert.equal(called, 0);
     assert.deepEqual((await listReminders(empty, org)).map((row) => [row.status, row.attempts]), [["pendente", 0]], "NOT_CONFIGURED é retryável: não fica falhou");
     await runReminders(empty, { now: at("2026-12-08"), origin: "https://x.test", fetch: fetchImpl });
@@ -114,7 +114,7 @@ test("webhook da Meta: verificação GET, assinatura e falha que reentra no retr
     }) as typeof fetch;
     const after = await runReminders(empty, { now: at("2026-12-08"), origin: "https://x.test", fetch: metaFetch });
     assert.equal(sent, 1, "configurado o WhatsApp, a etapa sai");
-    assert.deepEqual(after, { generated: 0, sent: 1, failed: 0 });
+    assert.deepEqual(after, { generated: 0, sent: 1, failed: 0, emailed: 0 });
     assert.deepEqual((await listReminders(empty, org)).map((row) => [row.status, row.attempts]), [["enviado", 1]]);
   });
 });

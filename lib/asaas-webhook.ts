@@ -7,6 +7,7 @@ import { logError, logWarning } from "./log";
 import { notePlatformEntry } from "./platform-revenue";
 import { checkWebhookToken, loadPlatformSettings, platformClientFor } from "./platform-settings";
 import { asaasWebhookEvents } from "./schema";
+import { sendWelcome } from "./welcome";
 import { settlePlanPrice } from "./subscription";
 import { subscriptionRoute } from "./subscription-webhook";
 
@@ -80,6 +81,14 @@ async function settlePlanPriceQuietly(db: DB, organizationId: string, deps: { fe
     await settlePlanPrice(db, organizationId, deps);
   } catch (error) {
     logWarning("assinatura.preco", error);
+  }
+}
+
+async function welcomeQuietly(db: DB, organizationId: string, deps: { now?: Date }) {
+  try {
+    await sendWelcome(db, organizationId, { now: deps.now });
+  } catch (error) {
+    logWarning("assinatura.boas_vindas", error);
   }
 }
 
@@ -195,7 +204,10 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
       await tx.update(asaasWebhookEvents).set({ processedAt: new Date().toISOString() }).where(eq(asaasWebhookEvents.id, parsed.id));
       return "ok";
     });
-    if (outcome === "ok" && paymentEvent?.effect === "settle" && reference?.startsWith(SUBSCRIPTION_PREFIX)) await settlePlanPriceQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
+    if (outcome === "ok" && paymentEvent?.effect === "settle" && reference?.startsWith(SUBSCRIPTION_PREFIX)) {
+      await settlePlanPriceQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
+      await welcomeQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
+    }
     return reply(200, { status: outcome });
   } catch (error) {
     // A transação desfeita leva o registro do evento junto, então o Asaas reenvia e o evento é processado do zero.
