@@ -53,11 +53,8 @@ function situationOf(subscription: SubscriptionRow, access: Access): { title: st
   }
 }
 
-// Indicação pelo jeito que a empresa já recebe: quem recebe pelo Asaas precisa do Integrado, quem marca Recebi à mão, do Gestão.
-const RECOMMENDATION: Record<"gestao" | "integrado", { plan: PlanCode; reason: string }> = {
-  gestao: { plan: "gestao", reason: "hoje você marca Recebi quando o cliente paga" },
-  integrado: { plan: "integrado", reason: "você recebe pelo Asaas e a baixa sai sozinha" },
-};
+// Decisão do dono: quem está decidindo vê sempre o Integrado como indicado.
+const RECOMMENDED: { plan: PlanCode; reason: string } = { plan: "integrado", reason: "o cliente paga pelo link e a baixa sai sozinha, sem você conferir pagamento por pagamento" };
 
 export default async function AssinaturaPage({ searchParams }: { searchParams: Promise<{ plano?: string }> }) {
   const session = await requireSession();
@@ -80,7 +77,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
   const mayManage = canMember(session, "assinatura.gerir");
   const ready = platformReady(settings);
   const deciding = Boolean(subscription) && !live;
-  const recommendation = deciding ? RECOMMENDATION[org.receivingMode] : null;
+  const recommendation = deciding ? RECOMMENDED : null;
   const [progress, [clientTotal], [saleTotal]] = deciding
     ? await Promise.all([
         homeKpis(db, org.id, todayIn(org.timezone)),
