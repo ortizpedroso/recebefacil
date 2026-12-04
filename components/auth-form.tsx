@@ -1,8 +1,10 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
 import type { AuthState } from "@/app/entrar/actions";
+import { Logo } from "@/components/logo";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 
 type Props = { mode: "entrar" | "criar"; action: (state: AuthState, form: FormData) => Promise<AuthState> };
@@ -63,10 +65,15 @@ export function AuthForm({ mode, action }: Props) {
 
 export function AuthPage({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#F8FAFC] px-4 py-10">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="text-center">
-          <Link href="/" className="font-display text-xl font-bold text-teal-800">RecebeFácil</Link>
+    <main className="flex min-h-dvh flex-col bg-[#F8FAFC] px-4 py-4">
+      {/* /conheca e não "/": quem já abriu a demonstração cairia no painel de exemplo. */}
+      <Link href="/conheca" className="inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-slate-700 hover:bg-white">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        Voltar para o site
+      </Link>
+      <div className="m-auto w-full max-w-sm space-y-6 py-6">
+        <div className="flex flex-col items-center text-center">
+          <Logo />
           <h1 className="mt-4 font-display text-2xl font-bold text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-600">{hint}</p>
         </div>
