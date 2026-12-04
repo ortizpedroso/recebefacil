@@ -1,18 +1,20 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { cancelPlanAction } from "@/app/actions";
 import { ConfirmAction } from "@/components/confirm-action";
 import { PlanCards } from "@/components/plan-cards";
 import { PlanCheckout, type CheckoutMode } from "@/components/plan-checkout";
-import { buttonClass, Card, dangerButtonClass, money, secondaryButtonClass, Title } from "@/components/ui";
+import { buttonClass, Card, dangerButtonClass, money, Title } from "@/components/ui";
 import { canMember } from "@/lib/access";
 import { isAsaasUrl } from "@/lib/asaas";
 import { isPlan, loadAccess, PLAN_LABEL, planPriceCents, type Access, type PlanCode, type SubscriptionRow } from "@/lib/billing";
-import { formatDateBR } from "@/lib/dates";
+import { formatDateBR, todayIn } from "@/lib/dates";
 import { documentKind } from "@/lib/documents";
+import { marginLabel } from "@/lib/fees";
 import { logWarning } from "@/lib/log";
 import { loadPlatformSettings, platformReady } from "@/lib/platform-settings";
-import { platformInvoices, type InvoiceStatus } from "@/lib/schema";
+import { homeKpis } from "@/lib/receivables";
+import { clients, platformInvoices, sales, type InvoiceStatus } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { syncSubscription } from "@/lib/subscription";
 
@@ -51,6 +53,9 @@ function situationOf(subscription: SubscriptionRow, access: Access): { title: st
   }
 }
 
+// Decisão do dono: quem está decidindo vê sempre o Integrado como indicado.
+const RECOMMENDED: { plan: PlanCode; reason: string } = { plan: "integrado", reason: "o cliente paga pelo link e a baixa sai sozinha, sem você conferir pagamento por pagamento" };
+
 export default async function AssinaturaPage({ searchParams }: { searchParams: Promise<{ plano?: string }> }) {
   const session = await requireSession();
   const { db, org } = session;
@@ -71,6 +76,22 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
   const chosen: PlanCode | null = plano && isPlan(plano) ? plano : null;
   const mayManage = canMember(session, "assinatura.gerir");
   const ready = platformReady(settings);
+  const deciding = Boolean(subscription) && !live;
+  const recommendation = deciding ? RECOMMENDED : null;
+  const [progress, [clientTotal], [saleTotal]] = deciding
+    ? await Promise.all([
+        homeKpis(db, org.id, todayIn(org.timezone)),
+        db.select({ total: count() }).from(clients).where(eq(clients.organizationId, org.id)),
+        db.select({ total: count() }).from(sales).where(eq(sales.organizationId, org.id)),
+      ])
+    : [null, [], []];
+  const clientCount = Number(clientTotal?.total ?? 0);
+  const saleCount = Number(saleTotal?.total ?? 0);
+  const ctaLabel = (code: PlanCode) => {
+    const label = PLAN_LABEL[code];
+    if (live) return subscription?.planCode === code ? "Continuar para o pagamento" : `Trocar para o ${label}`;
+    return access.state === "teste" ? `Continuar com o ${label}` : `Assinar o ${label}`;
+  };
 
   const modeFor = (code: PlanCode): CheckoutMode => {
     if (!live) return "new";
@@ -102,10 +123,33 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
         </Card>
       )}
 
+      {progress && (clientCount > 0 || saleCount > 0) ? (
+        <Card className="space-y-3">
+          <p className="font-semibold text-slate-900">O que você já fez no RecebeFácil</p>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              { label: "Clientes", value: String(clientCount) },
+              { label: "Vendas", value: String(saleCount) },
+              { label: `Recebido em ${progress.monthLabel}`, value: money(progress.received.cents) },
+              { label: "Atrasado para cobrar", value: money(progress.late.cents) },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl bg-slate-50 px-3 py-2.5">
+                <dt className="text-xs text-slate-500">{item.label}</dt>
+                <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">{item.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-sm text-slate-600">
+            {access.state === "teste" ? "Depois do teste, você continua vendo tudo isso, mas não cria novas cobranças." : "Está tudo guardado. Escolha um plano para continuar criando cobranças."}
+            {recommendation ? ` Indicamos o plano ${PLAN_LABEL[recommendation.plan]}, porque ${recommendation.reason}.` : ""}
+          </p>
+        </Card>
+      ) : null}
+
       <PlanCards
         prices={settings}
-        feeBp={settings.platformFeeBp}
         current={live ? subscription?.planCode : null}
+        recommended={recommendation?.plan ?? null}
         cta={(code) => {
           if (!subscription)
             return (
@@ -114,11 +158,13 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
               </Link>
             );
           if (live && subscription.planCode === code && !paying) return <span className="block rounded-lg bg-slate-100 px-4 py-2 text-center text-sm font-semibold text-slate-500">Seu plano atual</span>;
-          const label = live ? (subscription.planCode === code ? "Continuar para o pagamento" : "Trocar para este plano") : "Contratar";
           return (
-            <Link href={`/assinatura?plano=${code}#confirmar`} className={`${chosen === code ? buttonClass : secondaryButtonClass} w-full`}>
-              {label}
-            </Link>
+            <div className="space-y-2">
+              <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>
+                {ctaLabel(code)}
+              </Link>
+              {live ? null : <p className="text-center text-xs text-slate-500">Sem fidelidade. Cancele quando quiser. Seus dados ficam guardados.</p>}
+            </div>
           );
         }}
       />
@@ -128,7 +174,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
           <div id="confirmar">
             <h2 className="font-bold text-slate-900">Plano {PLAN_LABEL[chosen]}</h2>
             <p className="text-sm text-slate-600">
-              {money(planPriceCents(settings, chosen))} por mês{chosen === "integrado" ? ", mais a margem da plataforma por pagamento recebido (1% no cartão + R$ 0,50 por cobrança)" : ""}.
+              {money(planPriceCents(settings, chosen))} por mês{chosen === "integrado" ? `, mais a margem da plataforma por pagamento recebido (${marginLabel(settings)})` : ""}.
             </p>
           </div>
           {!mayManage ? (

@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { PLAN_CODES, PLAN_LABEL, planPriceCents, type PlanCode, type PlanPrices } from "@/lib/billing";
+import { marginLabel, type PlatformMargin } from "@/lib/fees";
 import { cents, formatBRL } from "@/lib/money";
 
 const TAGLINE: Record<PlanCode, string> = {
@@ -29,23 +30,28 @@ const INCLUDES: Record<PlanCode, string[]> = {
   ],
 };
 
-export function PlanCards({ prices, feeBp, cta, current }: { prices: PlanPrices; feeBp: number; cta: (code: PlanCode) => React.ReactNode; current?: PlanCode | null }) {
+// Sem "recommended", o Integrado fica em destaque. Com ele, o destaque e o selo vão para o plano indicado à empresa.
+export function PlanCards({ prices, cta, current, recommended }: { prices: PlanPrices & PlatformMargin; cta: (code: PlanCode) => React.ReactNode; current?: PlanCode | null; recommended?: PlanCode | null }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {PLAN_CODES.map((code) => {
-        const highlighted = code === "integrado";
+        const highlighted = code === (recommended ?? "integrado");
         return (
           <section key={code} className={`flex flex-col rounded-2xl border bg-white p-5 shadow-sm ${highlighted ? "border-teal-700 ring-1 ring-teal-700" : "border-slate-200"}`}>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-bold text-slate-900">{PLAN_LABEL[code]}</h2>
-              {current === code ? <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">Seu plano</span> : null}
+              {current === code ? (
+                <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">Seu plano</span>
+              ) : recommended === code ? (
+                <span className="rounded-full bg-teal-700 px-2.5 py-0.5 text-xs font-semibold text-white">Indicado para você</span>
+              ) : null}
             </div>
             <p className="mt-1 text-sm text-slate-600">{TAGLINE[code]}</p>
             <p className="mt-4 flex items-baseline gap-1">
               <span className="text-3xl font-bold tabular-nums text-slate-900">{formatBRL(cents(planPriceCents(prices, code)))}</span>
               <span className="text-sm text-slate-500">por mês</span>
             </p>
-            <p className="mt-1 min-h-5 text-sm font-medium text-teal-800">{code === "integrado" ? "+ margem da plataforma por pagamento (1% no cartão + R$ 0,50 por cobrança)" : "Sem taxa por pagamento"}</p>
+            <p className="mt-1 min-h-5 text-left text-sm font-medium text-teal-800">{code === "integrado" ? `+ margem da plataforma por pagamento (${marginLabel(prices)})` : "Sem taxa por pagamento"}</p>
             <ul className="mt-4 flex-1 space-y-2">
               {INCLUDES[code].map((line) => (
                 <li key={line} className="flex items-start gap-2 text-sm text-slate-700">

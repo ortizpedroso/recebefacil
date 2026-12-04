@@ -106,7 +106,7 @@ export function CompanyForm({ company }: { company: { tradeName: string; legalNa
 }
 
 // planAllowed é falso para quem está no plano Gestão: o modo Integrado fica explicado e com o caminho para trocar de plano.
-export type ReceivingOffer = { available: boolean; planAllowed: boolean; feeBp: number; environment: "sandbox" | "producao" };
+export type ReceivingOffer = { available: boolean; planAllowed: boolean; feeBp: number; environment: "sandbox" | "producao"; marginLabel: string };
 // subaccountLabel existe quando a conta foi aberta pela plataforma: ela não se troca nem se solta por aqui.
 export type ReceivingLink = { accountName: string; walletTail: string; subaccountLabel?: string } | null;
 
@@ -208,7 +208,7 @@ export function ReceivingForm({ pixKey, instructions, initialMode, link, offer, 
 
       {integratedOn && usable ? (
         <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-4">
-          <p className="text-sm text-slate-700">Você recebe direto na sua conta Asaas. A plataforma cobra uma margem por pagamento: 1% no cartão mais R$ 0,50 por cobrança (Pix, boleto e cartão).</p>
+          <p className="text-sm text-slate-700">Você recebe direto na sua conta Asaas. A plataforma cobra uma margem por pagamento: {offer.marginLabel}.</p>
           {offer.environment === "sandbox" ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Ambiente de testes: use uma conta e uma chave do sandbox. Nenhum dinheiro de verdade se move.</p> : null}
           {link?.subaccountLabel ? (
             <div className="flex flex-wrap items-center justify-between gap-2">

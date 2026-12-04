@@ -177,7 +177,6 @@ export default async function ConhecaPage() {
           <div className="mt-8">
             <PlanCards
               prices={settings}
-              feeBp={settings.platformFeeBp}
               cta={(code) =>
                 signedIn ? (
                   <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>
