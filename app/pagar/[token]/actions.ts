@@ -1,23 +1,24 @@
 "use server";
 
 import { AsaasError } from "@/lib/asaas";
-import { isPayMethod, NeedsDocumentError, startCheckout, type CheckoutView } from "@/lib/asaas-checkout";
+import { trustedOrigin } from "@/lib/app-origin";
+import { isPayMethod, NeedsDocumentError, startCheckout, type StartPaymentResult } from "@/lib/asaas-checkout";
 import { clientIp } from "@/lib/client-ip";
 import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { createLead, type LeadResult } from "@/lib/lead";
 import { submitBuyerForm, type BuyerResult } from "@/lib/pay-buyer";
 import { findLinkProduct, productIdOf } from "@/lib/pay-page";
+import { payState } from "@/lib/pay-status";
 import { verifyToken } from "@/lib/secret";
-
-export type StartPaymentResult = { ok: true; view: CheckoutView } | { ok: false; error: string; needsDocument?: boolean };
 
 // Endereço público: quem conhece o link assinado pode gerar o pagamento daquela cobrança, e mais nada. Cartão nunca passa por aqui.
 export async function startPaymentAction(token: string, method: string, document: string): Promise<StartPaymentResult> {
   const chargeId = verifyToken(token);
   if (!chargeId || !isPayMethod(method)) return { ok: false, error: "Este link de pagamento não é válido." };
   try {
-    const view = await startCheckout(await getDb(), { chargeId, method, document });
+    const origin = trustedOrigin();
+    const view = await startCheckout(await getDb(), { chargeId, method, document, returnUrl: origin ? `${origin}/pagar/${token}` : undefined });
     return { ok: true, view };
   } catch (error) {
     if (error instanceof NeedsDocumentError) return { ok: false, error: error.message, needsDocument: true };
@@ -27,6 +28,16 @@ export async function startPaymentAction(token: string, method: string, document
   }
 }
 
+// A tela do Pix pergunta aqui a cada poucos segundos se o pagamento já entrou.
+export async function payStatusAction(token: string): Promise<boolean> {
+  const chargeId = verifyToken(token);
+  if (!chargeId) return false;
+  try {
+    return (await payState(await getDb(), chargeId)) === "paid";
+  } catch {
+    return false;
+  }
+}
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const INVALID_LINK = "Este link de pagamento não é válido.";

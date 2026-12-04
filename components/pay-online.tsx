@@ -2,8 +2,7 @@
 
 import { Barcode, CheckCircle2, CreditCard, QrCode } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { startPaymentAction } from "@/app/pagar/[token]/actions";
-import type { CheckoutView, PayMethod } from "@/lib/asaas-checkout";
+import type { CheckoutView, PayMethod, StartPaymentResult } from "@/lib/asaas-checkout";
 import { formatDateBR } from "@/lib/dates";
 import { documentKind } from "@/lib/documents";
 import { maskCpfOrCnpj } from "@/lib/masks";
@@ -15,8 +14,27 @@ type Method = PayMethod;
 type Screen = { kind: "choose" } | { kind: "loading"; method: Method } | CheckoutView;
 
 const POLL_MS = 4000;
+// QR de cobrança com vencimento vale meses. Contagem regressiva só ajuda quando o fim está perto.
+const DAY_SECONDS = 24 * 60 * 60;
 
-export function PayOnline({ token, valueCents, needsDocument, methods }: { token: string; valueCents: number; needsDocument: boolean; methods: readonly Method[] }) {
+// Pix e boleto aparecem aqui mesmo. O cartão é digitado só na fatura do Asaas, que devolve o cliente para cá depois de pagar.
+export function PayOnline({
+  valueCents,
+  needsDocument = false,
+  methods,
+  start,
+  isPaid,
+  paidText,
+  onPaid,
+}: {
+  valueCents: number;
+  needsDocument?: boolean;
+  methods: readonly Method[];
+  start: (method: Method, document: string) => Promise<StartPaymentResult>;
+  isPaid: () => Promise<boolean>;
+  paidText: string;
+  onPaid?: () => void;
+}) {
   const [screen, setScreen] = useState<Screen>({ kind: "choose" });
   const [document, setDocument] = useState("");
   const [askDocument, setAskDocument] = useState(needsDocument);
@@ -30,7 +48,7 @@ export function PayOnline({ token, valueCents, needsDocument, methods }: { token
         return;
       }
       setScreen({ kind: "loading", method });
-      const result = await startPaymentAction(token, method, document);
+      const result = await start(method, document);
       if (!result.ok) {
         if (result.needsDocument) setAskDocument(true);
         setError(result.error);
@@ -43,18 +61,22 @@ export function PayOnline({ token, valueCents, needsDocument, methods }: { token
       }
       setScreen(result.view);
     },
-    [askDocument, document, token],
+    [askDocument, document, start],
   );
+  const paid = useCallback(() => {
+    setScreen({ kind: "paid" });
+    onPaid?.();
+  }, [onPaid]);
 
-  if (screen.kind === "paid") return <Paid />;
-  if (screen.kind === "pix") return <PixPanel token={token} view={screen} onNew={() => choose("pix")} onBack={() => setScreen({ kind: "choose" })} onPaid={() => setScreen({ kind: "paid" })} />;
+  if (screen.kind === "paid") return <Paid text={paidText} />;
+  if (screen.kind === "pix") return <PixPanel isPaid={isPaid} view={screen} onNew={() => choose("pix")} onBack={() => setScreen({ kind: "choose" })} onPaid={paid} />;
   if (screen.kind === "boleto") return <BoletoPanel view={screen} onBack={() => setScreen({ kind: "choose" })} />;
 
   const busy = screen.kind === "loading" || screen.kind === "card";
   const options: { method: Method; label: string; hint: string; icon: typeof QrCode }[] = [
     { method: "pix", label: "Pix", hint: "Cai na hora", icon: QrCode },
     { method: "boleto", label: "Boleto", hint: "Confirma em até 2 dias úteis", icon: Barcode },
-    { method: "cartao", label: "Cartão", hint: "Você digita o cartão no site do Asaas", icon: CreditCard },
+    { method: "cartao", label: "Cartão", hint: "Você digita o cartão no site seguro do Asaas e volta para cá", icon: CreditCard },
   ];
   return (
     <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
@@ -86,12 +108,12 @@ export function PayOnline({ token, valueCents, needsDocument, methods }: { token
   );
 }
 
-function Paid() {
+function Paid({ text }: { text: string }) {
   return (
     <section role="status" className="space-y-1 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center text-emerald-800">
       <CheckCircle2 className="mx-auto h-8 w-8" />
       <p className="text-lg font-bold">Pagamento confirmado</p>
-      <p className="text-sm">Obrigado! Já avisamos quem vendeu para você.</p>
+      <p className="text-sm">{text}</p>
     </section>
   );
 }
@@ -104,7 +126,7 @@ function clock(seconds: number) {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
 }
 
-function PixPanel({ token, view, onNew, onBack, onPaid }: { token: string; view: Extract<CheckoutView, { kind: "pix" }>; onNew: () => void; onBack: () => void; onPaid: () => void }) {
+function PixPanel({ isPaid, view, onNew, onBack, onPaid }: { isPaid: () => Promise<boolean>; view: Extract<CheckoutView, { kind: "pix" }>; onNew: () => void; onBack: () => void; onPaid: () => void }) {
   const expiresAt = view.expiresAt ? Date.parse(view.expiresAt) : null;
   const [left, setLeft] = useState<number | null>(() => (expiresAt === null ? null : Math.max(0, Math.round((expiresAt - Date.now()) / 1000))));
 
@@ -120,9 +142,7 @@ function PixPanel({ token, view, onNew, onBack, onPaid }: { token: string; view:
     let stopped = false;
     const poll = async () => {
       try {
-        const response = await fetch(`/api/pagar/${encodeURIComponent(token)}/status`, { cache: "no-store" });
-        const body = (await response.json()) as { state?: string };
-        if (!stopped && body.state === "paid") onPaid();
+        if ((await isPaid()) && !stopped) onPaid();
       } catch {
         // sem rede por um instante: a próxima volta tenta de novo
       }
@@ -132,7 +152,7 @@ function PixPanel({ token, view, onNew, onBack, onPaid }: { token: string; view:
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [token, onPaid]);
+  }, [isPaid, onPaid]);
 
   const expired = left === 0;
   return (
@@ -156,7 +176,7 @@ function PixPanel({ token, view, onNew, onBack, onPaid }: { token: string; view:
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`data:image/png;base64,${view.image}`} alt="QR Code do Pix" className="mx-auto mt-3 h-52 w-52 rounded-lg border border-slate-200 bg-white p-2" />
           </details>
-          {left !== null ? <p className="text-sm font-semibold tabular-nums text-slate-700">Expira em {clock(left)}</p> : null}
+          {left !== null && left < DAY_SECONDS ? <p className="text-sm font-semibold tabular-nums text-slate-700">Expira em {clock(left)}</p> : null}
           <p role="status" className="text-sm text-slate-500">Assim que o pagamento cair, esta tela avisa.</p>
         </>
       )}

@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { subscribeAction } from "@/app/actions";
+import { payPlanAction, planPaidAction, subscribeAction } from "@/app/actions";
 import { maskCpfOrCnpj } from "@/lib/masks";
 import { FormError } from "./dialog";
+import { PayOnline } from "./pay-online";
 import { toast } from "./toast";
 import { buttonClass, Field, inputClass } from "./ui";
 
@@ -12,9 +13,9 @@ export type CheckoutMode = "new" | "change" | "resume";
 
 const BUTTON: Record<CheckoutMode, string> = { new: "Confirmar e pagar", change: "Trocar para este plano", resume: "Ir para o pagamento" };
 const NOTE: Record<CheckoutMode, string> = {
-  new: "Você vai para a fatura do Asaas e escolhe Pix, boleto ou cartão. A mensalidade é cobrada todo mês, na mesma data.",
+  new: "Depois de confirmar, você escolhe aqui mesmo como pagar: Pix, boleto ou cartão. A mensalidade é cobrada todo mês, na mesma data.",
   change: "O novo valor vale a partir da próxima mensalidade. Você segue usando o plano sem parar.",
-  resume: "Você volta para a fatura em aberto, no Asaas.",
+  resume: "Você escolhe aqui mesmo como pagar a mensalidade em aberto.",
 };
 
 export function PlanCheckout({ plan, mode, needsDocument }: { plan: string; mode: CheckoutMode; needsDocument: boolean }) {
@@ -22,6 +23,7 @@ export function PlanCheckout({ plan, mode, needsDocument }: { plan: string; mode
   const [document, setDocument] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [amountCents, setAmountCents] = useState<number | null>(null);
 
   async function confirm() {
     setPending(true);
@@ -33,7 +35,8 @@ export function PlanCheckout({ plan, mode, needsDocument }: { plan: string; mode
       return;
     }
     if (result.kind === "pay") {
-      window.location.assign(result.invoiceUrl);
+      setAmountCents(result.amountCents);
+      setPending(false);
       return;
     }
     toast("Plano trocado.");
@@ -41,6 +44,8 @@ export function PlanCheckout({ plan, mode, needsDocument }: { plan: string; mode
     router.replace("/assinatura");
     router.refresh();
   }
+
+  if (amountCents !== null) return <PlanPay amountCents={amountCents} />;
 
   return (
     <div className="space-y-3">
@@ -55,5 +60,23 @@ export function PlanCheckout({ plan, mode, needsDocument }: { plan: string; mode
         {pending ? "Aguarde..." : BUTTON[mode]}
       </button>
     </div>
+  );
+}
+
+export function PlanPay({ amountCents }: { amountCents: number }) {
+  const router = useRouter();
+  return (
+    <PayOnline
+      valueCents={amountCents}
+      methods={["pix", "boleto", "cartao"]}
+      start={(method) => payPlanAction(method)}
+      isPaid={planPaidAction}
+      paidText="Mensalidade paga. Seu plano está ativo."
+      onPaid={() => {
+        toast("Mensalidade paga. Seu plano está ativo.");
+        router.replace("/assinatura");
+        router.refresh();
+      }}
+    />
   );
 }

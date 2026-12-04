@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { canMember, type Permission } from "../lib/access";
 import { DEMO_READ_ONLY } from "../lib/onboarding";
 import { AsaasError } from "../lib/asaas";
+import { trustedOrigin } from "../lib/app-origin";
+import { isPayMethod, type StartPaymentResult } from "../lib/asaas-checkout";
 import { linkMerchantAccount, setReceivingMode, unlinkMerchantAccount } from "../lib/asaas-merchant";
 import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
 import { assertCanSell, isPlan } from "../lib/billing";
@@ -21,7 +23,7 @@ import { parsePhoto, saveCatalogPhoto } from "../lib/photos";
 import { isPlatformOwner } from "../lib/platform-owner";
 import { generateWebhookToken, parsePlatformForm, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
 import { requireSession, type Session } from "../lib/session";
-import { cancelPlan, choosePlan } from "../lib/subscription";
+import { cancelPlan, choosePlan, payPlanInvoice, planPaid } from "../lib/subscription";
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
@@ -645,6 +647,26 @@ export async function subscribeAction(planCode: string, document: string) {
     return { ok: true as const, ...choice };
   } catch (error) {
     return fail(error);
+  }
+}
+
+export async function payPlanAction(method: string): Promise<StartPaymentResult> {
+  try {
+    const { db, org } = await allow("assinatura.gerir");
+    if (!isPayMethod(method)) return { ok: false, error: "Forma de pagamento inválida." };
+    const origin = trustedOrigin();
+    return { ok: true, view: await payPlanInvoice(db, org.id, method, { returnUrl: origin ? `${origin}/assinatura` : undefined }) };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function planPaidAction(): Promise<boolean> {
+  try {
+    const { db, org } = await allow("assinatura.gerir");
+    return await planPaid(db, org.id);
+  } catch {
+    return false;
   }
 }
 

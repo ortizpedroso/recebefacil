@@ -95,6 +95,23 @@ test("boleto vence em 3 dias e traz linha digitável e PDF; cartão manda o paga
   assert.ok(!JSON.stringify(posts.map((post) => post.body)).includes("creditCard"), "dado de cartão nunca passa por aqui");
 });
 
+test("cartão: a fatura do Asaas devolve o cliente para o link depois de pagar, e uma recusa disso não impede o pagamento", async () => {
+  const db = await database();
+  const fake = fakeAsaas();
+  const { chargeId } = await integratedCharge(db, "org-volta");
+  const returnUrl = "https://recebefacil.exemplo/pagar/abc";
+  const card = await startCheckout(db, { chargeId, method: "cartao", returnUrl }, { fetch: fake.fetch, now: NOW });
+  assert.equal(card.kind, "card");
+  const [payment] = [...fake.payments.values()];
+  assert.deepEqual(payment.callback, { successUrl: returnUrl, autoRedirect: true });
+
+  const refused = fakeAsaas({ idPrefix: "recusa_" });
+  const other = await integratedCharge(db, "org-volta-recusada");
+  refused.failNext("PUT", /^\/payments\//, 400, 1, { errors: [{ code: "invalid_callback", description: "Domínio não cadastrado." }] });
+  const still = await startCheckout(db, { chargeId: other.chargeId, method: "cartao", returnUrl }, { fetch: refused.fetch, now: NOW });
+  assert.equal(still.kind, "card", "sem a volta automática, o cliente ainda paga na fatura");
+});
+
 test("Pix repetido reaproveita a cobrança e o QR enquanto não vence, e gera QR novo quando vence", async () => {
   const db = await database();
   const fake = fakeAsaas({ pixExpiresAt: "2026-11-17 13:00:00" });

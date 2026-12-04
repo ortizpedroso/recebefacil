@@ -9,7 +9,7 @@ import { accessFor, loadSubscription } from "./billing";
 import { DomainError } from "./errors";
 import { cents } from "./money";
 import { asaasWebhookEvents, organizations, platformInvoices, subscriptions } from "./schema";
-import { cancelPlan, choosePlan, paidPeriodEnd, standingAfter, syncSubscription } from "./subscription";
+import { cancelPlan, choosePlan, paidPeriodEnd, payPlanInvoice, planPaid, standingAfter, syncSubscription } from "./subscription";
 import { configurePlatform, fakeAsaas, paymentEvent, subscriptionEvent, webhookRequest, type FakeAsaas } from "./test-asaas";
 import { addOrganization, testDatabase } from "./test-support";
 
@@ -64,7 +64,7 @@ let fakes = 0;
 const newFake = () => fakeAsaas({ idPrefix: `t${(fakes += 1)}_` });
 const options = (fake: FakeAsaas) => ({ fetch: fake.fetch, now: NOW });
 
-test("contratar cria a assinatura mensal no Asaas com o preço do plano e leva à fatura", async () => {
+test("contratar cria a assinatura mensal no Asaas com o preço do plano e deixa a primeira fatura pronta", async () => {
   const { db } = await database();
   const fake = newFake();
   const org = await merchant("org-contrata");
@@ -84,7 +84,7 @@ test("contratar cria a assinatura mensal no Asaas com o preço do plano e leva �
   });
   const remote = [...fake.subscriptions.values()][0];
   const payment = [...fake.payments.values()].find((candidate) => candidate.subscription === remote.id);
-  assert.deepEqual(choice, { kind: "pay", invoiceUrl: `https://sandbox.asaas.com/i/${payment?.id}` });
+  assert.deepEqual(choice, { kind: "pay", amountCents: 3990 });
 
   const sub = await subscriptionOf(org);
   assert.equal(sub.status, "aguardando_pagamento");
@@ -93,7 +93,7 @@ test("contratar cria a assinatura mensal no Asaas com o preço do plano e leva �
   const [{ asaasCustomerId }] = await db.select().from(organizations).where(eq(organizations.id, org));
   assert.equal(asaasCustomerId, remote.customer);
   const [invoice] = await invoicesOf(org);
-  assert.deepEqual({ status: invoice.status, cents: invoice.amountCents, dueOn: invoice.dueOn, url: invoice.invoiceUrl }, { status: "aberta", cents: 3990, dueOn: TODAY, url: choice.kind === "pay" ? choice.invoiceUrl : "" });
+  assert.deepEqual({ status: invoice.status, cents: invoice.amountCents, dueOn: invoice.dueOn, url: invoice.invoiceUrl }, { status: "aberta", cents: 3990, dueOn: TODAY, url: `https://sandbox.asaas.com/i/${payment?.id}` });
 });
 
 test("o CNPJ ou CPF da empresa é pedido quando falta, conferido e guardado", async () => {
@@ -329,4 +329,33 @@ test("a assinatura lida de uma empresa nova é um teste, e o plano pago só nasc
   const sub = await loadSubscription(db, row, NOW);
   assert.equal(sub?.status, "teste");
   assert.equal(sub?.asaasSubscriptionId, null);
+});
+
+test("a mensalidade é paga sem sair do site: Pix e boleto aparecem aqui, e o cartão volta para o plano depois da fatura", async () => {
+  const { db } = await database();
+  const fake = newFake();
+  const { org, firstPayment } = await subscribed("org-paga-aqui", "integrado", fake);
+
+  const pix = await payPlanInvoice(db, org, "pix", options(fake));
+  assert.deepEqual(pix, { kind: "pix", image: `qr-${firstPayment.id}`, payload: `000201-${firstPayment.id}`, expiresAt: pix.kind === "pix" ? pix.expiresAt : null, valueCents: 3990 });
+
+  const boleto = await payPlanInvoice(db, org, "boleto", options(fake));
+  assert.equal(boleto.kind, "boleto");
+  if (boleto.kind === "boleto") assert.match(boleto.identificationField ?? "", /^34191/);
+
+  const returnUrl = "https://recebefacil.exemplo/assinatura";
+  const card = await payPlanInvoice(db, org, "cartao", { ...options(fake), returnUrl });
+  assert.deepEqual(card, { kind: "card", url: `https://sandbox.asaas.com/i/${firstPayment.id}`, valueCents: 3990 });
+  assert.deepEqual(fake.payments.get(firstPayment.id)?.callback, { successUrl: returnUrl, autoRedirect: true });
+  assert.ok(!JSON.stringify(fake.calls.map((call) => call.body)).includes("creditCard"), "dado de cartão nunca passa por aqui");
+});
+
+test("a tela do Pix da mensalidade vê o pagamento mesmo sem o webhook, e quem já pagou não recebe fatura nova", async () => {
+  const { db } = await database();
+  const fake = newFake();
+  const { org, firstPayment } = await subscribed("org-pix-pago", "gestao", fake);
+  assert.equal(await planPaid(db, org, options(fake)), false);
+  fake.settle(firstPayment.id, "RECEIVED", TODAY);
+  assert.equal(await planPaid(db, org, options(fake)), true);
+  assert.deepEqual(await payPlanInvoice(db, org, "pix", options(fake)), { kind: "paid" });
 });

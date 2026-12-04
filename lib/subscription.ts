@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
+import { setReturnUrl, type CheckoutView, type PayMethod } from "./asaas-checkout";
 import { AsaasError, customerContact, isAsaasUrl, stageOf, subscriptionLive, type AsaasClient, type AsaasPayment, type AsaasSubscription } from "./asaas";
 import { loadSubscription, PLAN_LABEL, planPriceCents, type PlanCode, type SubscriptionRow, type SubscriptionStatus } from "./billing";
 import { addPeriod, todayIn } from "./dates";
@@ -126,19 +127,18 @@ async function remoteSubscriptionFor(asaas: AsaasClient, org: typeof organizatio
   return asaas.createSubscription({ customer, valueCents: cents(valueCents), nextDueDate, description: descriptionOf(planCode), externalReference: reference });
 }
 
-// A fatura em aberta mais antiga é a que o lojista precisa pagar agora.
-async function openInvoiceUrl(db: DB, asaas: AsaasClient, organizationId: string, asaasSubscriptionId: string, now: Date): Promise<string> {
+// A fatura em aberto mais antiga é a que o lojista precisa pagar agora.
+async function openInvoice(db: DB, asaas: AsaasClient, organizationId: string, asaasSubscriptionId: string, now: Date): Promise<AsaasPayment> {
   const payments = await asaas.listSubscriptionPayments(asaasSubscriptionId);
   const open = payments
     .filter((payment) => !payment.deleted && stageOf(payment.status) === "open")
     .sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))[0];
   if (!open) throw new AsaasError("response", "A fatura da assinatura ainda não ficou pronta. Tente de novo em instantes.");
   await applyPayment(db, organizationId, open, now);
-  if (!open.invoiceUrl || !isAsaasUrl(open.invoiceUrl)) throw new AsaasError("response", "O Asaas não devolveu o link da fatura. Tente de novo.");
-  return open.invoiceUrl;
+  return open;
 }
 
-export type PlanChoice = { kind: "pay"; invoiceUrl: string } | { kind: "changed" };
+export type PlanChoice = { kind: "pay"; amountCents: number } | { kind: "changed" };
 
 type Context = { org: typeof organizations.$inferSelect; sub: SubscriptionRow; settings: PlatformSettingsRow; asaas: AsaasClient; now: Date };
 
@@ -167,7 +167,7 @@ export async function choosePlan(db: DB, organizationId: string, planCode: PlanC
       throw new DomainError(`Você já está no plano ${PLAN_LABEL[planCode]}.`);
     }
     if (!PAYING.includes(sub.status)) return { kind: "changed" };
-    return { kind: "pay", invoiceUrl: await openInvoiceUrl(db, asaas, org.id, sub.asaasSubscriptionId, now) };
+    return { kind: "pay", amountCents: (await openInvoice(db, asaas, org.id, sub.asaasSubscriptionId, now)).valueCents };
   }
 
   const document = await companyDocument(db, org, input.document);
@@ -184,7 +184,34 @@ export async function choosePlan(db: DB, organizationId: string, planCode: PlanC
     await tx.update(subscriptions).set({ planCode, status: "aguardando_pagamento", asaasSubscriptionId: remote.id }).where(eq(subscriptions.id, sub.id));
     return remote.id;
   });
-  return { kind: "pay", invoiceUrl: await openInvoiceUrl(db, asaas, org.id, asaasId, now) };
+  return { kind: "pay", amountCents: (await openInvoice(db, asaas, org.id, asaasId, now)).valueCents };
+}
+
+// A mensalidade em aberto é paga aqui mesmo: Pix e boleto aparecem na página. O cartão é digitado só na fatura do Asaas,
+// que devolve o lojista para returnUrl depois de pagar.
+export async function payPlanInvoice(db: DB, organizationId: string, method: PayMethod, deps: SubscriptionDeps & { returnUrl?: string } = {}): Promise<CheckoutView> {
+  const { org, sub, asaas, now } = await contextFor(db, organizationId, deps);
+  if (!sub.asaasSubscriptionId || !PAYING.includes(sub.status)) return { kind: "paid" };
+  const open = await openInvoice(db, asaas, org.id, sub.asaasSubscriptionId, now);
+  if (method === "pix") {
+    const qr = await asaas.getPixQrCode(open.id);
+    return { kind: "pix", image: qr.image, payload: qr.payload, expiresAt: qr.expiresAt, valueCents: open.valueCents };
+  }
+  if (method === "boleto") {
+    // A linha digitável pode demorar a existir. Sem ela, o PDF do boleto continua valendo.
+    const field = await asaas.getIdentificationField(open.id).catch(() => null);
+    return { kind: "boleto", identificationField: field, bankSlipUrl: open.bankSlipUrl, dueOn: open.dueDate, valueCents: open.valueCents };
+  }
+  if (!open.invoiceUrl || !isAsaasUrl(open.invoiceUrl)) throw new AsaasError("response", "O Asaas não devolveu o link da fatura. Tente de novo.");
+  if (deps.returnUrl) await setReturnUrl(asaas, open.id, deps.returnUrl);
+  return { kind: "card", url: open.invoiceUrl, valueCents: open.valueCents };
+}
+
+// A tela do Pix da mensalidade pergunta aqui se o pagamento já entrou. Confere no Asaas, então um webhook perdido não trava a tela.
+export async function planPaid(db: DB, organizationId: string, deps: SubscriptionDeps = {}): Promise<boolean> {
+  await syncSubscription(db, organizationId, deps);
+  const [sub] = await db.select({ status: subscriptions.status }).from(subscriptions).where(eq(subscriptions.organizationId, organizationId));
+  return sub?.status === "ativa";
 }
 
 // Cancelar apaga a assinatura no Asaas, mas o plano segue valendo até o fim do período pago.

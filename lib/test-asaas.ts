@@ -25,6 +25,7 @@ export type FakePayment = {
   // Cartão parcelado: uma cobrança só, com o total em value (reais) e o número de parcelas.
   installmentCount?: number;
   installmentValue?: number;
+  callback?: { successUrl: string; autoRedirect: boolean } | null;
 };
 
 export type FakeSubscription = {
@@ -239,6 +240,10 @@ export function fakeAsaas(options: Options = {}) {
     if (!match || !payment || payment.deleted) return json(404, { errors: [{ code: "not_found", description: "Cobrança não encontrada." }] });
     const action = match[2];
     if (method === "GET" && !action) return json(200, view(payment));
+    if (method === "PUT" && !action) {
+      payment.callback = (call.body?.callback as FakePayment["callback"] | undefined) ?? null;
+      return json(200, view(payment));
+    }
     if (method === "GET" && action === "pixQrCode") return json(200, { encodedImage: `qr-${payment.id}`, payload: `000201-${payment.id}`, expirationDate: state.pixExpiresAt });
     if (method === "GET" && action === "identificationField") return json(200, { identificationField: `34191.79001 ${payment.id}` });
     if (method === "POST" && action === "receiveInCash") {

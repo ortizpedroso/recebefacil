@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
 import { PayOnline } from "@/components/pay-online";
+import { payStatusAction, startPaymentAction } from "./actions";
 import { BuyerForm, InterestForm } from "@/components/product-forms";
 import { Toaster } from "@/components/toast";
 import { buttonClass, ProductPhoto, secondaryButtonClass } from "@/components/ui";
@@ -110,7 +111,14 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm text-slate-600">Esta cobrança foi cancelada. Não é preciso pagar.</section>
       ) : null}
 
-      {page.state === "open" && page.online ? <PayOnline token={token} valueCents={page.totalCents} needsDocument={page.online.needsDocument} methods={page.payMethods} /> : null}
+      {page.state === "open" && page.online ? <PayOnline
+          valueCents={page.totalCents}
+          needsDocument={page.online.needsDocument}
+          methods={page.payMethods}
+          start={startPaymentAction.bind(null, token)}
+          isPaid={payStatusAction.bind(null, token)}
+          paidText="Obrigado! Já avisamos quem vendeu para você."
+        /> : null}
       {page.state === "open" && page.online && company.instructions ? <p className="whitespace-pre-line px-1 text-sm text-slate-600">{company.instructions}</p> : null}
 
       {page.state === "open" && !page.online ? (
