@@ -98,7 +98,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
       ) : (
         <Card>
           <p className="font-semibold text-slate-900">Demonstração</p>
-          <p className="mt-0.5 text-sm text-slate-600">A demonstração não tem plano. Entre com a sua conta para testar grátis e contratar.</p>
+          <p className="mt-0.5 text-sm text-slate-600">A demonstração não tem plano. Crie sua conta para testar grátis e depois contratar.</p>
         </Card>
       )}
 
@@ -107,7 +107,12 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
         feeBp={settings.platformFeeBp}
         current={live ? subscription?.planCode : null}
         cta={(code) => {
-          if (!subscription) return null;
+          if (!subscription)
+            return (
+              <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
+                Começar grátis
+              </Link>
+            );
           if (live && subscription.planCode === code && !paying) return <span className="block rounded-lg bg-slate-100 px-4 py-2 text-center text-sm font-semibold text-slate-500">Seu plano atual</span>;
           const label = live ? (subscription.planCode === code ? "Continuar para o pagamento" : "Trocar para este plano") : "Contratar";
           return (

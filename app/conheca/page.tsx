@@ -7,6 +7,7 @@ import { buttonClass, money, secondaryButtonClass } from "@/components/ui";
 import { TRIAL_DAYS } from "@/lib/billing";
 import { getDb } from "@/lib/db";
 import { loadPlatformSettings } from "@/lib/platform-settings";
+import { hasSessionCookie } from "@/lib/session";
 import { reminderText, STAGES } from "@/lib/reminder";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,7 @@ function Phone({ src, alt, width, height, className = "" }: { src: string; alt: 
 
 export default async function ConhecaPage() {
   const settings = await loadPlatformSettings(await getDb());
+  const signedIn = await hasSessionCookie();
   const from = Math.min(settings.planGestaoCents, settings.planIntegradoCents);
   const messages = STAGES.map(({ stage, offset }) => ({
     stage,
@@ -181,11 +183,17 @@ export default async function ConhecaPage() {
               <PlanCards
                 prices={settings}
                 feeBp={settings.platformFeeBp}
-                cta={(code) => (
-                  <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
-                    Começar grátis
-                  </Link>
-                )}
+                cta={(code) =>
+                  signedIn ? (
+                    <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>
+                      Contratar
+                    </Link>
+                  ) : (
+                    <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
+                      Começar grátis
+                    </Link>
+                  )
+                }
               />
             </div>
           </div>

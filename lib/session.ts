@@ -28,6 +28,11 @@ export type Session = {
 const DEMO_PROFILE = { profileName: "Camila Mendes", profileRole: "Gestora Comercial e Financeira", profileEmail: "camila@exemplo.com", showAvatar: true };
 
 
+// Quem tem o cookie de sessão vê o site com atalho para o painel. Não confere o token: uma sessão vencida cai em /sair ao abrir o painel.
+export async function hasSessionCookie(): Promise<boolean> {
+  return (await cookies()).has(SESSION_COOKIE);
+}
+
 export async function requireSession(): Promise<Session> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const db = await getDb();
