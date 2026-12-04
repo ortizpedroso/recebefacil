@@ -17,7 +17,7 @@ const POLL_MS = 4000;
 // QR de cobrança com vencimento vale meses. Contagem regressiva só ajuda quando o fim está perto.
 const DAY_SECONDS = 24 * 60 * 60;
 
-// Pix e boleto aparecem aqui mesmo. O cartão é digitado só na fatura do Asaas, que devolve o cliente para cá depois de pagar.
+// Pix e boleto aparecem aqui mesmo. O cartão é digitado só na fatura do Asaas, aberta numa aba nova. Esta aba fica esperando a confirmação.
 export function PayOnline({
   valueCents,
   needsDocument = false,
@@ -47,17 +47,24 @@ export function PayOnline({
         setError("Informe um CPF ou CNPJ válido para gerar o pagamento.");
         return;
       }
+      // O navegador só deixa abrir aba no próprio clique. Depois da espera pelo servidor, a aba seria bloqueada.
+      const tab = method === "cartao" ? window.open("", "_blank") : null;
       setScreen({ kind: "loading", method });
       const result = await start(method, document);
       if (!result.ok) {
+        tab?.close();
         if (result.needsDocument) setAskDocument(true);
         setError(result.error);
         setScreen({ kind: "choose" });
         return;
       }
       if (result.view.kind === "card") {
-        window.location.assign(result.view.url);
-        return;
+        if (!tab) {
+          window.location.assign(result.view.url);
+          return;
+        }
+        tab.opener = null;
+        tab.location.href = result.view.url;
       }
       setScreen(result.view);
     },
@@ -71,12 +78,13 @@ export function PayOnline({
   if (screen.kind === "paid") return <Paid text={paidText} />;
   if (screen.kind === "pix") return <PixPanel isPaid={isPaid} view={screen} onNew={() => choose("pix")} onBack={() => setScreen({ kind: "choose" })} onPaid={paid} />;
   if (screen.kind === "boleto") return <BoletoPanel view={screen} onBack={() => setScreen({ kind: "choose" })} />;
+  if (screen.kind === "card") return <CardPanel isPaid={isPaid} view={screen} onBack={() => setScreen({ kind: "choose" })} onPaid={paid} />;
 
-  const busy = screen.kind === "loading" || screen.kind === "card";
+  const busy = screen.kind === "loading";
   const options: { method: Method; label: string; hint: string; icon: typeof QrCode }[] = [
     { method: "pix", label: "Pix", hint: "Cai na hora", icon: QrCode },
     { method: "boleto", label: "Boleto", hint: "Confirma em até 2 dias úteis", icon: Barcode },
-    { method: "cartao", label: "Cartão", hint: "Você digita o cartão no site seguro do Asaas e volta para cá", icon: CreditCard },
+    { method: "cartao", label: "Cartão", hint: "Abre o site seguro do Asaas numa aba nova", icon: CreditCard },
   ];
   return (
     <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
@@ -126,18 +134,7 @@ function clock(seconds: number) {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
 }
 
-function PixPanel({ isPaid, view, onNew, onBack, onPaid }: { isPaid: () => Promise<boolean>; view: Extract<CheckoutView, { kind: "pix" }>; onNew: () => void; onBack: () => void; onPaid: () => void }) {
-  const expiresAt = view.expiresAt ? Date.parse(view.expiresAt) : null;
-  const [left, setLeft] = useState<number | null>(() => (expiresAt === null ? null : Math.max(0, Math.round((expiresAt - Date.now()) / 1000))));
-
-  useEffect(() => {
-    if (expiresAt === null) return;
-    const tick = () => setLeft(Math.max(0, Math.round((expiresAt - Date.now()) / 1000)));
-    tick();
-    const timer = window.setInterval(tick, 1000);
-    return () => window.clearInterval(timer);
-  }, [expiresAt]);
-
+function usePaidPolling(isPaid: () => Promise<boolean>, onPaid: () => void) {
   useEffect(() => {
     let stopped = false;
     const poll = async () => {
@@ -153,6 +150,21 @@ function PixPanel({ isPaid, view, onNew, onBack, onPaid }: { isPaid: () => Promi
       window.clearInterval(timer);
     };
   }, [isPaid, onPaid]);
+}
+
+function PixPanel({ isPaid, view, onNew, onBack, onPaid }: { isPaid: () => Promise<boolean>; view: Extract<CheckoutView, { kind: "pix" }>; onNew: () => void; onBack: () => void; onPaid: () => void }) {
+  const expiresAt = view.expiresAt ? Date.parse(view.expiresAt) : null;
+  const [left, setLeft] = useState<number | null>(() => (expiresAt === null ? null : Math.max(0, Math.round((expiresAt - Date.now()) / 1000))));
+
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const tick = () => setLeft(Math.max(0, Math.round((expiresAt - Date.now()) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
+
+  usePaidPolling(isPaid, onPaid);
 
   const expired = left === 0;
   return (
@@ -210,6 +222,23 @@ function BoletoPanel({ view, onBack }: { view: Extract<CheckoutView, { kind: "bo
           Abrir o boleto em PDF
         </a>
       ) : null}
+      <button type="button" className="text-sm font-semibold text-teal-700 hover:underline" onClick={onBack}>
+        Escolher outra forma de pagar
+      </button>
+    </section>
+  );
+}
+
+function CardPanel({ isPaid, view, onBack, onPaid }: { isPaid: () => Promise<boolean>; view: Extract<CheckoutView, { kind: "card" }>; onBack: () => void; onPaid: () => void }) {
+  usePaidPolling(isPaid, onPaid);
+  return (
+    <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
+      <h2 className="font-bold text-slate-900">Pague {money(view.valueCents)} com cartão</h2>
+      <p className="text-sm text-slate-600">Abrimos o site seguro do Asaas numa aba nova. Digite o cartão lá.</p>
+      <a href={view.url} target="_blank" rel="noopener noreferrer" className={`${secondaryButtonClass} w-full`}>
+        Abrir o pagamento de novo
+      </a>
+      <p role="status" className="text-sm text-slate-500">Assim que o pagamento for aprovado, esta tela avisa.</p>
       <button type="button" className="text-sm font-semibold text-teal-700 hover:underline" onClick={onBack}>
         Escolher outra forma de pagar
       </button>
