@@ -24,3 +24,16 @@ h5,
 h6 {
   font-family: var(--font-display);
 }
+
+/* Parágrafos justificados em todo o app. Fica na camada base para que text-center, text-right e text-left vençam,
+   inclusive quando estão num elemento acima do parágrafo. Linha única não muda: a última linha nunca é esticada. */
+@layer base {
+  p {
+    text-align: justify;
+    hyphens: auto;
+  }
+
+  :is(.text-center, .text-right, .text-left) p {
+    text-align: inherit;
+  }
+}
