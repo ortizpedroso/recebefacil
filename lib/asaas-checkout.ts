@@ -15,6 +15,7 @@ import { logWarning } from "./log";
 import { maskDocument } from "./masks";
 import { cents } from "./money";
 import { isIntegrated, loadPlatformSettings, platformClientFor, type PlatformSettingsRow } from "./platform-settings";
+import { activeCourtesy } from "./promotions";
 import { charges, clients, organizations, sales } from "./schema";
 import { isOpen } from "./status";
 
@@ -176,6 +177,8 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
   const today = todayIn(org.timezone, now);
   // O Asaas conta o dia em Brasília: um vencimento de hoje em fuso mais a oeste pode já ser passado lá.
   const asaasToday = [today, todayIn("America/Sao_Paulo", now)].sort().at(-1) ?? today;
+  // Empresa em cortesia não paga margem: o lojista recebe o valor pago menos só a taxa do Asaas.
+  const margin = (await activeCourtesy(db, org.id, today)) ? { marginBp: 0, marginFixedCents: 0 } : { marginBp: settings.marginBp, marginFixedCents: settings.marginFixedCents };
 
   const [linkSale] = link && charge.saleId ? await db.select().from(sales).where(eq(sales.id, charge.saleId)) : [];
 
@@ -216,7 +219,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
       dueDate: input.method === "pix" ? asaasToday : shiftDays(asaasToday, BOLETO_DAYS),
       description: `${org.tradeName} - ${chargeTitle(row)}`,
       externalReference: row.id,
-      split: splitFor(org.asaasWalletId, { grossCents: shownCents, method: input.method, installments: cardInstallments, marginBp: settings.marginBp, marginFixedCents: settings.marginFixedCents }),
+      split: splitFor(org.asaasWalletId, { grossCents: shownCents, method: input.method, installments: cardInstallments, ...margin }),
     });
     if (avistaCents !== null) {
       let collapsed = false;

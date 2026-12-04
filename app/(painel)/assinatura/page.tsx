@@ -4,6 +4,7 @@ import { cancelPlanAction } from "@/app/actions";
 import { ConfirmAction } from "@/components/confirm-action";
 import { PlanCards } from "@/components/plan-cards";
 import { PlanCheckout, PlanPay, type CheckoutMode } from "@/components/plan-checkout";
+import { PromoBanner } from "@/components/promo-banner";
 import { buttonClass, Card, dangerButtonClass, money, Title } from "@/components/ui";
 import { canMember } from "@/lib/access";
 import { isAsaasUrl } from "@/lib/asaas";
@@ -13,6 +14,8 @@ import { documentKind } from "@/lib/documents";
 import { marginLabel } from "@/lib/fees";
 import { logWarning } from "@/lib/log";
 import { loadPlatformSettings, platformReady } from "@/lib/platform-settings";
+import { discountedCents } from "@/lib/offer";
+import { activeCourtesy, offerFor } from "@/lib/promotions";
 import { homeKpis } from "@/lib/receivables";
 import { clients, platformInvoices, sales, type InvoiceStatus } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
@@ -34,7 +37,7 @@ function daysText(days: number) {
   return days === 1 ? "falta 1 dia" : `faltam ${days} dias`;
 }
 
-function situationOf(subscription: SubscriptionRow, access: Access): { title: string; text: string } {
+function situationOf(subscription: SubscriptionRow, access: Access, courtesyEndsOn: string | null): { title: string; text: string } {
   const label = PLAN_LABEL[subscription.planCode];
   const until = formatDateBR(subscription.periodEndsOn > subscription.trialEndsOn ? subscription.periodEndsOn : subscription.trialEndsOn);
   switch (access.state) {
@@ -48,6 +51,8 @@ function situationOf(subscription: SubscriptionRow, access: Access): { title: st
       return { title: `Plano ${label}: falta pagar a primeira mensalidade`, text: "Assim que o pagamento for confirmado, o plano fica ativo." };
     case "inadimplente":
       return { title: `Plano ${label}: mensalidade em atraso`, text: access.canSell ? `Pague até ${until} para continuar criando vendas.` : "Enquanto não pagar, novas vendas e cobranças ficam pausadas. Você continua vendo tudo e dando baixa." };
+    case "cortesia":
+      return { title: "Cortesia da plataforma", text: `Você usa tudo sem pagar nada${courtesyEndsOn ? ` até ${formatDateBR(courtesyEndsOn)}` : ""}: sem mensalidade e sem margem nos pagamentos.` };
     case "cancelada":
       return { title: "Plano cancelado", text: access.canSell ? `Você pode usar até ${until}. Depois disso, para criar novas vendas é preciso contratar de novo.` : "Para criar novas vendas, contrate um plano de novo." };
   }
@@ -70,13 +75,16 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
     }
   }
   const invoices = subscription ? await db.select().from(platformInvoices).where(eq(platformInvoices.subscriptionId, subscription.id)).orderBy(desc(platformInvoices.dueOn)).limit(24) : [];
+  const courtesy = access.state === "cortesia" ? await activeCourtesy(db, org.id, todayIn(org.timezone)) : null;
   const payable = invoices.find((invoice) => invoice.status === "vencida" || invoice.status === "aberta");
   const live = Boolean(subscription?.asaasSubscriptionId) && subscription?.status !== "cancelada" && subscription?.status !== "teste";
   const paying = subscription?.status === "aguardando_pagamento" || subscription?.status === "inadimplente";
   const chosen: PlanCode | null = plano && isPlan(plano) ? plano : null;
   const mayManage = canMember(session, "assinatura.gerir");
   const ready = platformReady(settings);
-  const deciding = Boolean(subscription) && !live;
+  const deciding = Boolean(subscription) && !live && !courtesy;
+  const offer = subscription && deciding ? await offerFor(db, org.id, subscription, todayIn(org.timezone)) : null;
+  const situation = subscription ? situationOf(subscription, access, courtesy?.endsOn ?? null) : null;
   const recommendation = deciding ? RECOMMENDED : null;
   const [progress, [clientTotal], [saleTotal]] = deciding
     ? await Promise.all([
@@ -105,8 +113,8 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
       {subscription ? (
         <Card className="space-y-3">
           <div>
-            <p className="font-semibold text-slate-900">{situationOf(subscription, access).title}</p>
-            <p className="mt-0.5 text-sm text-slate-600">{situationOf(subscription, access).text}</p>
+            <p className="font-semibold text-slate-900">{situation?.title}</p>
+            <p className="mt-0.5 text-sm text-slate-600">{situation?.text}</p>
           </div>
           {payable && paying && mayManage && !chosen ? <PlanPay amountCents={payable.amountCents} /> : null}
         </Card>
@@ -140,35 +148,47 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
         </Card>
       ) : null}
 
-      <PlanCards
-        prices={settings}
-        current={live ? subscription?.planCode : null}
-        recommended={recommendation?.plan ?? null}
-        cta={(code) => {
-          if (!subscription)
-            return (
-              <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
-                Começar grátis
-              </Link>
-            );
-          if (live && subscription.planCode === code && !paying) return <span className="block rounded-lg bg-slate-100 px-4 py-2 text-center text-sm font-semibold text-slate-500">Seu plano atual</span>;
-          return (
-            <div className="space-y-2">
-              <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>
-                {ctaLabel(code)}
-              </Link>
-              {live ? null : <p className="text-center text-xs text-slate-500">Sem fidelidade. Cancele quando quiser. Seus dados ficam guardados.</p>}
-            </div>
-          );
-        }}
-      />
+      {offer ? (
+        <div className="overflow-hidden rounded-2xl">
+          <PromoBanner offer={offer} />
+        </div>
+      ) : null}
 
-      {subscription && chosen ? (
+      {courtesy ? null : (
+        <PlanCards
+          prices={settings}
+          offer={offer}
+          current={live ? subscription?.planCode : null}
+          recommended={recommendation?.plan ?? null}
+          cta={(code) => {
+            if (!subscription)
+              return (
+                <Link href={`/criar-conta?plano=${code}`} className={`${buttonClass} w-full`}>
+                  Começar grátis
+                </Link>
+              );
+            if (live && subscription.planCode === code && !paying) return <span className="block rounded-lg bg-slate-100 px-4 py-2 text-center text-sm font-semibold text-slate-500">Seu plano atual</span>;
+            return (
+              <div className="space-y-2">
+                <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>
+                  {ctaLabel(code)}
+                </Link>
+                {live ? null : <p className="text-center text-xs text-slate-500">Sem fidelidade. Cancele quando quiser. Seus dados ficam guardados.</p>}
+              </div>
+            );
+          }}
+        />
+      )}
+
+      {subscription && chosen && !courtesy ? (
         <Card className="scroll-mt-20 space-y-3">
           <div id="confirmar">
             <h2 className="font-bold text-slate-900">Plano {PLAN_LABEL[chosen]}</h2>
             <p className="text-sm text-slate-600">
-              {money(planPriceCents(settings, chosen))} por mês{chosen === "integrado" ? `, mais a margem da plataforma por pagamento recebido (${marginLabel(settings)})` : ""}.
+              {offer && !live
+                ? `${money(discountedCents(planPriceCents(settings, chosen), offer.percentOff))} por mês ${offer.months === 1 ? "na 1ª mensalidade" : `nas ${offer.months} primeiras mensalidades`}, depois ${money(planPriceCents(settings, chosen))} por mês`
+                : `${money(planPriceCents(settings, chosen))} por mês`}
+              {chosen === "integrado" ? `, mais a margem da plataforma por pagamento recebido (${marginLabel(settings)})` : ""}.
             </p>
           </div>
           {!mayManage ? (
@@ -183,7 +203,7 @@ export default async function AssinaturaPage({ searchParams }: { searchParams: P
         </Card>
       ) : null}
 
-      {live && mayManage ? (
+      {live && mayManage && !courtesy ? (
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-600">Quer parar de pagar? Você continua usando até o fim do período que já pagou.</p>
           <ConfirmAction

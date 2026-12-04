@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PlanCards } from "@/components/plan-cards";
+import { PromoBanner } from "@/components/promo-banner";
 import { buttonClass, money, secondaryButtonClass } from "@/components/ui";
 import { TRIAL_DAYS } from "@/lib/billing";
+import { formatDateBR, todayIn } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { loadPlatformSettings } from "@/lib/platform-settings";
+import { currentPromotion, promotionOffer } from "@/lib/promotions";
 import { hasSessionCookie } from "@/lib/session";
 import { reminderText, STAGES } from "@/lib/reminder";
 
@@ -55,7 +58,11 @@ function Phone({ src, alt, width, height, className = "" }: { src: string; alt: 
 }
 
 export default async function ConhecaPage() {
-  const settings = await loadPlatformSettings(await getDb());
+  const db = await getDb();
+  const settings = await loadPlatformSettings(db);
+  // A campanha do site é a que está no ar hoje. Os números saem dela: nada de prazo ou vaga inventada.
+  const promotion = await currentPromotion(db, todayIn("America/Sao_Paulo"));
+  const offer = promotion ? promotionOffer(promotion) : null;
   const signedIn = await hasSessionCookie();
   const from = Math.min(settings.planGestaoCents, settings.planIntegradoCents);
   const messages = STAGES.map(({ stage, offset }) => ({
@@ -65,6 +72,7 @@ export default async function ConhecaPage() {
 
   return (
     <main className="flex-1">
+      {offer ? <PromoBanner offer={offer} href={signedIn ? "/assinatura" : "/criar-conta?plano=integrado"} /> : null}
       <section aria-labelledby="hero-title" className="bg-slate-50">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-[1.1fr_1fr] md:py-20">
           <div>
@@ -173,10 +181,15 @@ export default async function ConhecaPage() {
           <h2 id="planos-title" className="text-3xl font-bold tracking-tight">
             Dois planos, {TRIAL_DAYS} dias grátis nos dois
           </h2>
-          <p className="mt-3 text-slate-600">Comece sem cartão. Você escolhe o plano quando o teste acabar.</p>
+          <p className="mt-3 text-slate-600">
+            {offer
+              ? `Comece sem cartão. Contrate até o fim da campanha, em ${formatDateBR(offer.endsOn ?? "")}, e leve ${offer.percentOff}% de desconto ${offer.months === 1 ? "na 1ª mensalidade" : `nas ${offer.months} primeiras mensalidades`}.`
+              : "Comece sem cartão. Você escolhe o plano quando o teste acabar."}
+          </p>
           <div className="mt-8">
             <PlanCards
               prices={settings}
+              offer={offer}
               cta={(code) =>
                 signedIn ? (
                   <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>

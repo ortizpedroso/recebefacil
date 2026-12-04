@@ -4,8 +4,10 @@ import { BadgeCheck, Banknote, Camera, FileText, MessageCircle, QrCode, Receipt,
 import { PlanCards } from "@/components/plan-cards";
 import { buttonClass, Title } from "@/components/ui";
 import { TRIAL_DAYS } from "@/lib/billing";
+import { todayIn } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { loadPlatformSettings } from "@/lib/platform-settings";
+import { currentPromotion, promotionOffer } from "@/lib/promotions";
 import { requireSession } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +57,10 @@ const FAQ = [
 
 export default async function PlanosPage() {
   const signedIn = !(await requireSession()).publicDemo;
-  const settings = await loadPlatformSettings(await getDb());
+  const db = await getDb();
+  const settings = await loadPlatformSettings(db);
+  const promotion = await currentPromotion(db, todayIn("America/Sao_Paulo"));
+  const offer = promotion ? promotionOffer(promotion) : null;
   return (
     <div className="space-y-8">
       <Title hint={`O que o RecebeFácil faz por você. Os planos começam com ${TRIAL_DAYS} dias de teste grátis.`}>O que o RecebeFácil faz</Title>
@@ -83,6 +88,7 @@ export default async function PlanosPage() {
         <div className="mt-4">
           <PlanCards
             prices={settings}
+            offer={offer}
             cta={(code) =>
               signedIn ? (
                 <Link href={`/assinatura?plano=${code}#confirmar`} className={`${buttonClass} w-full`}>

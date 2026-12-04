@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { setReturnUrl, type CheckoutView, type PayMethod } from "./asaas-checkout";
 import { AsaasError, customerContact, isAsaasUrl, stageOf, subscriptionLive, type AsaasClient, type AsaasPayment, type AsaasSubscription } from "./asaas";
 import { loadSubscription, PLAN_LABEL, planPriceCents, type PlanCode, type SubscriptionRow, type SubscriptionStatus } from "./billing";
@@ -10,13 +10,16 @@ import { DomainError } from "./errors";
 import { maskDocument } from "./masks";
 import { cents } from "./money";
 import { loadPlatformSettings, platformClientFor, platformReady, type PlatformSettingsRow } from "./platform-settings";
-import { organizations, platformInvoices, subscriptions, type InvoiceStatus } from "./schema";
+import { monthlyCents } from "./offer";
+import { activeCourtesy, offerFor, paidInvoiceCount } from "./promotions";
+import { courtesies, organizations, platformInvoices, subscriptions, type InvoiceStatus } from "./schema";
 
 export const subscriptionReference = (organizationId: string) => `sub:${organizationId}`;
 const descriptionOf = (planCode: PlanCode) => `RecebeFácil plano ${PLAN_LABEL[planCode]}`;
 
 const UNAVAILABLE = "Pagamento da assinatura ainda indisponível. Fale com o suporte.";
 const PAYING: readonly SubscriptionStatus[] = ["aguardando_pagamento", "inadimplente"];
+const COURTESY_NO_PLAN = "Sua empresa está em cortesia: não há mensalidade para pagar.";
 
 export type SubscriptionDeps = { fetch?: typeof fetch; now?: Date };
 
@@ -156,11 +159,14 @@ async function contextFor(db: DB, organizationId: string, deps: SubscriptionDeps
 // Contratar cria a assinatura mensal no Asaas e devolve o link da primeira fatura. Quem já tem assinatura viva só troca de plano.
 export async function choosePlan(db: DB, organizationId: string, planCode: PlanCode, input: { document?: string }, deps: SubscriptionDeps = {}): Promise<PlanChoice> {
   const { org, sub, settings, asaas, now } = await contextFor(db, organizationId, deps);
-  const valueCents = planPriceCents(settings, planCode);
-  if (valueCents <= 0) throw new DomainError(UNAVAILABLE);
+  const fullCents = planPriceCents(settings, planCode);
+  if (fullCents <= 0) throw new DomainError(UNAVAILABLE);
+  if (await activeCourtesy(db, org.id, todayIn(org.timezone, now))) throw new DomainError(COURTESY_NO_PLAN);
 
   if (sub.asaasSubscriptionId && sub.status !== "cancelada") {
     if (planCode !== sub.planCode) {
+      // Trocar de plano mantém o percentual da campanha nas mensalidades com desconto que ainda faltam.
+      const valueCents = monthlyCents(fullCents, sub, await paidInvoiceCount(db, sub.id));
       await asaas.updateSubscription(sub.asaasSubscriptionId, { valueCents: cents(valueCents), description: descriptionOf(planCode) });
       await db.update(subscriptions).set({ planCode }).where(eq(subscriptions.id, sub.id));
     } else if (!PAYING.includes(sub.status)) {
@@ -179,9 +185,13 @@ export async function choosePlan(db: DB, organizationId: string, planCode: PlanC
     const tx = transaction as DB;
     const [locked] = await tx.select().from(subscriptions).where(eq(subscriptions.id, sub.id)).for("update");
     if (locked?.asaasSubscriptionId && locked.status !== "cancelada") return locked.asaasSubscriptionId;
+    // O desconto da campanha fica gravado na assinatura agora, na contratação. A campanha pode acabar depois sem tirar o desconto de quem entrou.
+    const offer = await offerFor(tx, org.id, locked ?? sub, todayIn(org.timezone, now));
+    const discount = offer ? { promotionId: offer.promotionId ?? locked?.promotionId ?? null, discountPercent: offer.percentOff, discountMonths: offer.months } : { promotionId: null, discountPercent: 0, discountMonths: 0 };
+    const valueCents = monthlyCents(fullCents, discount, 0);
     const customer = await customerOf(tx, asaas, org, document);
     const remote = await remoteSubscriptionFor(asaas, org, customer, planCode, valueCents, firstDue);
-    await tx.update(subscriptions).set({ planCode, status: "aguardando_pagamento", asaasSubscriptionId: remote.id }).where(eq(subscriptions.id, sub.id));
+    await tx.update(subscriptions).set({ planCode, status: "aguardando_pagamento", asaasSubscriptionId: remote.id, ...discount }).where(eq(subscriptions.id, sub.id));
     return remote.id;
   });
   return { kind: "pay", amountCents: (await openInvoice(db, asaas, org.id, asaasId, now)).valueCents };
@@ -235,5 +245,51 @@ export async function syncSubscription(db: DB, organizationId: string, deps: Sub
   if (!platformReady(settings)) return false;
   const payments = await platformClientFor(settings, deps.fetch).listSubscriptionPayments(sub.asaasSubscriptionId);
   for (const payment of payments.sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""))) await applyPayment(db, organizationId, payment, now);
+  await settlePlanPrice(db, organizationId, deps);
   return true;
+}
+
+// Quando a última mensalidade com desconto é paga, a assinatura no Asaas volta ao preço cheio. As faturas em aberto mudam junto.
+// Chamada de novo, não muda nada. O webhook, a conferência da tela do plano e o agendador chamam.
+export async function settlePlanPrice(db: DB, organizationId: string, deps: SubscriptionDeps = {}): Promise<boolean> {
+  const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.organizationId, organizationId));
+  if (!sub?.asaasSubscriptionId || sub.status === "cancelada" || sub.discountPercent <= 0) return false;
+  const settings = await loadPlatformSettings(db);
+  if (!platformReady(settings)) return false;
+  const expected = monthlyCents(planPriceCents(settings, sub.planCode), sub, await paidInvoiceCount(db, sub.id));
+  const asaas = platformClientFor(settings, deps.fetch);
+  const remote = await asaas.getSubscription(sub.asaasSubscriptionId);
+  if (!subscriptionLive(remote) || remote.valueCents === expected) return false;
+  await asaas.updateSubscription(sub.asaasSubscriptionId, { valueCents: cents(expected), description: descriptionOf(sub.planCode) });
+  return true;
+}
+
+export async function discountedSubscriptionOrgs(db: DB): Promise<string[]> {
+  const rows = await db
+    .select({ organizationId: subscriptions.organizationId })
+    .from(subscriptions)
+    .where(and(gt(subscriptions.discountPercent, 0), inArray(subscriptions.status, ["aguardando_pagamento", "ativa", "inadimplente"])));
+  return rows.map((row) => row.organizationId);
+}
+
+// Cortesia: a empresa usa sem pagar nada. Uma assinatura viva no Asaas é cancelada antes, para não gerar mais faturas.
+// Se o cancelamento falhar, a cortesia não é gravada e o dono vê o erro.
+export async function grantCourtesy(db: DB, organizationId: string, endsOn: string | null, grantedBy: string, deps: SubscriptionDeps = {}): Promise<void> {
+  const now = deps.now ?? new Date();
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
+  if (!org) throw new DomainError("Empresa não encontrada.");
+  const today = todayIn(org.timezone, now);
+  if (endsOn !== null && !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) throw new DomainError("Data de fim inválida.");
+  if (endsOn !== null && endsOn < today) throw new DomainError("A cortesia precisa terminar hoje ou depois.");
+  const [sub] = await db.select().from(subscriptions).where(eq(subscriptions.organizationId, organizationId));
+  if (sub?.asaasSubscriptionId && sub.status !== "cancelada") await cancelPlan(db, organizationId, deps);
+  await db
+    .insert(courtesies)
+    .values({ organizationId, endsOn, grantedBy, createdAt: now.toISOString() })
+    .onConflictDoUpdate({ target: courtesies.organizationId, set: { endsOn, grantedBy, createdAt: now.toISOString() } });
+}
+
+// Tirar a cortesia devolve a empresa à situação do plano: sem assinatura paga, ela vê a tela de escolher o plano.
+export async function revokeCourtesy(db: DB, organizationId: string): Promise<void> {
+  await db.delete(courtesies).where(eq(courtesies.organizationId, organizationId));
 }

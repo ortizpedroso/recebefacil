@@ -4,7 +4,7 @@ import { daysBetween, formatDateBR, shiftDays, todayIn } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
-import { organizations, subscriptions, type PlanCode } from "./schema";
+import { courtesies, organizations, subscriptions, type PlanCode } from "./schema";
 
 export type { InvoiceStatus, PlanCode, SubscriptionStatus } from "./schema";
 
@@ -27,7 +27,7 @@ export function planPriceCents(prices: PlanPrices, code: PlanCode): number {
 export type SubscriptionRow = typeof subscriptions.$inferSelect;
 type Standing = Pick<SubscriptionRow, "status" | "trialEndsOn" | "periodEndsOn">;
 
-export type AccessState = "teste" | "ativa" | "aguardando" | "inadimplente" | "cancelada" | "expirada";
+export type AccessState = "teste" | "ativa" | "aguardando" | "inadimplente" | "cancelada" | "expirada" | "cortesia";
 
 export const STATE_LABEL: Record<AccessState, string> = {
   teste: "Em teste grátis",
@@ -36,6 +36,7 @@ export const STATE_LABEL: Record<AccessState, string> = {
   inadimplente: "Em atraso",
   cancelada: "Cancelada",
   expirada: "Teste encerrado",
+  cortesia: "Cortesia",
 };
 
 export type Access = { state: AccessState; canSell: boolean; daysLeft?: number; banner?: string };
@@ -106,10 +107,22 @@ export async function loadSubscription(db: DB, org: OrgRef, now: Date = new Date
   return (await read()) ?? null;
 }
 
+// Cortesia ativa vale por cima de qualquer situação do plano: vende e recebe pelo Asaas sem pagar nada.
+export function courtesyAccess(endsOn: string | null, today: string): Access {
+  return { state: "cortesia", canSell: true, ...(endsOn ? { daysLeft: daysBetween(today, endsOn) } : {}) };
+}
+
+async function courtesyEnd(db: DB, organizationId: string, today: string): Promise<{ endsOn: string | null } | null> {
+  const [row] = await db.select({ endsOn: courtesies.endsOn }).from(courtesies).where(eq(courtesies.organizationId, organizationId));
+  return row && (!row.endsOn || today <= row.endsOn) ? row : null;
+}
+
 export async function loadAccess(db: DB, org: OrgRef, now: Date = new Date()): Promise<{ subscription: SubscriptionRow | null; access: Access; today: string }> {
   const today = todayIn(org.timezone, now);
   const subscription = await loadSubscription(db, org, now);
-  return { subscription, access: subscription ? accessFor(subscription, today) : OPEN_ACCESS, today };
+  if (!subscription) return { subscription, access: OPEN_ACCESS, today };
+  const courtesy = await courtesyEnd(db, org.id, today);
+  return { subscription, access: courtesy ? courtesyAccess(courtesy.endsOn, today) : accessFor(subscription, today), today };
 }
 
 export async function assertCanSell(db: DB, org: OrgRef, now?: Date): Promise<void> {
@@ -118,7 +131,8 @@ export async function assertCanSell(db: DB, org: OrgRef, now?: Date): Promise<vo
 }
 
 export async function canReceiveOnlineNow(db: DB, org: OrgRef, now?: Date): Promise<boolean> {
-  const { subscription, today } = await loadAccess(db, org, now);
+  const { subscription, access, today } = await loadAccess(db, org, now);
+  if (access.state === "cortesia") return true;
   return subscription ? canReceiveOnline(subscription, today) : false;
 }
 
@@ -134,20 +148,26 @@ export async function assertCanReceiveOnline(db: DB, organizationId: string, now
   if (!org || !(await canReceiveOnlineNow(db, org, now))) throw new DomainError(ONLINE_NEEDS_PLAN);
 }
 
-export type SubscriberRow = { organizationId: string; company: string; planCode: PlanCode; state: AccessState; dueOn: string };
+export type SubscriberRow = { organizationId: string; company: string; planCode: PlanCode; state: AccessState; dueOn: string; courtesy: boolean; courtesyEndsOn: string | null };
 
 export async function listSubscribers(db: DB, today: string): Promise<SubscriberRow[]> {
   const rows = await db
-    .select({ organizationId: organizations.id, company: organizations.tradeName, subscription: subscriptions })
+    .select({ organizationId: organizations.id, company: organizations.tradeName, subscription: subscriptions, courtesyEndsOn: courtesies.endsOn, courtesyFrom: courtesies.createdAt })
     .from(subscriptions)
     .innerJoin(organizations, eq(organizations.id, subscriptions.organizationId))
+    .leftJoin(courtesies, eq(courtesies.organizationId, subscriptions.organizationId))
     .orderBy(asc(organizations.tradeName))
     .limit(500);
-  return rows.map(({ organizationId, company, subscription }) => ({
-    organizationId,
-    company,
-    planCode: subscription.planCode,
-    state: accessFor(subscription, today).state,
-    dueOn: subscription.status === "teste" ? subscription.trialEndsOn : subscription.periodEndsOn,
-  }));
+  return rows.map(({ organizationId, company, subscription, courtesyEndsOn, courtesyFrom }) => {
+    const courtesy = courtesyFrom !== null && (!courtesyEndsOn || today <= courtesyEndsOn);
+    return {
+      organizationId,
+      company,
+      planCode: subscription.planCode,
+      state: courtesy ? "cortesia" : accessFor(subscription, today).state,
+      dueOn: subscription.status === "teste" ? subscription.trialEndsOn : subscription.periodEndsOn,
+      courtesy,
+      courtesyEndsOn: courtesy ? courtesyEndsOn : null,
+    };
+  });
 }

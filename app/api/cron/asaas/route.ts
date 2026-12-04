@@ -1,13 +1,25 @@
 import { reconcileAsaas } from "@/lib/asaas-settle";
 import { safeEqual } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
+import { logWarning } from "@/lib/log";
 import { cronSecret } from "@/lib/secret";
+import { discountedSubscriptionOrgs, settlePlanPrice } from "@/lib/subscription";
 
 export const dynamic = "force-dynamic";
 
 // Chamado por um agendador externo (ver o README). O cabeçalho carrega só um resumo do segredo mestre.
 export async function POST(request: Request) {
   if (!safeEqual(request.headers.get("x-cron-secret") ?? "", cronSecret())) return Response.json({ error: "Não autorizado." }, { status: 401 });
-  const report = await reconcileAsaas(await getDb(), new Date());
-  return Response.json(report);
+  const db = await getDb();
+  const report = await reconcileAsaas(db, new Date());
+  // Mensalidade com desconto que já acabou e não voltou ao preço cheio (webhook perdido ou Asaas fora do ar).
+  let repriced = 0;
+  for (const organizationId of await discountedSubscriptionOrgs(db)) {
+    try {
+      if (await settlePlanPrice(db, organizationId)) repriced += 1;
+    } catch (error) {
+      logWarning("assinatura.preco", error);
+    }
+  }
+  return Response.json({ ...report, repriced });
 }
