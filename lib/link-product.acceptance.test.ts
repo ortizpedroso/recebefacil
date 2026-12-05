@@ -29,9 +29,11 @@ import { getDb, type DB } from "./db";
 import { DomainError } from "./errors";
 import { registerPayment } from "./ledger";
 import { cents } from "./money";
+import { tokenForShortCode } from "./pay-page";
 import { parsePhoto, saveCatalogPhoto } from "./photos";
 import { catalogImages, catalogItems, charges, clients, errorEvents, organizations, payments, saleItems, sales, stockMoves, subscriptions } from "./schema";
 import { signToken, verifyToken } from "./secret";
+import { readShortCode } from "./short-link";
 import { chargeRow, configurePlatform, fakeAsaas, integratedCharge, type FakeAsaas } from "./test-asaas";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 import { insertCatalog } from "./tenant";
@@ -160,7 +162,7 @@ async function startPix(db: DB, fake: FakeAsaas, chargeId: string) {
 // ============================================================================
 // REQ-001
 // ============================================================================
-test("REQ-001: o vendedor copia o link e o servidor devolve /pagar/{token} com token que assina 'produto:' + id", async (t) => {
+test("REQ-001: o vendedor copia o link e o servidor devolve /p/{código} curto assinado para o produto", async (t) => {
   const productPayUrl = await seam<ProductPayUrl>("./pay-link", "productPayUrl");
   const db = await testDatabase();
   const org = await addOrganization(db, "org-req001");
@@ -168,18 +170,19 @@ test("REQ-001: o vendedor copia o link e o servidor devolve /pagar/{token} com t
   const sérum = await product(db, org); // ativo, R$ 100,00
   assert.equal(can("vendedor", "catalogo.gravar"), true, "pré-condição: o vendedor tem catalogo.gravar");
 
-  await t.test("produto ativo de R$ 100,00 gera a URL com token assinado 'produto:' + id", async () => {
+  await t.test("produto ativo de R$ 100,00 gera a URL curta assinada para o produto", async () => {
     const url = await productPayUrl(db, org, sérum, ORIGIN);
-    const found = /^https:\/\/loja\.exemplo\.com\.br\/pagar\/([^/?#]+)$/.exec(url);
-    assert.ok(found, `a URL precisa ser {origem}/pagar/{token}, veio ${url}`);
-    assert.equal(verifyToken(decodeURIComponent(found[1])), `produto:${sérum}`);
+    const found = /^https:\/\/loja\.exemplo\.com\.br\/p\/([A-Za-z0-9_-]{31})$/.exec(url);
+    assert.ok(found, `a URL precisa ser {origem}/p/{código}, veio ${url}`);
+    assert.deepEqual(readShortCode(found[1]), { kind: "product", id: sérum });
+    assert.equal(verifyToken(tokenForShortCode(found[1])!), `produto:${sérum}`);
   });
 
   await t.test("categoria imóvel também gera link", async () => {
     const imovel = await product(db, org, { name: "Apartamento 302", category: "imóvel", priceCents: cents(45_000_000) });
-    const found = /\/pagar\/([^/?#]+)$/.exec(await productPayUrl(db, org, imovel, ORIGIN));
+    const found = /\/p\/([^/?#]+)$/.exec(await productPayUrl(db, org, imovel, ORIGIN));
     assert.ok(found);
-    assert.equal(verifyToken(decodeURIComponent(found[1])), `produto:${imovel}`);
+    assert.equal(verifyToken(tokenForShortCode(found[1])!), `produto:${imovel}`);
   });
 
   await t.test("produto inativo, inexistente ou de outra empresa não gera link (404)", async () => {

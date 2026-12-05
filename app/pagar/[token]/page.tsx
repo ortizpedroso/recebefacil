@@ -10,20 +10,34 @@ import { money } from "@/components/ui";
 import { formatDateBR, whatsAppHref } from "@/lib/dates";
 import { staticPixPayload } from "@/lib/pix-static";
 import { getDb } from "@/lib/db";
-import { loadPayPage, loadProductPage, photoPath, productIdOf, type ProductPage } from "@/lib/pay-page";
+import { requestOrigin } from "@/lib/pay-link";
+import { loadPayPage, loadProductPage, loadShareInfo, photoPath, productIdOf, shortCodeOfToken, type ProductPage } from "@/lib/pay-page";
+import { shareMetadata } from "@/lib/share-metadata";
 import { loadPlatformSettings } from "@/lib/platform-settings";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Seu pagamento", robots: { index: false, follow: false } };
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  return shareMetadata(await loadShareInfo(await getDb(), token), await requestOrigin());
+}
+
+function logoSrc(token: string, hasLogo: boolean): string | null {
+  const code = hasLogo ? shortCodeOfToken(token) : null;
+  return code ? `/p/${code}/logo` : null;
+}
 
 // Link de produto: mostra o produto e o formulário. Cumprimenta de forma genérica, sem nome de cliente reaproveitado pelo documento.
 // Moldura das duas páginas de pagamento: a empresa no topo, o contato no rodapé.
-function PayFrame({ company, greeting, demo, children }: { company: { name: string; phone: string; email: string }; greeting: string; demo: boolean; children: React.ReactNode }) {
+function PayFrame({ company, logoSrc, greeting, demo, children }: { company: { name: string; phone: string; email: string }; logoSrc: string | null; greeting: string; demo: boolean; children: React.ReactNode }) {
   const contact = [company.phone, company.email].filter(Boolean).join(" · ");
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-8">
       <header className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
-        <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">{company.name.charAt(0).toUpperCase()}</span>
+        {logoSrc ? (
+          <img src={logoSrc} alt={company.name} className="mx-auto h-14 max-w-[10rem] rounded-lg object-contain" />
+        ) : (
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">{company.name.charAt(0).toUpperCase()}</span>
+        )}
         <h1 className="text-xl font-bold text-slate-900">{company.name}</h1>
         <p className="text-sm text-slate-500">{greeting}</p>
         {demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
@@ -38,7 +52,7 @@ function PayFrame({ company, greeting, demo, children }: { company: { name: stri
 function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
   const { company, product } = page;
   return (
-    <PayFrame company={company} greeting="Olá!" demo={page.demo}>
+    <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting="Olá!" demo={page.demo}>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
         {product.photoId ? <ProductPhoto name={product.name} src={photoPath(product.photoId)} className="aspect-[4/3] w-full rounded-[10px] text-3xl" /> : null}
@@ -72,10 +86,11 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
   const { company } = page;
   const contact = [company.phone, company.email].filter(Boolean).join(" · ");
   const pixCode = page.state === "open" && !page.online && !page.demo && company.pixKey ? staticPixPayload({ key: company.pixKey, merchant: company.name, amountCents: page.totalCents }) : null;
-  const receiptHref =
-    company.phone.replace(/\D/g, "").length >= 10 ? whatsAppHref(company.phone, `Olá! Paguei ${page.title} de ${money(page.totalCents)} e envio o comprovante.`) : null;
+  const hasPhone = company.phone.replace(/\D/g, "").length >= 10;
+  const receiptHref = hasPhone ? whatsAppHref(company.phone, `Olá! Paguei ${page.title} de ${money(page.totalCents)} e envio o comprovante.`) : null;
+  const askPixHref = hasPhone && !company.pixKey ? whatsAppHref(company.phone, `Olá! Quero pagar ${page.title} de ${money(page.totalCents)}. Qual é a chave Pix?`) : null;
   return (
-    <PayFrame company={company} greeting={`${page.clientFirstName ? `Olá, ${page.clientFirstName}. ` : ""}Este é o seu pagamento.`} demo={page.demo}>
+    <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting={`${page.clientFirstName ? `Olá, ${page.clientFirstName}. ` : ""}Este é o seu pagamento.`} demo={page.demo}>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
         {page.items.map((item) => (
@@ -141,6 +156,13 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
                   Copiar
                 </CopyButton>
               </div>
+            </div>
+          ) : askPixHref ? (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600">{company.name} vai te passar a chave Pix pelo WhatsApp. A mensagem já vai pronta.</p>
+              <a href={askPixHref} target="_blank" rel="noopener noreferrer" className={`${buttonClass} w-full py-3 text-base`}>
+                Pedir a chave Pix no WhatsApp
+              </a>
             </div>
           ) : (
             <p className="text-sm text-slate-600">Peça a chave Pix para {company.name}{contact ? `: ${contact}` : ""}.</p>

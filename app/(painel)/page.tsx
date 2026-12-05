@@ -6,6 +6,7 @@ import { Card, Empty, money, Title, buttonClass } from "@/components/ui";
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { allDone, onboardingSteps } from "@/lib/onboarding";
 import { rowContext } from "@/lib/pay-link";
+import { linkPayable } from "@/lib/pay-page";
 import { homeKpis, listReceivables } from "@/lib/receivables";
 import { catalogItems, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
@@ -21,16 +22,17 @@ export default async function InicioPage() {
   const { db, org } = session;
   const today = todayIn(org.timezone);
   const settings = { lateFineBp: org.lateFineBp, lateInterestMonthlyBp: org.lateInterestMonthlyBp };
-  const [context, kpis, late, week, [products], [salesCount]] = await Promise.all([
+  const [context, kpis, late, week, [products], [salesCount], payable] = await Promise.all([
     rowContext(session),
     homeKpis(db, org.id, today),
     listReceivables(db, org.id, today, settings, { bucket: "atrasadas", limit: 5 }),
     listReceivables(db, org.id, today, settings, { bucket: "semana", limit: 8 }),
     db.select({ total: count() }).from(catalogItems).where(eq(catalogItems.organizationId, org.id)),
     db.select({ total: count() }).from(sales).where(eq(sales.organizationId, org.id)),
+    linkPayable(db, org),
   ]);
   const queue = canMember(session, "cobrancas.contatar") ? await reminderQueue(db, org, today, context.origin) : [];
-  const steps = onboardingSteps({ tradeName: org.tradeName, pixKey: org.pixKey, products: Number(products?.total ?? 0), sales: Number(salesCount?.total ?? 0) });
+  const steps = onboardingSteps({ tradeName: org.tradeName, payable, products: Number(products?.total ?? 0), sales: Number(salesCount?.total ?? 0) });
   const month = kpis.monthLabel;
   const cards = [
     { href: "/receber?filtro=mes", label: `A receber em ${month}`, value: money(kpis.toReceive.cents), note: `${plural(kpis.toReceive.count, "pagamento previsto", "pagamentos previstos")}`, tone: "" },
@@ -50,7 +52,18 @@ export default async function InicioPage() {
             <span className="text-sm text-slate-500">{steps.filter((step) => step.done).length} de {steps.length}</span>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {steps.map((step) => (
+            {payable ? null : (
+              <li className="sm:col-span-2">
+                <Link href="/recebimentos" className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm hover:bg-amber-100">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 rounded-full border-2 border-amber-500" />
+                  <span>
+                    <span className="block font-semibold text-slate-900">{steps.find((step) => step.key === "recebimentos")?.label}</span>
+                    <span className="block text-amber-800">Sem isso, o cliente abre o link e não tem como pagar.</span>
+                  </span>
+                </Link>
+              </li>
+            )}
+            {steps.filter((step) => payable || step.key !== "recebimentos").map((step) => (
               <li key={step.key}>
                 <Link href={step.href} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50">
                   <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${step.done ? "border-teal-700 bg-teal-700 text-white" : "border-slate-300"}`}>{step.done ? <Check className="h-3 w-3" strokeWidth={3} /> : null}</span>
