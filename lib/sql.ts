@@ -97,6 +97,48 @@ create table if not exists sale_items (
   check (unit_cents > 0)
 );
 create index if not exists sale_items_sale on sale_items (organization_id, sale_id);
+create table if not exists quotes (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  code text not null,
+  client_id text not null references clients(id),
+  status text not null check (status in ('rascunho', 'enviado', 'aprovado', 'recusado', 'cancelado')),
+  quoted_on text not null,
+  valid_until text not null,
+  service_start text not null default '',
+  service_end text not null default '',
+  payment_kind text not null check (payment_kind in ('antecipado', 'metade', 'entrega')),
+  not_included text not null default '',
+  notes text not null default '',
+  total_cents integer not null check (total_cents > 0),
+  sent_at text,
+  viewed_at text,
+  decided_at text,
+  accepted_name text not null default '',
+  accepted_ip text not null default '',
+  accepted_agent text not null default '',
+  accepted_hash text not null default '',
+  sale_id text references sales(id),
+  created_at text not null,
+  updated_at text not null
+);
+create unique index if not exists quotes_org_code on quotes (organization_id, code);
+create index if not exists quotes_org_created on quotes (organization_id, created_at);
+create table if not exists quote_items (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  quote_id text not null references quotes(id),
+  position integer not null,
+  catalog_item_id text,
+  description text not null,
+  includes text not null default '',
+  kind text not null check (kind in ('mao_de_obra', 'material', 'outro')),
+  quantity integer not null check (quantity > 0),
+  unit_cents integer not null check (unit_cents > 0),
+  removable boolean not null default false,
+  chosen boolean not null default true
+);
+create index if not exists quote_items_quote on quote_items (organization_id, quote_id);
 create table if not exists contracts (
   id text primary key,
   organization_id text not null references organizations(id),

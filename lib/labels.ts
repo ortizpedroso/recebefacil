@@ -131,3 +131,14 @@ export const SALE_STATUS_FILTERS = ["aguardando", "parcial", "paga"] as const;
 export function saleStatusLabel(status: string): string {
   return SALE_STATUS_LABELS[status] ?? "Em andamento";
 }
+
+const QUOTE_BADGE: Record<string, Badge> = {
+  rascunho: { tone: "muted", label: "Rascunho" },
+  enviado: { tone: "open", label: "Enviado" },
+  aprovado: { tone: "paid", label: "Aprovado" },
+  recusado: { tone: "muted", label: "Recusado" },
+  cancelado: { tone: "muted", label: "Cancelado" },
+  vencido: { tone: "late", label: "Vencido" },
+};
+
+export const quoteBadge = (display: string): Badge => QUOTE_BADGE[display] ?? QUOTE_BADGE.rascunho;

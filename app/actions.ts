@@ -12,6 +12,8 @@ import { receiveManually, reverseWithAsaas } from "../lib/asaas-settle";
 import { assertCanSell, canReceiveOnlineNow, isPlan } from "../lib/billing";
 import { connectWhatsApp, disconnectWhatsApp, saveSignupSettings } from "../lib/whatsapp-connect";
 import { todayIn } from "../lib/dates";
+import { quoteFormSchema, toQuoteInput } from "../lib/quote-form";
+import { cancelQuote, createQuote, duplicateQuote, sendQuote, updateQuote } from "../lib/quotes";
 import { documentKind, isValidCnpj } from "../lib/documents";
 import { DomainError } from "../lib/errors";
 import { cancelSale, changeDueDate, createCharge, createContractForSale, createSale, deleteSale, endSubscription, updateSale, type SaleInput } from "../lib/ledger";
@@ -860,6 +862,55 @@ export async function disconnectWhatsAppAction() {
     await disconnectWhatsApp(db, org.id);
     revalidatePath("/", "layout");
     return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Orçamentos. Quem pode criar venda pode orçar. Enviar exige plano ativo, como vender.
+export async function saveQuoteAction(raw: unknown, quoteId?: string) {
+  const parsed = quoteFormSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Revise os dados do orçamento." };
+  try {
+    const { db, org } = await allow("vendas.criar");
+    const input = toQuoteInput(parsed.data);
+    if (quoteId) await updateQuote(db, org.id, quoteId, input);
+    const id = quoteId ?? (await createQuote(db, org.id, input));
+    revalidatePath("/orcamentos");
+    return { ok: true as const, id };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function sendQuoteAction(quoteId: string) {
+  try {
+    const { db, org } = await allow("vendas.criar");
+    await sendQuote(db, org, quoteId);
+    revalidatePath("/orcamentos", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function cancelQuoteAction(quoteId: string) {
+  try {
+    const { db, org } = await allow("vendas.criar");
+    await cancelQuote(db, org.id, quoteId);
+    revalidatePath("/orcamentos", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function duplicateQuoteAction(quoteId: string) {
+  try {
+    const { db, org } = await allow("vendas.criar");
+    const id = await duplicateQuote(db, org.id, quoteId, todayIn(org.timezone));
+    revalidatePath("/orcamentos");
+    return { ok: true as const, id };
   } catch (error) {
     return fail(error);
   }

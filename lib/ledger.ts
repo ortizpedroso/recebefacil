@@ -24,10 +24,10 @@ function nowIso() {
   return new Date().toISOString();
 }
 
-const CODE_COLUMN = { sales: "code", charges: "code", contracts: "number" } as const;
+const CODE_COLUMN = { sales: "code", charges: "code", contracts: "number", quotes: "code" } as const;
 
 // Só funciona dentro de transação: o lock vale até o commit e serializa quem aloca código na mesma empresa.
-async function nextCodes(db: DB, organizationId: string, prefix: string, table: keyof typeof CODE_COLUMN, count = 1) {
+export async function nextCodes(db: DB, organizationId: string, prefix: string, table: keyof typeof CODE_COLUMN, count = 1) {
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`codigo:${organizationId}:${prefix}`}))`);
   const result = await db.execute(
     sql`select coalesce(max(substring(${sql.identifier(CODE_COLUMN[table])} from '^[A-Z]+-([0-9]+)$')::int), 0) as max from ${sql.identifier(table)} where organization_id = ${organizationId}`,

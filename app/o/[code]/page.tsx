@@ -1,0 +1,136 @@
+import type { Metadata } from "next";
+import { and, asc, eq } from "drizzle-orm";
+import { notFound } from "next/navigation";
+import { PayFrame } from "@/components/pay-frame";
+import { QuoteApprove } from "@/components/quote-approve";
+import { buttonClass, money } from "@/components/ui";
+import Link from "next/link";
+import { formatDateBR, todayIn } from "@/lib/dates";
+import { getDb } from "@/lib/db";
+import { logoVersion } from "@/lib/logo";
+import { requestOrigin } from "@/lib/pay-link";
+import { PAYMENT_LABEL, chosenLines, paymentPlan, paymentSentence, totalOf, type PaymentKind } from "@/lib/quote";
+import { loadQuote, quoteOrganization } from "@/lib/quotes";
+import { charges, organizations } from "@/lib/schema";
+import { isOpen } from "@/lib/status";
+import { shareMetadata } from "@/lib/share-metadata";
+import { chargeLink, readShortCode } from "@/lib/short-link";
+
+export const dynamic = "force-dynamic";
+
+async function resolve(code: string) {
+  const target = readShortCode(code);
+  if (target?.kind !== "quote") return null;
+  const db = await getDb();
+  const organization = await quoteOrganization(db, target.id).catch(() => null);
+  if (!organization) return null;
+  const quote = await loadQuote(db, target.id, todayIn(organization.timezone));
+  if (!quote || quote.status === "rascunho") return null;
+  return { db, quote, today: todayIn(organization.timezone) };
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
+  const { code } = await params;
+  const found = await resolve(code);
+  if (!found) return { title: "Orçamento", robots: { index: false, follow: false } };
+  const hasLogo = (await logoVersion(found.db, found.quote.organizationId)) !== null;
+  const meta = shareMetadata({ company: found.quote.companyName, description: `Orçamento ${found.quote.code} de ${found.quote.companyName}. Veja o que está incluído e aprove.`, code, hasLogo }, await requestOrigin());
+  const title = `Orçamento de ${found.quote.companyName}`;
+  return { ...meta, title, openGraph: { ...meta.openGraph, title } };
+}
+
+export default async function OrcamentoPublicoPage({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const found = await resolve(code);
+  if (!found) notFound();
+  const { db, quote, today } = found;
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, quote.organizationId));
+  const hasLogo = (await logoVersion(db, org.id)) !== null;
+  const company = { name: org.tradeName, phone: org.phone, email: org.email };
+  const frame = (greeting: string, children: React.ReactNode) => (
+    <PayFrame company={company} logoSrc={hasLogo ? `/p/${code}/logo` : null} greeting={greeting} demo={false}>
+      {children}
+    </PayFrame>
+  );
+  const dates = (
+    <p className="text-sm text-slate-500">
+      Orçamento {quote.code} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
+      {quote.serviceStart || quote.serviceEnd ? ` · serviço ${quote.serviceStart ? formatDateBR(quote.serviceStart) : ""}${quote.serviceEnd && quote.serviceEnd !== quote.serviceStart ? ` a ${formatDateBR(quote.serviceEnd)}` : ""}` : ""}
+    </p>
+  );
+  const terms = (
+    <section className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-sm text-slate-600 shadow-sm">
+      <p>
+        <strong>Forma de pagamento:</strong> {PAYMENT_LABEL[quote.paymentKind]}
+      </p>
+      {quote.notIncluded ? (
+        <p>
+          <strong>Não está incluído:</strong> {quote.notIncluded}
+        </p>
+      ) : null}
+      {quote.notes ? <p>{quote.notes}</p> : null}
+    </section>
+  );
+  const first = quote.clientName.split(" ")[0];
+
+  if (quote.status === "aprovado") {
+    const kept = quote.lines.filter((line) => line.chosen);
+    const [open] = quote.saleId
+      ? (await db.select().from(charges).where(and(eq(charges.organizationId, org.id), eq(charges.saleId, quote.saleId))).orderBy(asc(charges.dueOn), asc(charges.amountCents))).filter((charge) => isOpen({ status: charge.status, amountCents: charge.amountCents, paidCents: charge.paidCents }))
+      : [];
+    return frame(
+      `${first}, este orçamento foi aprovado por ${quote.acceptedName}.`,
+      <>
+        <section className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900">O que foi contratado</h2>
+          <ul className="divide-y divide-slate-100">
+            {kept.map((line) => (
+              <li key={line.id} className="flex justify-between gap-3 py-2 text-sm">
+                <span>
+                  <span className="block font-semibold text-slate-900">{line.description}</span>
+                  {line.includes ? <span className="block text-[13px] text-slate-500">{line.includes}</span> : null}
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums">{money(line.quantity * line.unitCents)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="flex justify-between border-t border-slate-100 pt-2 text-lg font-bold">
+            <span>Total</span>
+            <span className="tabular-nums">{money(quote.totalCents)}</span>
+          </p>
+        </section>
+        {terms}
+        {open && open.dueOn <= today ? (
+          <Link href={chargeLink(await requestOrigin(), open.id)} className={`${buttonClass} w-full`}>
+            Pagar agora
+          </Link>
+        ) : null}
+      </>,
+    );
+  }
+
+  if (quote.display !== "enviado") {
+    const message = quote.display === "vencido" ? "Este orçamento venceu. Peça um novo ao profissional." : quote.status === "recusado" ? "Este orçamento foi recusado." : "Este orçamento foi cancelado.";
+    return frame(`Olá, ${first}.`, <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">{message}</section>);
+  }
+
+  // O texto do combinado para cada total possível, calculado aqui para o cliente ver o que muda ao desmarcar um item.
+  const sentenceFor: Record<string, string> = {};
+  const optional = quote.lines.filter((line) => line.removable);
+  const subsets = optional.length <= 6 ? 1 << optional.length : 0;
+  for (let mask = 0; mask < subsets; mask++) {
+    const ids = [...quote.lines.filter((line) => !line.removable).map((line) => line.id), ...optional.filter((_, index) => mask & (1 << index)).map((line) => line.id)];
+    try {
+      const total = totalOf(chosenLines(quote.lines, ids));
+      sentenceFor[String(total)] = paymentSentence(paymentPlan(quote.paymentKind as PaymentKind, total, today, quote.serviceStart, quote.serviceEnd));
+    } catch {}
+  }
+  return frame(
+    `${first}, confira o orçamento e aprove.`,
+    <>
+      {dates}
+      <QuoteApprove code={code} lines={quote.lines.map(({ chosen: _chosen, ...line }) => line)} sentenceFor={sentenceFor} />
+      {terms}
+    </>,
+  );
+}

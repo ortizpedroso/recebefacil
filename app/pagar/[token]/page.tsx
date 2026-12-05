@@ -4,7 +4,7 @@ import { CopyButton } from "@/components/copy-button";
 import { PayOnline } from "@/components/pay-online";
 import { payStatusAction, startPaymentAction } from "./actions";
 import { BuyerForm, InterestForm } from "@/components/product-forms";
-import { Toaster } from "@/components/toast";
+import { PayFrame } from "@/components/pay-frame";
 import { buttonClass, ProductPhoto, secondaryButtonClass } from "@/components/ui";
 import { money } from "@/components/ui";
 import { formatDateBR, whatsAppHref } from "@/lib/dates";
@@ -27,28 +27,6 @@ function logoSrc(token: string, hasLogo: boolean): string | null {
 }
 
 // Link de produto: mostra o produto e o formulário. Cumprimenta de forma genérica, sem nome de cliente reaproveitado pelo documento.
-// Moldura das duas páginas de pagamento: a empresa no topo, o contato no rodapé.
-function PayFrame({ company, logoSrc, greeting, demo, children }: { company: { name: string; phone: string; email: string }; logoSrc: string | null; greeting: string; demo: boolean; children: React.ReactNode }) {
-  const contact = [company.phone, company.email].filter(Boolean).join(" · ");
-  return (
-    <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-4 px-4 py-8">
-      <header className="space-y-1 rounded-xl border border-[#E2E8F0] bg-white p-5 text-center shadow-sm">
-        {logoSrc ? (
-          <img src={logoSrc} alt={company.name} className="mx-auto h-14 max-w-[10rem] rounded-lg object-contain" />
-        ) : (
-          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-lg font-bold text-white">{company.name.charAt(0).toUpperCase()}</span>
-        )}
-        <h1 className="text-xl font-bold text-slate-900">{company.name}</h1>
-        <p className="text-sm text-slate-500">{greeting}</p>
-        {demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
-      </header>
-      {children}
-      <footer className="pt-2 text-center text-sm text-slate-600">{contact || company.name}</footer>
-      <Toaster />
-    </main>
-  );
-}
-
 function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
   const { company, product } = page;
   return (
