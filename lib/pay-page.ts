@@ -6,11 +6,14 @@ import type { DB } from "./db";
 import { documentKind } from "./documents";
 import { chargeBadge, chargeTitle, type Badge } from "./labels";
 import { linkSaleAvistaTotal } from "./ledger";
+import { logoVersion } from "./logo";
 import { lateCharges } from "./late";
+import { cents, formatBRL } from "./money";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
 import { catalogImages, catalogItems, charges, clients, contracts, organizations, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
+import { readShortCode, shortCode, type ShortTarget } from "./short-link";
 
 // Mesma regra da página de pagamento: sem chave Pix e sem o Integrado ativo, o link mostra a cobrança mas não tem como pagar.
 export async function linkPayable(db: DB, org: typeof organizations.$inferSelect): Promise<boolean> {
@@ -19,7 +22,7 @@ export async function linkPayable(db: DB, org: typeof organizations.$inferSelect
 }
 
 export type PayPage = {
-  company: { name: string; phone: string; email: string; pixKey: string; instructions: string };
+  company: { name: string; phone: string; email: string; pixKey: string; instructions: string; hasLogo: boolean };
   clientFirstName: string;
   // Qualquer visitante escreve na demonstração pública, então o link dela avisa que nada ali é cobrança de verdade.
   demo: boolean;
@@ -74,7 +77,7 @@ export function inStock(stockQuantity: number | null): boolean {
 }
 
 export type ProductPage = {
-  company: { name: string; phone: string; email: string };
+  company: { name: string; phone: string; email: string; hasLogo: boolean };
   demo: boolean;
   product: { name: string; description: string; priceCents: number; photoId: string | null; maxInstallments: number };
   // buy: formulário de compra. interest: formulário de interesse, sem pagamento.
@@ -92,7 +95,7 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   const [photo] = await db.select({ id: catalogImages.id }).from(catalogImages).where(and(eq(catalogImages.organizationId, org.id), eq(catalogImages.catalogItemId, item.id)));
   const mode = isRealEstate(item.category) ? "interest" : "buy";
   return {
-    company: { name: org.tradeName, phone: org.phone, email: org.email },
+    company: { name: org.tradeName, phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
     product: { name: item.name, description: item.description, priceCents: item.priceCents, photoId: photo?.id ?? null, maxInstallments: item.maxInstallments },
     mode,
@@ -137,7 +140,7 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
   }
 
   return {
-    company: { name: org.tradeName, phone: org.phone, email: org.email, pixKey: org.pixKey, instructions: org.paymentInstructions },
+    company: { name: org.tradeName, phone: org.phone, email: org.email, pixKey: org.pixKey, instructions: org.paymentInstructions, hasLogo: (await logoVersion(db, org.id)) !== null },
     clientFirstName: isLink ? "" : client.name.trim().split(/\s+/)[0] ?? "",
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
     title: avistaCents !== null ? "À vista" : chargeTitle(charge),
@@ -151,4 +154,51 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
     payMethods: payMethodsFor(isLink),
     items,
   };
+}
+
+// O link curto e o longo levam à mesma página: o curto vira o token assinado de sempre e o resto do código não muda.
+export function tokenForShortCode(code: string): string | null {
+  const target = readShortCode(code);
+  if (!target) return null;
+  return signToken(target.kind === "product" ? `${PRODUCT_PREFIX}${target.id}` : target.id);
+}
+
+function targetOfToken(token: string): ShortTarget | null {
+  const payload = verifyToken(token);
+  if (!payload) return null;
+  return payload.startsWith(PRODUCT_PREFIX) ? { kind: "product", id: payload.slice(PRODUCT_PREFIX.length) } : { kind: "charge", id: payload };
+}
+
+export function shortCodeOfToken(token: string): string | null {
+  const target = targetOfToken(token);
+  return target ? shortCode(target) : null;
+}
+
+export async function organizationOfTarget(db: DB, target: ShortTarget): Promise<string | null> {
+  if (target.kind === "product") return (await findLinkProduct(db, target.id))?.organizationId ?? null;
+  const [charge] = await db.select({ organizationId: charges.organizationId }).from(charges).where(eq(charges.id, target.id));
+  return charge?.organizationId ?? null;
+}
+
+// O que a prévia do link mostra no WhatsApp. Sem nome de cliente: a prévia fica no chat de quem recebeu, mas não precisa dele.
+export type ShareInfo = { company: string; description: string; code: string | null; hasLogo: boolean };
+
+export async function loadShareInfo(db: DB, token: string): Promise<ShareInfo | null> {
+  const target = targetOfToken(token);
+  if (!target) return null;
+  const organizationId = await organizationOfTarget(db, target);
+  if (!organizationId) return null;
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
+  if (!org) return null;
+  const hasLogo = (await logoVersion(db, org.id)) !== null;
+  const code = shortCode(target);
+  if (target.kind === "product") {
+    const item = await findLinkProduct(db, target.id);
+    return { company: org.tradeName, description: item ? `${item.name} por ${formatBRL(cents(item.priceCents))}` : "Produto", code, hasLogo };
+  }
+  const [charge] = await db.select().from(charges).where(eq(charges.id, target.id));
+  if (!charge) return null;
+  const open = charge.amountCents - charge.paidCents;
+  const description = charge.status === "cancelada" ? "Cobrança cancelada" : open <= 0 ? "Pagamento recebido. Obrigado!" : `${chargeTitle(charge)}, ${formatBRL(cents(open))}. Pague pelo link.`;
+  return { company: org.tradeName, description, code, hasLogo };
 }

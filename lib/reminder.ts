@@ -9,7 +9,7 @@ import { collectionMessage } from "./messages";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { EMAIL_PATTERN, reminderEmail } from "./reminder-email";
 import { charges, clients, emailReminders, organizations, reminderLog, sales, type ReminderStage, type ReminderStatus, type ReminderVia } from "./schema";
-import { signToken } from "./secret";
+import { chargeLink } from "./short-link";
 import { isOpen } from "./status";
 import { emailView, sendEmail } from "./mailer";
 import { loadPlatformSettings } from "./platform-settings";
@@ -121,7 +121,7 @@ function bodyOf(org: Org, candidate: Candidate, today: string, origin: string, s
     openCents: charge.amountCents - charge.paidCents,
     today,
     late: org,
-    link: `${origin}/pagar/${signToken(charge.id)}`,
+    link: chargeLink(origin, charge.id),
     stage,
   });
 }

@@ -50,7 +50,7 @@ test("e-mail da régua: sai uma vez por etapa, com resposta para a empresa, e te
   assert.equal(box.sent[0].to, "carla@cliente.com");
   assert.equal(box.sent[0].replyTo, "ana@doces.com");
   assert.match(box.sent[0].subject, /Doces da Ana: .* vence em 3 dias \(10\/12\/2026\)/);
-  assert.match(box.sent[0].text, /https:\/\/app\.test\/pagar\//);
+  assert.match(box.sent[0].text, /https:\/\/app\.test\/p\/[A-Za-z0-9_-]{31}/);
 
   await runReminders(db, { now: at("2026-12-07"), origin: "https://app.test", fetch: noFetch, mail: box.mail });
   assert.equal(box.sent.length, 1, "rodar de novo no mesmo dia não repete");

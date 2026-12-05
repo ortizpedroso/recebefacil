@@ -43,7 +43,7 @@ test("a fila mostra só quem tem WhatsApp, com o total e o link, e some depois d
   assert.equal(item.clientName, "Maria Souza");
   assert.equal(item.stage, "atraso_7");
   assert.match(item.message, /^Olá, Maria! Aqui é da Pipoca da Joana\./);
-  assert.match(item.message, /https:\/\/app\.test\/pagar\//);
+  assert.match(item.message, /https:\/\/app\.test\/p\/[A-Za-z0-9_-]{31}/);
   assert.match(item.message, /combina algo que caiba/);
 
   await markReminderSent(db, org.id, item.chargeId, item.stage, new Date("2026-12-17T15:00:00Z"));
