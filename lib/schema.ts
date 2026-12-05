@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import type { LineKind, PaymentKind, QuoteStatus } from "./quote";
 
 export type SubaccountStatus = "" | "pendente" | "em_analise" | "aprovada" | "reprovada";
 export type WithdrawalStatus = "pendente" | "processando" | "pago" | "falhou" | "cancelado";
@@ -176,6 +177,56 @@ export const saleItems = pgTable(
     totalCents: integer("total_cents").notNull(),
   },
   (table) => [index("sale_items_sale").on(table.organizationId, table.saleId)],
+);
+
+export const quotes = pgTable(
+  "quotes",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    code: text("code").notNull(),
+    clientId: text("client_id").notNull(),
+    status: text("status").$type<QuoteStatus>().notNull(),
+    quotedOn: text("quoted_on").notNull(),
+    validUntil: text("valid_until").notNull(),
+    serviceStart: text("service_start").notNull().default(""),
+    serviceEnd: text("service_end").notNull().default(""),
+    paymentKind: text("payment_kind").$type<PaymentKind>().notNull(),
+    notIncluded: text("not_included").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    totalCents: integer("total_cents").notNull(),
+    // Uma data por fato. Os contadores do painel saem daqui, sem ferramenta de análise.
+    sentAt: text("sent_at"),
+    viewedAt: text("viewed_at"),
+    decidedAt: text("decided_at"),
+    acceptedName: text("accepted_name").notNull().default(""),
+    acceptedIp: text("accepted_ip").notNull().default(""),
+    acceptedAgent: text("accepted_agent").notNull().default(""),
+    acceptedHash: text("accepted_hash").notNull().default(""),
+    saleId: text("sale_id"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [index("quotes_org_created").on(table.organizationId, table.createdAt), uniqueIndex("quotes_org_code").on(table.organizationId, table.code)],
+);
+
+export const quoteItems = pgTable(
+  "quote_items",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    quoteId: text("quote_id").notNull(),
+    position: integer("position").notNull(),
+    catalogItemId: text("catalog_item_id"),
+    description: text("description").notNull(),
+    includes: text("includes").notNull().default(""),
+    kind: text("kind").$type<LineKind>().notNull(),
+    quantity: integer("quantity").notNull(),
+    unitCents: integer("unit_cents").notNull(),
+    removable: boolean("removable").notNull().default(false),
+    chosen: boolean("chosen").notNull().default(true),
+  },
+  (table) => [index("quote_items_quote").on(table.organizationId, table.quoteId)],
 );
 
 export const contracts = pgTable(

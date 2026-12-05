@@ -1,0 +1,306 @@
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { assertCanSell } from "./billing";
+import type { DB } from "./db";
+import { DomainError } from "./errors";
+import { createSale, nextCodes } from "./ledger";
+import { cents } from "./money";
+import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, displayStatus, paymentPlan, paymentSentence, totalOf, validateQuote, type LineInput, type PaymentPlan, type QuoteInput, type QuoteLine, type QuoteStatus } from "./quote";
+import { clients, organizations, quoteItems, quotes, sales } from "./schema";
+
+type OrgRef = { id: string; viewerKey: string; timezone: string };
+
+const nowIso = () => new Date().toISOString();
+
+async function assertClient(db: DB, organizationId: string, clientId: string) {
+  const [client] = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.organizationId, organizationId), eq(clients.id, clientId)));
+  if (!client) throw new DomainError("Cliente não encontrado.");
+}
+
+function itemRows(organizationId: string, quoteId: string, lines: readonly LineInput[]) {
+  return lines.map((line, position) => ({
+    id: randomUUID(),
+    organizationId,
+    quoteId,
+    position,
+    catalogItemId: line.catalogItemId,
+    description: line.description,
+    includes: line.includes,
+    kind: line.kind,
+    quantity: line.quantity,
+    unitCents: line.unitCents,
+    removable: line.removable,
+    chosen: true,
+  }));
+}
+
+export async function createQuote(db: DB, organizationId: string, raw: QuoteInput): Promise<string> {
+  const input = validateQuote(raw);
+  await assertClient(db, organizationId, input.clientId);
+  return db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [code] = await nextCodes(database, organizationId, "ORC", "quotes");
+    const quoteId = randomUUID();
+    const now = nowIso();
+    await database.insert(quotes).values({
+      id: quoteId,
+      organizationId,
+      code,
+      clientId: input.clientId,
+      status: "rascunho",
+      quotedOn: input.quotedOn,
+      validUntil: input.validUntil,
+      serviceStart: input.serviceStart,
+      serviceEnd: input.serviceEnd,
+      paymentKind: input.paymentKind,
+      notIncluded: input.notIncluded,
+      notes: input.notes,
+      totalCents: totalOf(input.lines),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await database.insert(quoteItems).values(itemRows(organizationId, quoteId, input.lines));
+    return quoteId;
+  });
+}
+
+async function loadRow(db: DB, organizationId: string, quoteId: string) {
+  const [row] = await db.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
+  if (!row) throw new DomainError("Orçamento não encontrado.");
+  return row;
+}
+
+// Só rascunho muda de conteúdo. Depois de enviado, o que o cliente viu não pode mudar por baixo dele.
+export async function updateQuote(db: DB, organizationId: string, quoteId: string, raw: QuoteInput) {
+  const input = validateQuote(raw);
+  await assertClient(db, organizationId, input.clientId);
+  await db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [row] = await database.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId))).for("update");
+    if (!row) throw new DomainError("Orçamento não encontrado.");
+    if (row.status !== "rascunho") throw new DomainError("Só dá para editar um rascunho. Duplique este orçamento para ajustar.");
+    await database.delete(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId)));
+    await database.insert(quoteItems).values(itemRows(organizationId, quoteId, input.lines));
+    await database
+      .update(quotes)
+      .set({
+        clientId: input.clientId,
+        quotedOn: input.quotedOn,
+        validUntil: input.validUntil,
+        serviceStart: input.serviceStart,
+        serviceEnd: input.serviceEnd,
+        paymentKind: input.paymentKind,
+        notIncluded: input.notIncluded,
+        notes: input.notes,
+        totalCents: totalOf(input.lines),
+        updatedAt: nowIso(),
+      })
+      .where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
+  });
+}
+
+async function move(db: DB, organizationId: string, quoteId: string, to: QuoteStatus, patch: Partial<typeof quotes.$inferInsert> = {}) {
+  await db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [row] = await database.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId))).for("update");
+    if (!row) throw new DomainError("Orçamento não encontrado.");
+    if (row.status === to) return;
+    if (!canMove(row.status, to)) throw new DomainError("Este orçamento não pode mais mudar para essa situação.");
+    await database.update(quotes).set({ status: to, updatedAt: nowIso(), ...patch }).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
+  });
+}
+
+// Enviar exige plano ativo, como vender. Reenviar um já enviado não muda nada.
+export async function sendQuote(db: DB, org: OrgRef, quoteId: string, now: Date = new Date()) {
+  await assertCanSell(db, org, now);
+  await move(db, org.id, quoteId, "enviado", { sentAt: now.toISOString() });
+}
+
+export const cancelQuote = (db: DB, organizationId: string, quoteId: string) => move(db, organizationId, quoteId, "cancelado", { decidedAt: nowIso() });
+
+export async function declineQuote(db: DB, quoteId: string, now: Date = new Date()) {
+  const [row] = await db.select({ organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, quoteId));
+  if (!row) throw new DomainError("Orçamento não encontrado.");
+  await move(db, row.organizationId, quoteId, "recusado", { decidedAt: now.toISOString() });
+}
+
+// Só a primeira abertura conta, e só de um orçamento enviado.
+export async function markViewed(db: DB, quoteId: string, now: Date = new Date()) {
+  await db.update(quotes).set({ viewedAt: now.toISOString() }).where(and(eq(quotes.id, quoteId), eq(quotes.status, "enviado"), sql`${quotes.viewedAt} is null`));
+}
+
+export async function duplicateQuote(db: DB, organizationId: string, quoteId: string, today: string): Promise<string> {
+  const row = await loadRow(db, organizationId, quoteId);
+  const items = await db.select().from(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId))).orderBy(asc(quoteItems.position));
+  return db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [code] = await nextCodes(database, organizationId, "ORC", "quotes");
+    const id = randomUUID();
+    const now = nowIso();
+    await database.insert(quotes).values({
+      id,
+      organizationId,
+      code,
+      clientId: row.clientId,
+      status: "rascunho",
+      quotedOn: today,
+      validUntil: defaultValidUntil(today),
+      serviceStart: row.serviceStart,
+      serviceEnd: row.serviceEnd,
+      paymentKind: row.paymentKind,
+      notIncluded: row.notIncluded,
+      notes: row.notes,
+      totalCents: totalOf(items),
+      createdAt: now,
+      updatedAt: now,
+    });
+    await database.insert(quoteItems).values(itemRows(organizationId, id, items.map((item) => ({ ...item, catalogItemId: item.catalogItemId }))));
+    return id;
+  });
+}
+
+export type QuoteListRow = { id: string; code: string; clientName: string; status: ReturnType<typeof displayStatus>; totalCents: number; quotedOn: string; validUntil: string; viewed: boolean; paid: boolean };
+export type QuoteCounters = { sent: number; viewed: number; approved: number; paid: number };
+
+export async function listQuotes(db: DB, organizationId: string, today: string): Promise<{ rows: QuoteListRow[]; counters: QuoteCounters }> {
+  const found = await db
+    .select({ quote: quotes, clientName: clients.name, saleStatus: sales.status })
+    .from(quotes)
+    .innerJoin(clients, eq(clients.id, quotes.clientId))
+    .leftJoin(sales, eq(sales.id, quotes.saleId))
+    .where(eq(quotes.organizationId, organizationId))
+    .orderBy(desc(quotes.createdAt));
+  const rows = found.map(({ quote, clientName, saleStatus }) => ({
+    id: quote.id,
+    code: quote.code,
+    clientName,
+    status: displayStatus(quote.status, quote.validUntil, today),
+    totalCents: quote.totalCents,
+    quotedOn: quote.quotedOn,
+    validUntil: quote.validUntil,
+    viewed: quote.viewedAt !== null,
+    paid: saleStatus === "parcial" || saleStatus === "paga",
+  }));
+  const counters = {
+    sent: found.filter(({ quote }) => quote.sentAt !== null).length,
+    viewed: found.filter(({ quote }) => quote.viewedAt !== null).length,
+    approved: found.filter(({ quote }) => quote.status === "aprovado").length,
+    paid: rows.filter((row) => row.paid).length,
+  };
+  return { rows, counters };
+}
+
+export type QuoteView = {
+  id: string;
+  organizationId: string;
+  code: string;
+  clientId: string;
+  clientName: string;
+  companyName: string;
+  status: QuoteStatus;
+  display: ReturnType<typeof displayStatus>;
+  quotedOn: string;
+  validUntil: string;
+  serviceStart: string;
+  serviceEnd: string;
+  paymentKind: QuoteInput["paymentKind"];
+  notIncluded: string;
+  notes: string;
+  totalCents: number;
+  acceptedName: string;
+  decidedAt: string | null;
+  saleId: string | null;
+  lines: (QuoteLine & { chosen: boolean })[];
+};
+
+export async function loadQuote(db: DB, quoteId: string, today: string, organizationId?: string): Promise<QuoteView | null> {
+  const [found] = await db
+    .select({ quote: quotes, clientName: clients.name, companyName: organizations.tradeName })
+    .from(quotes)
+    .innerJoin(clients, eq(clients.id, quotes.clientId))
+    .innerJoin(organizations, eq(organizations.id, quotes.organizationId))
+    .where(organizationId ? and(eq(quotes.id, quoteId), eq(quotes.organizationId, organizationId)) : eq(quotes.id, quoteId));
+  if (!found) return null;
+  const { quote } = found;
+  const items = await db.select().from(quoteItems).where(and(eq(quoteItems.organizationId, quote.organizationId), eq(quoteItems.quoteId, quote.id))).orderBy(asc(quoteItems.position));
+  return {
+    id: quote.id,
+    organizationId: quote.organizationId,
+    code: quote.code,
+    clientId: quote.clientId,
+    clientName: found.clientName,
+    companyName: found.companyName,
+    status: quote.status,
+    display: displayStatus(quote.status, quote.validUntil, today),
+    quotedOn: quote.quotedOn,
+    validUntil: quote.validUntil,
+    serviceStart: quote.serviceStart,
+    serviceEnd: quote.serviceEnd,
+    paymentKind: quote.paymentKind,
+    notIncluded: quote.notIncluded,
+    notes: quote.notes,
+    totalCents: quote.totalCents,
+    acceptedName: quote.acceptedName,
+    decidedAt: quote.decidedAt,
+    saleId: quote.saleId,
+    lines: items.map((item) => ({ id: item.id, description: item.description, includes: item.includes, kind: item.kind, quantity: item.quantity, unitCents: item.unitCents, removable: item.removable, chosen: item.chosen })),
+  };
+}
+
+export type ApproveInput = { chosenIds: string[]; name: string; ip: string; agent: string; now?: Date; today: string };
+export type ApproveResult = { saleId: string; plan: PaymentPlan; sentence: string; totalCents: number; already: boolean };
+
+// O total é refeito aqui, a partir dos itens que o cliente deixou marcados. Nada que vem do navegador vale como preço.
+// A trava na linha do orçamento faz o segundo clique, ou o duplo envio, receber a mesma venda.
+export async function approveQuote(db: DB, quoteId: string, input: ApproveInput): Promise<ApproveResult> {
+  const name = acceptedName(input.name);
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [row] = await database.select().from(quotes).where(eq(quotes.id, quoteId)).for("update");
+    if (!row) throw new DomainError("Orçamento não encontrado.");
+    const items = await database.select().from(quoteItems).where(and(eq(quoteItems.organizationId, row.organizationId), eq(quoteItems.quoteId, quoteId))).orderBy(asc(quoteItems.position));
+    if (row.status === "aprovado" && row.saleId) {
+      const plan = paymentPlan(row.paymentKind, row.totalCents, row.decidedAt?.slice(0, 10) ?? input.today, row.serviceStart, row.serviceEnd);
+      return { saleId: row.saleId, plan, sentence: paymentSentence(plan), totalCents: row.totalCents, already: true };
+    }
+    if (row.status !== "enviado") throw new DomainError("Este orçamento não está mais disponível para aprovação.");
+    if (row.validUntil < input.today) throw new DomainError("Este orçamento venceu. Peça um novo ao profissional.");
+    const kept = chosenLines(items, input.chosenIds);
+    const total = totalOf(kept);
+    const plan = paymentPlan(row.paymentKind, total, input.today, row.serviceStart, row.serviceEnd);
+    const keptIds = new Set(kept.map((item) => item.id));
+    const dropped = items.filter((item) => !keptIds.has(item.id)).map((item) => item.id);
+    if (dropped.length > 0) await database.update(quoteItems).set({ chosen: false }).where(and(eq(quoteItems.quoteId, quoteId), inArray(quoteItems.id, dropped)));
+    const hash = acceptanceHash({
+      code: row.code,
+      quotedOn: row.quotedOn,
+      validUntil: row.validUntil,
+      serviceStart: row.serviceStart,
+      serviceEnd: row.serviceEnd,
+      payment: paymentSentence(plan),
+      notIncluded: row.notIncluded,
+      lines: kept,
+      totalCents: total,
+    });
+    const saleId = await createSale(database, row.organizationId, {
+      clientId: row.clientId,
+      soldOn: input.today,
+      discountCents: cents(0),
+      notes: `Orçamento ${row.code}`,
+      mode: plan.mode,
+      entryCents: cents(plan.entryCents),
+      installmentCount: 1,
+      firstDue: plan.firstDue,
+      periodicity: "mensal",
+      method: "Pix",
+      makeContract: false,
+      items: kept.map((item) => ({ catalogItemId: null, description: item.description, kind: item.kind === "material" ? "produto" : "servico", quantity: item.quantity, unitCents: cents(item.unitCents) })),
+    });
+    await database
+      .update(quotes)
+      .set({ status: "aprovado", totalCents: total, decidedAt: now.toISOString(), acceptedName: name, acceptedIp: input.ip.slice(0, 80), acceptedAgent: input.agent.slice(0, 300), acceptedHash: hash, saleId, updatedAt: now.toISOString() })
+      .where(eq(quotes.id, quoteId));
+    return { saleId, plan, sentence: paymentSentence(plan), totalCents: total, already: false };
+  });
+}
