@@ -3,12 +3,12 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 import type { MailTransport } from "./mailer";
 import { saveEmailForm } from "./mailer";
-import { quoteMail, sendQuoteMails } from "./quote-notify";
+import { notifyAdjustment, quoteMail, sendQuoteMails } from "./quote-notify";
 import type { LineInput, PaymentKind } from "./quote";
-import { approveQuote, createQuote, sendQuote } from "./quotes";
+import { approveQuote, createQuote, requestAdjustment, sendQuote } from "./quotes";
 import { registerPayment } from "./ledger";
 import { cents } from "./money";
-import { charges, clients, quotes } from "./schema";
+import { charges, clients, organizations, quotes } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 
 const TODAY = "2026-12-05";
@@ -92,4 +92,25 @@ test("o e-mail em HTML lista o que foi contratado, escapa o texto e traz o link 
   assert.ok(mail.html.includes(`href="${ORIGIN}/o/qX"`));
   assert.equal(mail.replyTo, "contato@frio.com.br");
   assert.match(mail.text, /Código do aceite: ABC123DEF456/);
+});
+
+test("ajuste: o profissional recebe o pedido no e-mail da empresa, e sem e-mail da empresa nada sai", async () => {
+  const db = await testDatabase();
+  const org = await addOrganization(db, "org-aj");
+  await saveEmailForm(db, { host: "smtp.hostinger.com", port: "465", user: "nao-responda@loja.com.br", password: "senha", fromName: "RecebeFácil" }, "dono");
+  const id = await createQuote(db, org, { clientId: "", contactLabel: "Maria do Instagram", contactPhone: "", quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "", serviceEnd: "", paymentKind: "antecipado", notIncluded: "", notes: "", lines: [line("Pintura", 100_000)] });
+  await sendQuote(db, { id: org, viewerKey: "test:org-aj", timezone: "America/Sao_Paulo" }, id);
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const mail = { transport: (): MailTransport => ({ sendMail: async (message) => { sent.push(message); } }) };
+  assert.equal(await notifyAdjustment(db, id, { origin: ORIGIN, mail }), "skipped");
+  await requestAdjustment(db, id, "Tire a tinta e inclua pincel.");
+  assert.equal(await notifyAdjustment(db, id, { origin: ORIGIN, mail }), "skipped");
+  await db.update(organizations).set({ email: "dono@empresa.com.br" }).where(eq(organizations.id, org));
+  assert.equal(await notifyAdjustment(db, id, { origin: ORIGIN, mail }), "sent");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "dono@empresa.com.br");
+  assert.match(sent[0].subject, /ORC-0001/);
+  assert.match(sent[0].text, /Maria do Instagram pediu um ajuste/);
+  assert.match(sent[0].text, /Tire a tinta e inclua pincel\./);
+  assert.match(sent[0].text, new RegExp(`${ORIGIN}/orcamentos/${id}`));
 });

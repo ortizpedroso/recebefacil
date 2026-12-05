@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { asc, eq } from "drizzle-orm";
 import { DomainError } from "./errors";
-import { approveQuote, cancelQuote, createQuote, declineQuote, duplicateQuote, listQuotes, loadQuote, markViewed, sendQuote, updateQuote } from "./quotes";
+import { approveQuote, cancelQuote, createQuote, declineQuote, duplicateQuote, listQuotes, loadQuote, markViewed, requestAdjustment, sendQuote, updateQuote } from "./quotes";
 import type { LineInput, PaymentKind, QuoteInput } from "./quote";
 import { charges, clients, quotes, sales } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
@@ -227,4 +227,52 @@ test("avulso: duplicar leva o nome e o WhatsApp, e editar o rascunho troca para 
   await updateQuote(db, org, id, quoteInput(client, "antecipado"));
   const registered = (await loadQuote(db, id, TODAY))!;
   assert.deepEqual([registered.clientId, registered.contactPhone], [client, ""]);
+});
+
+test("ajuste: o cliente pede, o orçamento trava para aprovar e o profissional reenvia no mesmo link com a versão nova", async () => {
+  const { db, org, id, all } = await sent("antecipado");
+  const view = (await loadQuote(db, id, TODAY))!;
+  assert.equal(view.revision, 1);
+  await markViewed(db, id);
+  await requestAdjustment(db, id, "  Tire a tinta, eu já tenho. Inclua pincel.  ");
+  const asked = (await loadQuote(db, id, TODAY))!;
+  assert.deepEqual([asked.display, asked.adjustmentNote], ["ajuste", "Tire a tinta, eu já tenho. Inclua pincel."]);
+  assert.equal((await listQuotes(db, org, TODAY)).rows[0].status, "ajuste");
+  await assert.rejects(() => approveQuote(db, id, { chosenIds: all, name: "Ana Souza", ip: "", agent: "", today: TODAY }), /pediu um ajuste/);
+  const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
+  await updateQuote(db, org, id, quoteInput(client, "antecipado", { lines: [labor, { ...pipe, description: "Pincel" }] }), TODAY);
+  const again = (await loadQuote(db, id, TODAY))!;
+  assert.deepEqual([again.display, again.revision, again.adjustmentAt, again.totalCents], ["enviado", 2, null, 110_001]);
+  assert.equal((await db.select().from(quotes).where(eq(quotes.id, id)))[0].viewedAt, null);
+  const done = await approveQuote(db, id, { chosenIds: again.lines.map((line) => line.id), revision: 2, name: "Ana Souza", ip: "", agent: "", today: TODAY });
+  assert.equal(done.totalCents, 110_001);
+});
+
+test("ajuste: quem abriu a versão antiga não aprova a nova sem ver, e o pedido vazio ou depois de decidido é recusado", async () => {
+  const { db, org, id, all } = await sent("antecipado");
+  await assert.rejects(() => requestAdjustment(db, id, "   "), /o que você quer mudar/);
+  await assert.rejects(() => requestAdjustment(db, id, "x".repeat(1001)), /1000/);
+  await requestAdjustment(db, id, "Mais barato?");
+  const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
+  await updateQuote(db, org, id, quoteInput(client, "antecipado"), TODAY);
+  await assert.rejects(() => approveQuote(db, id, { chosenIds: all, revision: 1, name: "Ana Souza", ip: "", agent: "", today: TODAY }), /foi atualizado/);
+  await cancelQuote(db, org, id);
+  await assert.rejects(() => requestAdjustment(db, id, "Ainda dá?"), /não aceita mais/);
+});
+
+test("ajuste: orçamento vencido pode pedir um novo, e reenviar com a validade vencida é recusado", async () => {
+  const { db, org, id } = await sent("antecipado", { validUntil: "2026-12-06" });
+  const later = "2026-12-20";
+  assert.equal((await loadQuote(db, id, later))!.display, "vencido");
+  await requestAdjustment(db, id, "Venceu. Podem renovar?");
+  const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
+  await assert.rejects(() => updateQuote(db, org, id, quoteInput(client, "antecipado", { validUntil: "2026-12-06" }), later), /validade já passou/);
+  await updateQuote(db, org, id, quoteInput(client, "antecipado", { validUntil: "2026-12-30" }), later);
+  assert.equal((await loadQuote(db, id, later))!.display, "enviado");
+});
+
+test("depois de enviado sem ajuste pedido, o conteúdo continua travado", async () => {
+  const { db, org, id } = await sent("antecipado");
+  const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
+  await assert.rejects(() => updateQuote(db, org, id, quoteInput(client, "antecipado")), DomainError);
 });

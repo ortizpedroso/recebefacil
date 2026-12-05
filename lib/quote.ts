@@ -7,7 +7,7 @@ import { formatBRL, cents } from "./money";
 export const QUOTE_STATUSES = ["rascunho", "enviado", "aprovado", "recusado", "cancelado"] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 // "vencido" não é gravado: é um orçamento enviado cuja validade passou.
-export type QuoteDisplayStatus = QuoteStatus | "vencido";
+export type QuoteDisplayStatus = QuoteStatus | "vencido" | "ajuste";
 
 const NEXT: Record<QuoteStatus, readonly QuoteStatus[]> = {
   rascunho: ["enviado", "cancelado"],
@@ -21,9 +21,12 @@ export function canMove(from: QuoteStatus, to: QuoteStatus): boolean {
   return NEXT[from].includes(to);
 }
 
-export function displayStatus(status: QuoteStatus, validUntil: string, today: string): QuoteDisplayStatus {
+export function displayStatus(status: QuoteStatus, validUntil: string, today: string, adjusting = false): QuoteDisplayStatus {
+  if (status === "enviado" && adjusting) return "ajuste";
   return status === "enviado" && validUntil < today ? "vencido" : status;
 }
+
+export const MAX_ADJUSTMENT_CHARS = 1000;
 
 export const LINE_KINDS = ["mao_de_obra", "material", "outro"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];

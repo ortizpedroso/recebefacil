@@ -139,6 +139,7 @@ const QUOTE_BADGE: Record<string, Badge> = {
   recusado: { tone: "muted", label: "Recusado" },
   cancelado: { tone: "muted", label: "Cancelado" },
   vencido: { tone: "late", label: "Vencido" },
+  ajuste: { tone: "soon", label: "Ajuste pedido" },
 };
 
 export const quoteBadge = (display: string): Badge => QUOTE_BADGE[display] ?? QUOTE_BADGE.rascunho;

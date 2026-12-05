@@ -44,7 +44,7 @@ const reaisText = (value: string) => {
   }
 };
 
-export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string; name: string }[]; initial: QuoteFormValues; quoteId?: string }) {
+export function QuoteForm({ clients, initial, quoteId, reissue = false }: { clients: { id: string; name: string }[]; initial: QuoteFormValues; quoteId?: string; reissue?: boolean }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [error, setError] = useState("");
@@ -170,7 +170,7 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
       <FormError message={error} />
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={buttonClass} disabled={pending}>
-          {pending ? "Salvando…" : quoteId ? "Salvar alterações" : "Salvar orçamento"}
+          {pending ? "Salvando…" : reissue ? "Salvar e reenviar versão" : quoteId ? "Salvar alterações" : "Salvar orçamento"}
         </button>
       </div>
     </form>

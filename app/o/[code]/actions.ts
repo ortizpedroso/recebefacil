@@ -6,8 +6,8 @@ import { todayIn } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { logWarning } from "@/lib/log";
-import { sendQuoteMails } from "@/lib/quote-notify";
-import { approveQuote, declineQuote, markViewed, quoteOrganization } from "@/lib/quotes";
+import { notifyAdjustment, sendQuoteMails } from "@/lib/quote-notify";
+import { approveQuote, declineQuote, markViewed, quoteOrganization, requestAdjustment } from "@/lib/quotes";
 import { readShortCode } from "@/lib/short-link";
 import { chargeLink } from "@/lib/short-link";
 import { requestOrigin } from "@/lib/pay-link";
@@ -23,14 +23,14 @@ function quoteIdOf(code: string) {
 export type ApproveResult = { ok: true; payHref: string | null; sentence: string; totalCents: number } | { ok: false; error: string };
 
 // Endereço público: o link assinado vale para aquele orçamento e mais nada. O preço nunca vem daqui, só os itens marcados.
-export async function approveQuoteAction(code: string, chosenIds: string[], name: string, contact?: { phone: string; email: string }): Promise<ApproveResult> {
+export async function approveQuoteAction(code: string, chosenIds: string[], name: string, revision: number, contact?: { phone: string; email: string }): Promise<ApproveResult> {
   const id = quoteIdOf(code);
   if (!id) return { ok: false, error: "Este link de orçamento não é válido." };
   try {
     const db = await getDb();
     const organization = await quoteOrganization(db, id);
     const agent = (await headers()).get("user-agent") ?? "";
-    const result = await approveQuote(db, id, { chosenIds, name: acceptedName(name), contact, ip: (await clientIp()) ?? "", agent, today: todayIn(organization.timezone) });
+    const result = await approveQuote(db, id, { chosenIds, name: acceptedName(name), revision, contact, ip: (await clientIp()) ?? "", agent, today: todayIn(organization.timezone) });
     // O cliente aprovou: segue direto para pagar o que vence agora. Se nada vence agora, só recebe o combinado.
     let payHref: string | null = null;
     if (result.plan.dueNowCents > 0) {
@@ -44,6 +44,22 @@ export async function approveQuoteAction(code: string, chosenIds: string[], name
     if (error instanceof DomainError) return { ok: false, error: error.message };
     console.error(error);
     return { ok: false, error: "Não foi possível aprovar agora. Tente de novo em instantes." };
+  }
+}
+
+// O pedido fica salvo antes de qualquer aviso. O e-mail ao profissional é um extra: se falhar, o pedido continua no painel dele.
+export async function requestAdjustmentAction(code: string, note: string): Promise<{ ok: boolean; error?: string }> {
+  const id = quoteIdOf(code);
+  if (!id) return { ok: false, error: "Este link de orçamento não é válido." };
+  try {
+    const db = await getDb();
+    await requestAdjustment(db, id, note);
+    await notifyAdjustment(db, id).catch((error) => logWarning("orcamento.ajuste", error));
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof DomainError) return { ok: false, error: error.message };
+    console.error(error);
+    return { ok: false, error: "Não foi possível enviar agora. Tente de novo em instantes." };
   }
 }
 

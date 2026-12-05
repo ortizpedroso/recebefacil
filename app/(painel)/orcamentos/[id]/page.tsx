@@ -54,10 +54,17 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
             <Pill badge={quoteBadge(quote.display)} />
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            {quote.code} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
+            {quote.code}{quote.revision > 1 ? ` · versão ${quote.revision}` : ""} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
           </p>
         </div>
       </div>
+      {quote.adjustmentAt ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">O cliente pediu um ajuste</p>
+          <p className="mt-1 whitespace-pre-wrap">{quote.adjustmentNote}</p>
+          <p className="mt-2 text-[13px]">Revise os itens e salve. O link do cliente continua o mesmo e mostra a versão {quote.revision + 1}.</p>
+        </div>
+      ) : null}
       <QuoteActions quoteId={quote.id} status={quote.display} link={link} whatsapp={whatsapp} />
       {quote.status === "aprovado" && quote.saleId ? (
         <Card className="border-teal-200 bg-teal-50">

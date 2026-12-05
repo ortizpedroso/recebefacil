@@ -874,7 +874,7 @@ export async function saveQuoteAction(raw: unknown, quoteId?: string) {
   try {
     const { db, org } = await allow("vendas.criar");
     const input = toQuoteInput(parsed.data);
-    if (quoteId) await updateQuote(db, org.id, quoteId, input);
+    if (quoteId) await updateQuote(db, org.id, quoteId, input, todayIn(org.timezone));
     const id = quoteId ?? (await createQuote(db, org.id, input));
     revalidatePath("/orcamentos");
     return { ok: true as const, id };

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { PayFrame } from "@/components/pay-frame";
+import { QuoteAdjust } from "@/components/quote-adjust";
 import { QuoteApprove } from "@/components/quote-approve";
 import { buttonClass, money } from "@/components/ui";
 import Link from "next/link";
@@ -55,7 +56,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
   );
   const dates = (
     <p className="text-sm text-slate-500">
-      Orçamento {quote.code} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
+      Orçamento {quote.code}{quote.revision > 1 ? ` (versão ${quote.revision})` : ""} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
       {quote.serviceStart || quote.serviceEnd ? ` · serviço ${quote.serviceStart ? formatDateBR(quote.serviceStart) : ""}${quote.serviceEnd && quote.serviceEnd !== quote.serviceStart ? ` a ${formatDateBR(quote.serviceEnd)}` : ""}` : ""}
     </p>
   );
@@ -117,9 +118,29 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
     );
   }
 
+  const hello = first ? `Olá, ${first}.` : "Olá.";
+  if (quote.display === "ajuste") {
+    return frame(
+      hello,
+      <section className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900" aria-live="polite">
+        <p className="font-semibold">Seu pedido de ajuste foi enviado. Avisamos o profissional.</p>
+        <p>{quote.adjustmentNote}</p>
+        <p>Quando ele atualizar, este mesmo link mostra a versão nova para você aprovar.</p>
+      </section>,
+    );
+  }
+  if (quote.display === "vencido") {
+    return frame(
+      hello,
+      <>
+        <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">Este orçamento venceu.</section>
+        <QuoteAdjust code={code} expired />
+      </>,
+    );
+  }
   if (quote.display !== "enviado") {
-    const message = quote.display === "vencido" ? "Este orçamento venceu. Peça um novo ao profissional." : quote.status === "recusado" ? "Este orçamento foi recusado." : "Este orçamento foi cancelado.";
-    return frame(first ? `Olá, ${first}.` : "Olá.", <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">{message}</section>);
+    const message = quote.status === "recusado" ? "Este orçamento foi recusado." : "Este orçamento foi cancelado.";
+    return frame(hello, <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">{message}</section>);
   }
 
   // O texto do combinado para cada total possível, calculado aqui para o cliente ver o que muda ao desmarcar um item.
@@ -137,7 +158,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
     greet("confira o orçamento e aprove."),
     <>
       {dates}
-      <QuoteApprove code={code} needsContact={quote.clientId === null} phoneHint={quote.contactPhone} lines={quote.lines.map(({ chosen: _chosen, ...line }) => line)} sentenceFor={sentenceFor} />
+      <QuoteApprove code={code} revision={quote.revision} needsContact={quote.clientId === null} phoneHint={quote.contactPhone} lines={quote.lines.map(({ chosen: _chosen, ...line }) => line)} sentenceFor={sentenceFor} />
       {terms}
     </>,
   );

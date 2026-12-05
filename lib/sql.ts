@@ -121,6 +121,9 @@ create table if not exists quotes (
   accepted_agent text not null default '',
   accepted_hash text not null default '',
   sale_id text references sales(id),
+  revision integer not null default 1,
+  adjustment_note text not null default '',
+  adjustment_at text,
   created_at text not null,
   updated_at text not null
 );
@@ -616,4 +619,7 @@ export const MIGRATION_STATEMENTS = [
   "alter table quotes alter column client_id drop not null",
   "alter table quotes add column if not exists contact_label text not null default ''",
   "alter table quotes add column if not exists contact_phone text not null default ''",
+  "alter table quotes add column if not exists revision integer not null default 1",
+  "alter table quotes add column if not exists adjustment_note text not null default ''",
+  "alter table quotes add column if not exists adjustment_at text",
 ];

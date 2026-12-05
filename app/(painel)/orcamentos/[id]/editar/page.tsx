@@ -13,13 +13,15 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
   const { db, org } = await requireSession();
   const quote = await loadQuote(db, id, todayIn(org.timezone), org.id);
   if (!quote) notFound();
-  if (quote.status !== "rascunho") redirect(`/orcamentos/${id}`);
+  const reissue = quote.status === "enviado" && quote.adjustmentAt !== null;
+  if (quote.status !== "rascunho" && !reissue) redirect(`/orcamentos/${id}`);
   const people = await db.select({ id: clients.id, name: clients.name }).from(clients).where(eq(clients.organizationId, org.id)).orderBy(asc(clients.name));
   return (
     <div>
-      <Title hint={quote.code}>Editar orçamento</Title>
+      <Title hint={quote.code}>{reissue ? "Revisar orçamento" : "Editar orçamento"}</Title>
       <QuoteForm
         quoteId={id}
+        reissue={reissue}
         clients={people}
         initial={{
           clientId: quote.clientId ?? "",

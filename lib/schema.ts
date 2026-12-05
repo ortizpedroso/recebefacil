@@ -207,6 +207,10 @@ export const quotes = pgTable(
     acceptedAgent: text("accepted_agent").notNull().default(""),
     acceptedHash: text("accepted_hash").notNull().default(""),
     saleId: text("sale_id"),
+    // Pedido de ajuste do cliente. Enquanto houver um, o orçamento não pode ser aprovado. Ao reenviar, a versão sobe.
+    revision: integer("revision").notNull().default(1),
+    adjustmentNote: text("adjustment_note").notNull().default(""),
+    adjustmentAt: text("adjustment_at"),
     // Cada e-mail ao cliente sai uma vez: a confirmação da contratação e o comprovante de quitação.
     confirmationSentAt: text("confirmation_sent_at"),
     receiptSentAt: text("receipt_sent_at"),
