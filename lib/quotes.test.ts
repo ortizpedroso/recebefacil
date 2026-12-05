@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { asc, eq } from "drizzle-orm";
 import { DomainError } from "./errors";
-import { approveQuote, cancelQuote, createQuote, declineQuote, duplicateQuote, listQuotes, loadQuote, markViewed, requestAdjustment, sendQuote, updateQuote } from "./quotes";
+import { approveQuote, cancelQuote, createQuote, declineQuote, duplicateQuote, listQuotes, loadQuote, markViewed, requestAdjustment, saveQuoteDocument, sendQuote, updateQuote } from "./quotes";
 import type { LineInput, PaymentKind, QuoteInput } from "./quote";
 import { charges, clients, quotes, sales } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
@@ -275,4 +275,15 @@ test("depois de enviado sem ajuste pedido, o conteúdo continua travado", async 
   const { db, org, id } = await sent("antecipado");
   const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
   await assert.rejects(() => updateQuote(db, org, id, quoteInput(client, "antecipado")), DomainError);
+});
+
+test("CPF para a nota: depois de aprovar entra no cadastro, só se estiver vazio, e documento inválido é recusado", async () => {
+  const { db, org, id, all } = await sentGuest();
+  await assert.rejects(() => saveQuoteDocument(db, id, "39053344705"), /não encontrado/);
+  await approveQuote(db, id, { chosenIds: all, name: "Maria Souza", contact: guest, ip: "", agent: "", today: TODAY });
+  await assert.rejects(() => saveQuoteDocument(db, id, "111.111.111-11"), /inválido/);
+  assert.equal(await saveQuoteDocument(db, id, "39053344705"), "saved");
+  assert.equal((await clientsOf(db, org))[0].document, "390.533.447-05");
+  assert.equal(await saveQuoteDocument(db, id, "11144477735"), "kept");
+  assert.equal((await clientsOf(db, org))[0].document, "390.533.447-05");
 });

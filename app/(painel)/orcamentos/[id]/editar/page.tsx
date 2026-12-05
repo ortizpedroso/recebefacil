@@ -1,11 +1,11 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { QuoteForm } from "@/components/quote-form";
 import { Title } from "@/components/ui";
 import { todayIn } from "@/lib/dates";
 import { cents, formatBRL } from "@/lib/money";
 import { loadQuote } from "@/lib/quotes";
-import { clients } from "@/lib/schema";
+import { catalogItems, clients } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 
 export default async function EditarOrcamentoPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,6 +15,7 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
   if (!quote) notFound();
   const reissue = quote.status === "enviado" && quote.adjustmentAt !== null;
   if (quote.status !== "rascunho" && !reissue) redirect(`/orcamentos/${id}`);
+  const items = (await db.select().from(catalogItems).where(and(eq(catalogItems.organizationId, org.id), eq(catalogItems.active, true))).orderBy(asc(catalogItems.name))).map((item) => ({ id: item.id, name: item.name, description: item.description, priceCents: item.priceCents, kind: item.kind }));
   const people = await db.select({ id: clients.id, name: clients.name }).from(clients).where(eq(clients.organizationId, org.id)).orderBy(asc(clients.name));
   return (
     <div>
@@ -23,6 +24,7 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
         quoteId={id}
         reissue={reissue}
         clients={people}
+        catalog={items}
         initial={{
           clientId: quote.clientId ?? "",
           contactLabel: quote.clientId ? "" : quote.clientName,

@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { logWarning } from "@/lib/log";
 import { notifyAdjustment, sendQuoteMails } from "@/lib/quote-notify";
-import { approveQuote, declineQuote, markViewed, quoteOrganization, requestAdjustment } from "@/lib/quotes";
+import { approveQuote, declineQuote, markViewed, quoteOrganization, requestAdjustment, saveQuoteDocument } from "@/lib/quotes";
 import { readShortCode } from "@/lib/short-link";
 import { chargeLink } from "@/lib/short-link";
 import { requestOrigin } from "@/lib/pay-link";
@@ -60,6 +60,19 @@ export async function requestAdjustmentAction(code: string, note: string): Promi
     if (error instanceof DomainError) return { ok: false, error: error.message };
     console.error(error);
     return { ok: false, error: "Não foi possível enviar agora. Tente de novo em instantes." };
+  }
+}
+
+export async function saveQuoteDocumentAction(code: string, document: string): Promise<{ ok: boolean; error?: string }> {
+  const id = quoteIdOf(code);
+  if (!id) return { ok: false, error: "Este link de orçamento não é válido." };
+  try {
+    await saveQuoteDocument(await getDb(), id, document);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof DomainError) return { ok: false, error: error.message };
+    console.error(error);
+    return { ok: false, error: "Não foi possível salvar agora." };
   }
 }
 

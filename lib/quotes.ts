@@ -5,6 +5,8 @@ import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { createSale, nextCodes } from "./ledger";
 import { insertClient } from "./clients";
+import { documentKind } from "./documents";
+import { maskCpfOrCnpj, onlyDigits } from "./masks";
 import { EMAIL_PATTERN } from "./reminder-email";
 import { cents } from "./money";
 import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, displayStatus, isPhone, MAX_ADJUSTMENT_CHARS, paymentPlan, paymentSentence, totalOf, validateQuote, type LineInput, type PaymentPlan, type QuoteInput, type QuoteLine, type QuoteStatus } from "./quote";
@@ -371,4 +373,24 @@ export async function quoteOrganization(db: DB, quoteId: string): Promise<{ id: 
   const [found] = await db.select({ id: organizations.id, timezone: organizations.timezone }).from(quotes).innerJoin(organizations, eq(organizations.id, quotes.organizationId)).where(eq(quotes.id, quoteId));
   if (!found) throw new DomainError("Orçamento não encontrado.");
   return found;
+}
+
+// CPF para a nota fiscal, informado depois de aprovar e sempre opcional. Só preenche o que está vazio: nunca troca o documento de um cadastro.
+export async function saveQuoteDocument(db: DB, quoteId: string, rawDocument: string): Promise<"saved" | "kept"> {
+  const digits = onlyDigits(rawDocument);
+  const kind = documentKind(digits);
+  if (!kind) throw new DomainError("CPF ou CNPJ inválido.");
+  const [row] = await db.select({ status: quotes.status, clientId: quotes.clientId, organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, quoteId));
+  if (!row || row.status !== "aprovado" || !row.clientId) throw new DomainError("Orçamento não encontrado.");
+  const updated = await db
+    .update(clients)
+    .set({ document: maskCpfOrCnpj(digits), kind })
+    .where(and(eq(clients.id, row.clientId), eq(clients.organizationId, row.organizationId), eq(clients.document, "")))
+    .returning({ id: clients.id });
+  return updated.length > 0 ? "saved" : "kept";
+}
+
+export async function clientHasDocument(db: DB, quoteId: string): Promise<boolean> {
+  const [found] = await db.select({ document: clients.document }).from(quotes).innerJoin(clients, eq(clients.id, quotes.clientId)).where(eq(quotes.id, quoteId));
+  return Boolean(found?.document);
 }

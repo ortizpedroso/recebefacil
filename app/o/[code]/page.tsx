@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PayFrame } from "@/components/pay-frame";
 import { QuoteAdjust } from "@/components/quote-adjust";
 import { QuoteApprove } from "@/components/quote-approve";
+import { QuoteDocument } from "@/components/quote-document";
 import { buttonClass, money } from "@/components/ui";
 import Link from "next/link";
 import { formatDateBR, todayIn } from "@/lib/dates";
@@ -12,7 +13,7 @@ import { logoVersion } from "@/lib/logo";
 import { requestOrigin } from "@/lib/pay-link";
 import { PAYMENT_LABEL, chosenLines, paymentPlan, paymentSentence, totalOf, type PaymentKind } from "@/lib/quote";
 import { moneyStatement } from "@/lib/quote-notify";
-import { loadQuote, quoteOrganization } from "@/lib/quotes";
+import { clientHasDocument, loadQuote, quoteOrganization } from "@/lib/quotes";
 import { charges, organizations } from "@/lib/schema";
 import { isOpen } from "@/lib/status";
 import { shareMetadata } from "@/lib/share-metadata";
@@ -114,6 +115,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
             Pagar agora
           </Link>
         ) : null}
+        {(await clientHasDocument(db, quote.id)) ? null : <QuoteDocument code={code} />}
       </>,
     );
   }

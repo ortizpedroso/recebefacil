@@ -1,4 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { NewSale } from "@/components/new-sale";
 import { Title } from "@/components/ui";
@@ -21,6 +22,13 @@ export default async function NovaVendaPage({ searchParams }: { searchParams: Pr
   return (
     <div>
       <Title hint="Para quem, o quê e como vai receber. O link sai pronto para o WhatsApp.">Cobrar</Title>
+      <p className="-mt-3 mb-4 text-sm text-slate-600">
+        Ainda vai combinar o serviço?{" "}
+        <Link href="/orcamentos/novo" className="font-semibold text-teal-700 hover:underline">
+          Envie um orçamento
+        </Link>
+        . O cliente aprova pelo link e a venda nasce na aprovação.
+      </p>
       <NewSale
         today={todayIn(org.timezone)}
         initialClientId={cliente ?? ""}

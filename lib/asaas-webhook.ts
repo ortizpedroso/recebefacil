@@ -7,6 +7,7 @@ import { logError, logWarning } from "./log";
 import { notePlatformEntry } from "./platform-revenue";
 import { checkWebhookToken, loadPlatformSettings, platformClientFor } from "./platform-settings";
 import { asaasWebhookEvents } from "./schema";
+import { sendQuoteMails } from "./quote-notify";
 import { sendWelcome } from "./welcome";
 import { settlePlanPrice } from "./subscription";
 import { subscriptionRoute } from "./subscription-webhook";
@@ -128,7 +129,19 @@ async function readCapped(request: Request, max: number): Promise<string | null>
   return Buffer.concat(chunks).toString("utf8");
 }
 
-export type WebhookDeps = { db: DB; fetch?: typeof fetch; now?: Date };
+export type WebhookDeps = { db: DB; fetch?: typeof fetch; now?: Date; quoteMails?: (db: DB) => Promise<unknown> };
+
+const QUOTE_MAIL_WAIT_MS = 4000;
+
+// Quem pagou uma cobrança de orçamento recebe a confirmação já, sem esperar o agendador. O Asaas não espera e-mail: passado o prazo a resposta sai, e o que falhar o agendador tenta de novo.
+async function quoteMailsQuietly(db: DB, deps: WebhookDeps) {
+  try {
+    const wait = new Promise<void>((resolve) => setTimeout(resolve, QUOTE_MAIL_WAIT_MS).unref());
+    await Promise.race([(deps.quoteMails ?? ((target: DB) => sendQuoteMails(target, { now: deps.now })))(db), wait]);
+  } catch (error) {
+    logWarning("orcamento.email", error);
+  }
+}
 
 // Ordem de defesa: token (sem ler o corpo), tamanho, formato, duplicidade. O evento só é gravado junto com o efeito dele, na mesma transação.
 export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): Promise<Response> {
@@ -208,6 +221,7 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
       await settlePlanPriceQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
       await welcomeQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
     }
+    if (outcome === "ok" && paymentEvent?.effect === "settle" && route.prefix === null) await quoteMailsQuietly(db, deps);
     return reply(200, { status: outcome });
   } catch (error) {
     // A transação desfeita leva o registro do evento junto, então o Asaas reenvia e o evento é processado do zero.
