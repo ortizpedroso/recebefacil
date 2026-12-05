@@ -6,13 +6,15 @@ import { useState, useTransition } from "react";
 import { saveQuoteAction } from "@/app/actions";
 import { LINE_KINDS, LINE_LABEL, PAYMENT_KINDS, PAYMENT_LABEL, type LineKind, type PaymentKind } from "@/lib/quote";
 import { cents, formatBRL, parseReais } from "@/lib/money";
-import { maskMoney } from "@/lib/masks";
+import { maskMoney, maskPhone } from "@/lib/masks";
 import { FormError } from "./dialog";
 import { buttonClass, Field, inputClass, secondaryButtonClass, smallButtonClass } from "./ui";
 
 export type QuoteFormLine = { key: string; catalogItemId: string | null; description: string; includes: string; kind: LineKind; quantity: string; unit: string; removable: boolean };
 export type QuoteFormValues = {
   clientId: string;
+  contactLabel: string;
+  contactPhone: string;
   quotedOn: string;
   validUntil: string;
   serviceStart: string;
@@ -67,9 +69,9 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
       }}
     >
       <section className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
-        <Field label="Cliente">
-          <select className={inputClass} value={values.clientId} onChange={(event) => set("clientId", event.target.value)} required>
-            <option value="">Escolha o cliente</option>
+        <Field label="Cliente" hint={values.clientId ? "" : "Avulso: não precisa cadastrar. O cadastro nasce quando a pessoa aprovar."}>
+          <select className={inputClass} value={values.clientId} onChange={(event) => set("clientId", event.target.value)}>
+            <option value="">Avulso, ainda sem cadastro</option>
             {clients.map((client) => (
               <option key={client.id} value={client.id}>
                 {client.name}
@@ -77,6 +79,16 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
             ))}
           </select>
         </Field>
+        {values.clientId ? null : (
+          <>
+            <Field label="Quem é (opcional)" hint="Só para você achar na lista. Ex.: Maria do Instagram.">
+              <input className={inputClass} maxLength={80} value={values.contactLabel} onChange={(event) => set("contactLabel", event.target.value)} />
+            </Field>
+            <Field label="WhatsApp (opcional)" hint="Se você já tem, o botão de enviar abre a conversa.">
+              <input className={inputClass} inputMode="tel" autoComplete="off" value={values.contactPhone} onChange={(event) => set("contactPhone", maskPhone(event.target.value))} />
+            </Field>
+          </>
+        )}
         <Field label="Válido até" hint="Depois disso o cliente não aprova mais.">
           <input type="date" className={inputClass} value={values.validUntil} onChange={(event) => set("validUntil", event.target.value)} required />
         </Field>

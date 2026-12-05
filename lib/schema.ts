@@ -185,7 +185,10 @@ export const quotes = pgTable(
     id: text("id").primaryKey(),
     organizationId: text("organization_id").notNull(),
     code: text("code").notNull(),
-    clientId: text("client_id").notNull(),
+    // Orçamento avulso: sem cliente cadastrado até o cliente aprovar. Antes disso só há um nome e um WhatsApp para o profissional se achar.
+    clientId: text("client_id"),
+    contactLabel: text("contact_label").notNull().default(""),
+    contactPhone: text("contact_phone").notNull().default(""),
     status: text("status").$type<QuoteStatus>().notNull(),
     quotedOn: text("quoted_on").notNull(),
     validUntil: text("valid_until").notNull(),

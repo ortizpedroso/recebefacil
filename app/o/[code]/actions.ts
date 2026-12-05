@@ -23,14 +23,14 @@ function quoteIdOf(code: string) {
 export type ApproveResult = { ok: true; payHref: string | null; sentence: string; totalCents: number } | { ok: false; error: string };
 
 // Endereço público: o link assinado vale para aquele orçamento e mais nada. O preço nunca vem daqui, só os itens marcados.
-export async function approveQuoteAction(code: string, chosenIds: string[], name: string): Promise<ApproveResult> {
+export async function approveQuoteAction(code: string, chosenIds: string[], name: string, contact?: { phone: string; email: string }): Promise<ApproveResult> {
   const id = quoteIdOf(code);
   if (!id) return { ok: false, error: "Este link de orçamento não é válido." };
   try {
     const db = await getDb();
     const organization = await quoteOrganization(db, id);
     const agent = (await headers()).get("user-agent") ?? "";
-    const result = await approveQuote(db, id, { chosenIds, name: acceptedName(name), ip: (await clientIp()) ?? "", agent, today: todayIn(organization.timezone) });
+    const result = await approveQuote(db, id, { chosenIds, name: acceptedName(name), contact, ip: (await clientIp()) ?? "", agent, today: todayIn(organization.timezone) });
     // O cliente aprovou: segue direto para pagar o que vence agora. Se nada vence agora, só recebe o combinado.
     let payHref: string | null = null;
     if (result.plan.dueNowCents > 0) {

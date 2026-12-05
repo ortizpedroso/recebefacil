@@ -21,7 +21,7 @@ async function approved(kind: PaymentKind, email = "ana@cliente.com") {
   const client = await addClient(db, org, "Ana Souza");
   await db.update(clients).set({ email }).where(eq(clients.id, client));
   await saveEmailForm(db, { host: "smtp.hostinger.com", port: "465", user: "nao-responda@loja.com.br", password: "senha", fromName: "RecebeFácil" }, "dono");
-  const id = await createQuote(db, org, { clientId: client, quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "2026-12-20", serviceEnd: "2026-12-20", paymentKind: kind, notIncluded: "", notes: "", lines: [line("Instalação", 100_000), line("Material", 50_000, "material")] });
+  const id = await createQuote(db, org, { clientId: client, contactLabel: "", contactPhone: "", quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "2026-12-20", serviceEnd: "2026-12-20", paymentKind: kind, notIncluded: "", notes: "", lines: [line("Instalação", 100_000), line("Material", 50_000, "material")] });
   await sendQuote(db, { id: org, viewerKey: "test:org-n", timezone: "America/Sao_Paulo" }, id);
   const result = await approveQuote(db, id, { chosenIds: [], name: "Ana Souza", ip: "1.1.1.1", agent: "x", today: TODAY });
   const sent: { to: string; subject: string; text: string; html?: string }[] = [];

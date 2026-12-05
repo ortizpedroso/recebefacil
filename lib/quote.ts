@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { formatDateBR, shiftDays } from "./dates";
 import { DomainError } from "./errors";
+import { onlyDigits } from "./masks";
 import { formatBRL, cents } from "./money";
 
 export const QUOTE_STATUSES = ["rascunho", "enviado", "aprovado", "recusado", "cancelado"] as const;
@@ -43,6 +44,8 @@ export const defaultValidUntil = (quotedOn: string) => shiftDays(quotedOn, DEFAU
 export type LineInput = { catalogItemId: string | null; description: string; includes: string; kind: LineKind; quantity: number; unitCents: number; removable: boolean };
 export type QuoteInput = {
   clientId: string;
+  contactLabel: string;
+  contactPhone: string;
   quotedOn: string;
   validUntil: string;
   serviceStart: string;
@@ -57,6 +60,11 @@ export type QuoteLine = { id: string; description: string; includes: string; kin
 
 const MAX_LINES = 40;
 const MAX_TOTAL_CENTS = 2_000_000_000;
+
+export const isPhone = (value: string) => {
+  const digits = onlyDigits(value).length;
+  return digits >= 10 && digits <= 13;
+};
 
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
@@ -74,7 +82,10 @@ export function subtotals(lines: readonly (QuoteLine | LineInput)[]): Record<Lin
 }
 
 export function validateQuote(input: QuoteInput): QuoteInput {
-  if (!input.clientId) throw new DomainError("Escolha o cliente.");
+  const contactLabel = input.contactLabel.trim();
+  if (contactLabel.length > 80) throw new DomainError("O nome do contato aceita até 80 caracteres.");
+  const contactPhone = input.contactPhone.trim();
+  if (contactPhone && !isPhone(contactPhone)) throw new DomainError("WhatsApp inválido. Informe o DDD e o número.");
   if (!isDate(input.quotedOn)) throw new DomainError("Informe a data do orçamento.");
   if (!isDate(input.validUntil) || input.validUntil < input.quotedOn) throw new DomainError("A validade não pode ser antes da data do orçamento.");
   for (const date of [input.serviceStart, input.serviceEnd]) {
@@ -95,7 +106,7 @@ export function validateQuote(input: QuoteInput): QuoteInput {
     return { ...line, description, includes: line.includes.trim() };
   });
   if (totalOf(lines) > MAX_TOTAL_CENTS) throw new DomainError("O total do orçamento passa do limite.");
-  return { ...input, lines, notIncluded: input.notIncluded.trim(), notes: input.notes.trim() };
+  return { ...input, contactLabel: input.clientId ? "" : contactLabel, contactPhone: input.clientId ? "" : contactPhone, lines, notIncluded: input.notIncluded.trim(), notes: input.notes.trim() };
 }
 
 // Itens que o cliente leva: os obrigatórios mais os opcionais que ele deixou marcados.

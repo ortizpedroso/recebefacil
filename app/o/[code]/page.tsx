@@ -73,6 +73,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
     </section>
   );
   const first = quote.clientName.split(" ")[0];
+  const greet = (text: string) => (first ? `${first}, ${text}` : text.charAt(0).toUpperCase() + text.slice(1));
 
   if (quote.status === "aprovado") {
     const kept = quote.lines.filter((line) => line.chosen);
@@ -85,7 +86,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
       laterOn = paymentPlan(quote.paymentKind, quote.totalCents, quote.decidedAt?.slice(0, 10) ?? today, quote.serviceStart, quote.serviceEnd).dueLaterOn;
     } catch {}
     return frame(
-      `${first}, este orçamento foi aprovado por ${quote.acceptedName}.`,
+      greet(`este orçamento foi aprovado por ${quote.acceptedName}.`),
       <>
         <section className="space-y-2 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">O que foi contratado</h2>
@@ -118,7 +119,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
 
   if (quote.display !== "enviado") {
     const message = quote.display === "vencido" ? "Este orçamento venceu. Peça um novo ao profissional." : quote.status === "recusado" ? "Este orçamento foi recusado." : "Este orçamento foi cancelado.";
-    return frame(`Olá, ${first}.`, <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">{message}</section>);
+    return frame(first ? `Olá, ${first}.` : "Olá.", <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">{message}</section>);
   }
 
   // O texto do combinado para cada total possível, calculado aqui para o cliente ver o que muda ao desmarcar um item.
@@ -133,10 +134,10 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
     } catch {}
   }
   return frame(
-    `${first}, confira o orçamento e aprove.`,
+    greet("confira o orçamento e aprove."),
     <>
       {dates}
-      <QuoteApprove code={code} lines={quote.lines.map(({ chosen: _chosen, ...line }) => line)} sentenceFor={sentenceFor} />
+      <QuoteApprove code={code} needsContact={quote.clientId === null} phoneHint={quote.contactPhone} lines={quote.lines.map(({ chosen: _chosen, ...line }) => line)} sentenceFor={sentenceFor} />
       {terms}
     </>,
   );

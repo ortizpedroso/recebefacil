@@ -16,7 +16,7 @@ export default async function NovoOrcamentoPage() {
   return (
     <div>
       <Title hint="Diga o que está incluído e como o cliente paga. Ele aprova pelo link.">Novo orçamento</Title>
-      <QuoteForm clients={people} initial={{ clientId: "", quotedOn: today, validUntil: defaultValidUntil(today), serviceStart: "", serviceEnd: "", paymentKind: "antecipado", notIncluded: "", notes: "", lines: [] }} />
+      <QuoteForm clients={people} initial={{ clientId: "", contactLabel: "", contactPhone: "", quotedOn: today, validUntil: defaultValidUntil(today), serviceStart: "", serviceEnd: "", paymentKind: "antecipado", notIncluded: "", notes: "", lines: [] }} />
     </div>
   );
 }

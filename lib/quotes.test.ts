@@ -4,7 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { DomainError } from "./errors";
 import { approveQuote, cancelQuote, createQuote, declineQuote, duplicateQuote, listQuotes, loadQuote, markViewed, sendQuote, updateQuote } from "./quotes";
 import type { LineInput, PaymentKind, QuoteInput } from "./quote";
-import { charges, quotes, sales } from "./schema";
+import { charges, clients, quotes, sales } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 
 const TODAY = "2026-12-05";
@@ -13,7 +13,7 @@ const pipe: LineInput = { catalogItemId: null, description: "Tubulação de cobr
 const support: LineInput = { catalogItemId: null, description: "Suporte reforçado", includes: "", kind: "material", quantity: 1, unitCents: 10_000, removable: true };
 
 function quoteInput(clientId: string, paymentKind: PaymentKind, overrides: Partial<QuoteInput> = {}): QuoteInput {
-  return { clientId, quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "2026-12-20", serviceEnd: "2026-12-20", paymentKind, notIncluded: "Obra civil", notes: "", lines: [labor, pipe, support], ...overrides };
+  return { clientId, contactLabel: "", contactPhone: "", quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "2026-12-20", serviceEnd: "2026-12-20", paymentKind, notIncluded: "Obra civil", notes: "", lines: [labor, pipe, support], ...overrides };
 }
 
 async function setup() {
@@ -137,4 +137,94 @@ test("a lista conta enviados, vistos, aprovados e quem já pagou, e outra empres
   assert.equal((await listQuotes(db, org, TODAY)).counters.paid, 1);
   await addOrganization(db, "org-other");
   assert.equal((await listQuotes(db, "org-other", TODAY)).rows.length, 0);
+});
+
+const guest = { phone: "(11) 98877-1020", email: "maria@exemplo.com.br" };
+
+async function sentGuest(overrides: Partial<QuoteInput> = {}) {
+  const db = await testDatabase();
+  const org = await addOrganization(db, "org-avulso");
+  const id = await createQuote(db, org, quoteInput("", "antecipado", { contactLabel: "Maria do Instagram", ...overrides }));
+  await sendQuote(db, { id: org, viewerKey: `test:${org}`, timezone: "America/Sao_Paulo" }, id);
+  return { db, org, id, all: (await loadQuote(db, id, TODAY))!.lines.map((line) => line.id) };
+}
+
+const clientsOf = (db: Awaited<ReturnType<typeof setup>>["db"], org: string) => db.select().from(clients).where(eq(clients.organizationId, org));
+
+test("avulso: o orçamento nasce e circula sem nenhum cliente cadastrado", async () => {
+  const { db, org, id } = await sentGuest();
+  const view = (await loadQuote(db, id, TODAY))!;
+  assert.equal(view.clientId, null);
+  assert.equal(view.clientName, "Maria do Instagram");
+  assert.equal((await clientsOf(db, org)).length, 0);
+  const { rows } = await listQuotes(db, org, TODAY);
+  assert.equal(rows[0].clientName, "Maria do Instagram");
+});
+
+test("avulso: sem nome nem WhatsApp também vale, e a lista mostra Cliente avulso", async () => {
+  const { db, org } = await sentGuest({ contactLabel: "" });
+  assert.equal((await listQuotes(db, org, TODAY)).rows[0].clientName, "Cliente avulso");
+});
+
+test("avulso: aprovar cria o cadastro com o que a pessoa informou e a venda no nome dele", async () => {
+  const { db, org, id, all } = await sentGuest();
+  const result = await approveQuote(db, id, { chosenIds: all, name: "Maria Souza", contact: guest, ip: "1.1.1.1", agent: "x", today: TODAY });
+  const [created] = await clientsOf(db, org);
+  assert.equal(created.name, "Maria Souza");
+  assert.equal(created.email, guest.email);
+  assert.equal(created.whatsapp, guest.phone);
+  assert.equal(created.document, "");
+  const [sale] = await db.select().from(sales).where(eq(sales.id, result.saleId));
+  assert.equal(sale.clientId, created.id);
+  const [row] = await db.select().from(quotes).where(eq(quotes.id, id));
+  assert.equal(row.clientId, created.id);
+  assert.equal((await loadQuote(db, id, TODAY))!.clientName, "Maria Souza");
+});
+
+test("avulso: sem WhatsApp ou e-mail válido a aprovação não acontece e nada é cadastrado", async () => {
+  const { db, org, id, all } = await sentGuest();
+  const base = { chosenIds: all, name: "Maria Souza", ip: "", agent: "", today: TODAY };
+  await assert.rejects(() => approveQuote(db, id, base), /WhatsApp/);
+  await assert.rejects(() => approveQuote(db, id, { ...base, contact: { phone: "123", email: guest.email } }), /WhatsApp/);
+  await assert.rejects(() => approveQuote(db, id, { ...base, contact: { phone: guest.phone, email: "maria" } }), /e-mail/);
+  assert.equal((await clientsOf(db, org)).length, 0);
+  assert.equal((await db.select().from(quotes).where(eq(quotes.id, id)))[0].status, "enviado");
+});
+
+test("avulso: aprovar duas vezes não cadastra duas vezes", async () => {
+  const { db, org, id, all } = await sentGuest();
+  const input = { chosenIds: all, name: "Maria Souza", contact: guest, ip: "", agent: "", today: TODAY };
+  const first = await approveQuote(db, id, input);
+  const second = await approveQuote(db, id, input);
+  assert.equal(second.already, true);
+  assert.equal(second.saleId, first.saleId);
+  assert.equal((await clientsOf(db, org)).length, 1);
+});
+
+test("avulso: quem já é cliente com o mesmo e-mail e WhatsApp é reaproveitado, e só um dos dois não basta", async () => {
+  const { db, org, id, all } = await sentGuest();
+  const known = await addClient(db, org, "Maria Souza");
+  await db.update(clients).set({ email: guest.email, whatsapp: "11988771020" }).where(eq(clients.id, known));
+  await approveQuote(db, id, { chosenIds: all, name: "Maria S.", contact: guest, ip: "", agent: "", today: TODAY });
+  assert.equal((await clientsOf(db, org)).length, 1);
+  assert.equal((await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId, known);
+
+  const other = await sentGuest();
+  const stranger = await addClient(other.db, other.org, "Outra Pessoa");
+  await other.db.update(clients).set({ email: guest.email, whatsapp: "11911112222" }).where(eq(clients.id, stranger));
+  await approveQuote(other.db, other.id, { chosenIds: other.all, name: "Maria Souza", contact: guest, ip: "", agent: "", today: TODAY });
+  assert.equal((await clientsOf(other.db, other.org)).length, 2);
+});
+
+test("avulso: duplicar leva o nome e o WhatsApp, e editar o rascunho troca para um cliente cadastrado", async () => {
+  const db = await testDatabase();
+  const org = await addOrganization(db, "org-dup");
+  const id = await createQuote(db, org, quoteInput("", "antecipado", { contactLabel: "Maria", contactPhone: "(11) 98877-1020" }));
+  const copy = await duplicateQuote(db, org, id, TODAY);
+  const view = (await loadQuote(db, copy, TODAY))!;
+  assert.deepEqual([view.clientId, view.clientName, view.contactPhone], [null, "Maria", "(11) 98877-1020"]);
+  const client = await addClient(db, org, "Ana");
+  await updateQuote(db, org, id, quoteInput(client, "antecipado"));
+  const registered = (await loadQuote(db, id, TODAY))!;
+  assert.deepEqual([registered.clientId, registered.contactPhone], [client, ""]);
 });

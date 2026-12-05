@@ -22,7 +22,9 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
         quoteId={id}
         clients={people}
         initial={{
-          clientId: quote.clientId,
+          clientId: quote.clientId ?? "",
+          contactLabel: quote.clientId ? "" : quote.clientName,
+          contactPhone: quote.contactPhone,
           quotedOn: quote.quotedOn,
           validUntil: quote.validUntil,
           serviceStart: quote.serviceStart,
