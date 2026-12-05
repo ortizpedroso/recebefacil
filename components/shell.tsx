@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, Home, Inbox, Globe, LogIn, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
+import { AlertTriangle, BadgeCheck, BarChart3, Bell, ChevronDown, FileText, Home, Inbox, Globe, LogIn, LogOut, Package, Plus, Receipt, Search, Settings, ShoppingCart, UserCheck, Users, Wallet, X } from "lucide-react";
 import { signOutAction } from "@/app/entrar/actions";
 import { normalize } from "@/lib/text";
 import { VerifyBanner } from "./verify-banner";
@@ -13,6 +13,7 @@ const mainNav = [
   { href: "/", label: "Início", icon: Home },
   { href: "/receber", label: "A receber", icon: Wallet },
   { href: "/vendas", label: "Vendas", icon: ShoppingCart },
+  { href: "/orcamentos", label: "Orçamentos", icon: FileText },
   { href: "/recibos", label: "Recibos", icon: Receipt },
   { href: "/clientes", label: "Clientes", icon: Users },
   { href: "/leads", label: "Interessados", icon: Inbox },
@@ -36,6 +37,7 @@ const ROUTE_LABELS: [string, string][] = [
   ["/assinatura", "Plano"],
   ["/receber", "A receber"],
   ["/vendas", "Vendas"],
+  ["/orcamentos", "Orçamentos"],
   ["/clientes", "Clientes"],
   ["/leads", "Interessados"],
   ["/produtos", "Produtos e serviços"],

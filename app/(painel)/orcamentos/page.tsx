@@ -1,0 +1,58 @@
+import Link from "next/link";
+import { Avatar, buttonClass, Empty, money, Pill, Title } from "@/components/ui";
+import { formatDateBR, todayIn } from "@/lib/dates";
+import { quoteBadge } from "@/lib/labels";
+import { listQuotes } from "@/lib/quotes";
+import { requireSession } from "@/lib/session";
+
+export default async function OrcamentosPage() {
+  const { db, org } = await requireSession();
+  const { rows, counters } = await listQuotes(db, org.id, todayIn(org.timezone));
+  const stats = [
+    { label: "Enviados", value: counters.sent },
+    { label: "Vistos", value: counters.viewed },
+    { label: "Aprovados", value: counters.approved },
+    { label: "Já pagaram", value: counters.paid },
+  ];
+  return (
+    <div className="space-y-4">
+      <Title hint={rows.length === 0 ? "Nenhum orçamento ainda." : `${rows.length} orçamento${rows.length === 1 ? "" : "s"}`} action={<Link href="/orcamentos/novo" className={buttonClass}>+ Orçamento</Link>}>
+        Orçamentos
+      </Title>
+      {rows.length === 0 ? (
+        <Empty title="Você ainda não fez nenhum orçamento" action={{ href: "/orcamentos/novo", label: "Fazer o primeiro orçamento" }}>
+          O cliente recebe um link, vê o que está incluído, tira o que não quer e aprova. Aprovado, vira venda e ele segue para pagar.
+        </Empty>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {stats.map((stat) => (
+              <div key={stat.label} className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                <p className="text-2xl font-bold tabular-nums text-slate-900">{stat.value}</p>
+                <p className="text-[13px] text-slate-500">{stat.label}</p>
+              </div>
+            ))}
+          </div>
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
+            {rows.map((row) => (
+              <Link key={row.id} href={`/orcamentos/${row.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-slate-50 sm:flex-nowrap">
+                <Avatar name={row.clientName} className="h-9 w-9 text-xs sm:h-10 sm:w-10 sm:text-sm" />
+                <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-auto">
+                  <span className="block truncate font-semibold text-slate-900">{row.clientName}</span>
+                  <span className="block truncate text-[13px] text-slate-500">
+                    {row.code} · {formatDateBR(row.quotedOn)} · válido até {formatDateBR(row.validUntil)}
+                    {row.viewed ? " · visto" : ""}
+                  </span>
+                </div>
+                <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
+                  <Pill badge={quoteBadge(row.status)} />
+                  <span className="min-w-24 text-right text-sm font-semibold tabular-nums text-slate-900">{money(row.totalCents)}</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

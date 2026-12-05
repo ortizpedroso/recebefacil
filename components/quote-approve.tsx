@@ -1,0 +1,127 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState, useTransition } from "react";
+import { approveQuoteAction, declineQuoteAction, viewQuoteAction } from "@/app/o/[code]/actions";
+import { LINE_LABEL, type LineKind } from "@/lib/quote";
+import { cents, formatBRL } from "@/lib/money";
+import { FormError } from "./dialog";
+import { buttonClass, Field, inputClass, secondaryButtonClass } from "./ui";
+
+export type PublicLine = { id: string; description: string; includes: string; kind: LineKind; quantity: number; unitCents: number; removable: boolean };
+
+const brl = (value: number) => formatBRL(cents(value));
+
+// Tela de decisão do cliente. O total aqui é só para mostrar: quem fixa o preço é o servidor, a partir dos itens marcados.
+export function QuoteApprove({ code, lines, sentenceFor }: { code: string; lines: PublicLine[]; sentenceFor: Record<string, string> }) {
+  const [kept, setKept] = useState(() => new Set(lines.map((line) => line.id)));
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ payHref: string | null; sentence: string; totalCents: number } | null>(null);
+  const [declined, setDeclined] = useState(false);
+  const [pending, start] = useTransition();
+  useEffect(() => {
+    void viewQuoteAction(code);
+  }, [code]);
+  const total = lines.filter((line) => !line.removable || kept.has(line.id)).reduce((sum, line) => sum + line.quantity * line.unitCents, 0);
+  const sentence = sentenceFor[String(total)] ?? "";
+  if (declined) return <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">Tudo bem. Avisamos o profissional que você recusou este orçamento.</section>;
+  if (done) {
+    return (
+      <section className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-5 text-center" aria-live="polite">
+        <h2 className="text-lg font-bold text-teal-900">Orçamento aprovado. Obrigado!</h2>
+        <p className="text-sm text-teal-900">Total {brl(done.totalCents)}</p>
+        <p className="text-sm text-teal-900">{done.sentence}</p>
+        {done.payHref ? (
+          <Link href={done.payHref} className={buttonClass}>
+            Pagar agora
+          </Link>
+        ) : null}
+      </section>
+    );
+  }
+  return (
+    <>
+      <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-bold text-slate-900">O que está incluído</h2>
+        <ul className="divide-y divide-slate-100">
+          {lines.map((line) => {
+            const on = !line.removable || kept.has(line.id);
+            return (
+              <li key={line.id} className="py-3">
+                <label className={`flex items-start gap-3 ${line.removable ? "cursor-pointer" : ""}`}>
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-5 w-5 accent-teal-700"
+                    checked={on}
+                    disabled={!line.removable}
+                    aria-label={line.removable ? `Incluir ${line.description}` : `${line.description} (obrigatório)`}
+                    onChange={(event) =>
+                      setKept((current) => {
+                        const next = new Set(current);
+                        if (event.target.checked) next.add(line.id);
+                        else next.delete(line.id);
+                        return next;
+                      })
+                    }
+                  />
+                  <span className={`min-w-0 flex-1 ${on ? "" : "opacity-50"}`}>
+                    <span className="block font-semibold text-slate-900">{line.description}</span>
+                    {line.includes ? <span className="block text-[13px] text-slate-500">{line.includes}</span> : null}
+                    <span className="block text-xs text-slate-400">
+                      {LINE_LABEL[line.kind]}
+                      {line.removable ? " · opcional, desmarque se não quiser" : ""}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-sm font-semibold tabular-nums text-slate-900 ${on ? "" : "line-through opacity-50"}`}>{brl(line.quantity * line.unitCents)}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="flex justify-between border-t border-slate-100 pt-3 text-lg font-bold text-slate-900">
+          <span>Total</span>
+          <span className="tabular-nums">{brl(total)}</span>
+        </p>
+        {sentence ? <p className="text-sm text-slate-600">{sentence}</p> : null}
+      </section>
+      <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+        <Field label="Seu nome completo" hint="Vale como a sua aprovação.">
+          <input className={inputClass} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <FormError message={error} />
+        <button
+          type="button"
+          className={`${buttonClass} w-full`}
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              setError("");
+              const result = await approveQuoteAction(code, [...kept], name);
+              if (!result.ok) return setError(result.error);
+              setDone(result);
+            })
+          }
+        >
+          {pending ? "Aprovando…" : "Aprovar orçamento"}
+        </button>
+        <button
+          type="button"
+          className={`${secondaryButtonClass} w-full`}
+          disabled={pending}
+          onClick={() =>
+            confirm("Recusar este orçamento?") &&
+            start(async () => {
+              const result = await declineQuoteAction(code);
+              if (result.ok) setDeclined(true);
+              else setError(result.error ?? "Não foi possível concluir.");
+            })
+          }
+        >
+          Recusar
+        </button>
+        <p className="text-center text-xs text-slate-500">Ao aprovar, você concorda com o que está descrito acima. Guardamos seu nome, a data e o endereço de internet como registro do aceite.</p>
+      </section>
+    </>
+  );
+}

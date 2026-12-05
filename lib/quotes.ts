@@ -304,3 +304,9 @@ export async function approveQuote(db: DB, quoteId: string, input: ApproveInput)
     return { saleId, plan, sentence: paymentSentence(plan), totalCents: total, already: false };
   });
 }
+
+export async function quoteOrganization(db: DB, quoteId: string): Promise<{ id: string; timezone: string }> {
+  const [found] = await db.select({ id: organizations.id, timezone: organizations.timezone }).from(quotes).innerJoin(organizations, eq(organizations.id, quotes.organizationId)).where(eq(quotes.id, quoteId));
+  if (!found) throw new DomainError("Orçamento não encontrado.");
+  return found;
+}

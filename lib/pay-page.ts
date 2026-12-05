@@ -11,7 +11,7 @@ import { lateCharges } from "./late";
 import { cents, formatBRL } from "./money";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
-import { catalogImages, catalogItems, charges, clients, contracts, organizations, recurrences, saleItems } from "./schema";
+import { catalogImages, catalogItems, charges, clients, contracts, organizations, quotes, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
 import { readShortCode, shortCode, type ShortTarget } from "./short-link";
 
@@ -176,6 +176,10 @@ export function shortCodeOfToken(token: string): string | null {
 
 export async function organizationOfTarget(db: DB, target: ShortTarget): Promise<string | null> {
   if (target.kind === "product") return (await findLinkProduct(db, target.id))?.organizationId ?? null;
+  if (target.kind === "quote") {
+    const [quote] = await db.select({ organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, target.id));
+    return quote?.organizationId ?? null;
+  }
   const [charge] = await db.select({ organizationId: charges.organizationId }).from(charges).where(eq(charges.id, target.id));
   return charge?.organizationId ?? null;
 }

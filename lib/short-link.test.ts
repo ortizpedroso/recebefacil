@@ -34,3 +34,11 @@ test("id que não é UUID não gera código curto", () => {
   assert.equal(shortCode({ kind: "charge", id: "ch-1" }, SECRET), null);
   assert.equal(shortCode({ kind: "product", id: randomUUID().toUpperCase() }, SECRET), null);
 });
+
+test("o código do orçamento volta como orçamento e não vale como cobrança", () => {
+  const id = randomUUID();
+  const code = shortCode({ kind: "quote", id }, SECRET)!;
+  assert.equal(code[0], "q");
+  assert.deepEqual(readShortCode(code, SECRET), { kind: "quote", id });
+  assert.equal(readShortCode(`c${code.slice(1)}`, SECRET), null);
+});

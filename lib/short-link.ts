@@ -1,10 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { masterSecret, signToken } from "./secret";
 
-export type ShortTarget = { kind: "charge" | "product"; id: string };
+export type ShortTarget = { kind: "charge" | "product" | "quote"; id: string };
 
-const PREFIX = { charge: "c", product: "p" } as const;
-const KIND_OF: Record<string, ShortTarget["kind"]> = { c: "charge", p: "product" };
+const PREFIX = { charge: "c", product: "p", quote: "q" } as const;
+const KIND_OF: Record<string, ShortTarget["kind"]> = { c: "charge", p: "product", q: "quote" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAC_BYTES = 6;
 const BODY_LENGTH = 22;
@@ -41,4 +41,11 @@ export function readShortCode(code: string, secret: string = masterSecret()): Sh
 export function chargeLink(origin: string, chargeId: string): string {
   const code = shortCode({ kind: "charge", id: chargeId });
   return code ? `${origin}/p/${code}` : `${origin}/pagar/${signToken(chargeId)}`;
+}
+
+// O link do orçamento só existe para ids gerados pelo sistema (UUID), então não tem fallback longo.
+export function quoteLink(origin: string, quoteId: string): string {
+  const code = shortCode({ kind: "quote", id: quoteId });
+  if (!code) throw new Error("Orçamento com id inválido.");
+  return `${origin}/o/${code}`;
 }
