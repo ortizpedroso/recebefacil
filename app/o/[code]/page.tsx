@@ -10,6 +10,7 @@ import { getDb } from "@/lib/db";
 import { logoVersion } from "@/lib/logo";
 import { requestOrigin } from "@/lib/pay-link";
 import { PAYMENT_LABEL, chosenLines, paymentPlan, paymentSentence, totalOf, type PaymentKind } from "@/lib/quote";
+import { moneyStatement } from "@/lib/quote-notify";
 import { loadQuote, quoteOrganization } from "@/lib/quotes";
 import { charges, organizations } from "@/lib/schema";
 import { isOpen } from "@/lib/status";
@@ -75,9 +76,14 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
 
   if (quote.status === "aprovado") {
     const kept = quote.lines.filter((line) => line.chosen);
-    const [open] = quote.saleId
-      ? (await db.select().from(charges).where(and(eq(charges.organizationId, org.id), eq(charges.saleId, quote.saleId))).orderBy(asc(charges.dueOn), asc(charges.amountCents))).filter((charge) => isOpen({ status: charge.status, amountCents: charge.amountCents, paidCents: charge.paidCents }))
-      : [];
+    const saleCharges = quote.saleId ? await db.select().from(charges).where(and(eq(charges.organizationId, org.id), eq(charges.saleId, quote.saleId))).orderBy(asc(charges.dueOn), asc(charges.amountCents)) : [];
+    const live = saleCharges.filter((charge) => charge.status !== "cancelada");
+    const open = live.find((charge) => isOpen({ status: charge.status, amountCents: charge.amountCents, paidCents: charge.paidCents }));
+    const paid = live.reduce((sum, charge) => sum + charge.paidCents, 0);
+    let laterOn: string | null = null;
+    try {
+      laterOn = paymentPlan(quote.paymentKind, quote.totalCents, quote.decidedAt?.slice(0, 10) ?? today, quote.serviceStart, quote.serviceEnd).dueLaterOn;
+    } catch {}
     return frame(
       `${first}, este orçamento foi aprovado por ${quote.acceptedName}.`,
       <>
@@ -99,6 +105,7 @@ export default async function OrcamentoPublicoPage({ params }: { params: Promise
             <span className="tabular-nums">{money(quote.totalCents)}</span>
           </p>
         </section>
+        <section className={`rounded-xl border p-4 text-sm font-semibold ${paid >= quote.totalCents ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>{moneyStatement({ totalCents: quote.totalCents, paidCents: paid, laterOn })}</section>
         {terms}
         {open && open.dueOn <= today ? (
           <Link href={chargeLink(await requestOrigin(), open.id)} className={`${buttonClass} w-full`}>

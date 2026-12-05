@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { QuoteActions } from "@/components/quote-actions";
 import { Avatar, Card, money, Pill } from "@/components/ui";
@@ -8,7 +8,8 @@ import { quoteBadge } from "@/lib/labels";
 import { requestOrigin } from "@/lib/pay-link";
 import { LINE_LABEL, PAYMENT_LABEL, paymentPlan, paymentSentence, subtotals, type LineKind } from "@/lib/quote";
 import { loadQuote } from "@/lib/quotes";
-import { clients } from "@/lib/schema";
+import { moneyStatement } from "@/lib/quote-notify";
+import { charges, clients } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { quoteLink } from "@/lib/short-link";
 
@@ -23,6 +24,17 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const first = quote.clientName.split(" ")[0];
   const whatsapp = client?.phone ? whatsAppHref(client.phone, `Olá, ${first}! Segue o orçamento ${quote.code} de ${quote.companyName}. Veja o que está incluído e aprove por aqui: ${link}`) : null;
   const totals = subtotals(quote.lines);
+  // Aprovado: o profissional pode mandar a confirmação pelo próprio WhatsApp, com o que já foi pago e o que falta.
+  let confirmWhatsapp: string | null = null;
+  if (quote.status === "aprovado" && quote.saleId && client?.phone) {
+    const rows = await db.select({ paid: charges.paidCents, status: charges.status }).from(charges).where(and(eq(charges.organizationId, org.id), eq(charges.saleId, quote.saleId)));
+    const paid = rows.filter((row) => row.status !== "cancelada").reduce((sum, row) => sum + row.paid, 0);
+    let laterOn: string | null = null;
+    try {
+      laterOn = paymentPlan(quote.paymentKind, quote.totalCents, quote.decidedAt?.slice(0, 10) ?? today, quote.serviceStart, quote.serviceEnd).dueLaterOn;
+    } catch {}
+    confirmWhatsapp = whatsAppHref(client.phone, `Olá, ${first}! Obrigado por contratar ${quote.companyName}. ${moneyStatement({ totalCents: quote.totalCents, paidCents: paid, laterOn })} Veja o que foi contratado: ${link}`);
+  }
   let sentence = "";
   try {
     sentence = paymentSentence(paymentPlan(quote.paymentKind, quote.totalCents, today, quote.serviceStart, quote.serviceEnd));
@@ -48,9 +60,17 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
       {quote.status === "aprovado" && quote.saleId ? (
         <Card className="border-teal-200 bg-teal-50">
           <p className="text-sm font-semibold text-teal-900">Aprovado por {quote.acceptedName}</p>
-          <Link href={`/vendas/${quote.saleId}`} className="text-sm font-semibold text-teal-800 underline">
-            Ver a venda e as cobranças
-          </Link>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <Link href={`/vendas/${quote.saleId}`} className="text-sm font-semibold text-teal-800 underline">
+              Ver a venda e as cobranças
+            </Link>
+            {confirmWhatsapp ? (
+              <a href={confirmWhatsapp} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-teal-800 underline">
+                Mandar a confirmação pelo WhatsApp
+              </a>
+            ) : null}
+          </div>
+          <p className="mt-1 text-[13px] text-teal-900">O cliente também recebe a confirmação por e-mail quando a primeira cobrança é paga, se tiver e-mail no cadastro.</p>
         </Card>
       ) : null}
       <Card>
