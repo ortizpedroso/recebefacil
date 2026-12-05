@@ -609,4 +609,6 @@ export const MIGRATION_STATEMENTS = [
   "alter table platform_settings add column if not exists meta_app_id text not null default ''",
   "alter table platform_settings add column if not exists meta_config_id text not null default ''",
   "alter table reminder_log add column if not exists via text not null default ''",
+  "alter table quotes add column if not exists confirmation_sent_at text",
+  "alter table quotes add column if not exists receipt_sent_at text",
 ];

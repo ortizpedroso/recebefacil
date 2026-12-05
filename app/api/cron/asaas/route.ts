@@ -2,6 +2,7 @@ import { reconcileAsaas } from "@/lib/asaas-settle";
 import { safeEqual } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { logWarning } from "@/lib/log";
+import { sendQuoteMails } from "@/lib/quote-notify";
 import { cronSecret } from "@/lib/secret";
 import { discountedSubscriptionOrgs, settlePlanPrice } from "@/lib/subscription";
 
@@ -21,5 +22,12 @@ export async function POST(request: Request) {
       logWarning("assinatura.preco", error);
     }
   }
-  return Response.json({ ...report, repriced });
+  // Confirmação e comprovante dos orçamentos aprovados. Falha aqui não pode derrubar a conciliação.
+  let quoteMails = { confirmations: 0, receipts: 0, failed: 0, skipped: 0 };
+  try {
+    quoteMails = await sendQuoteMails(db);
+  } catch (error) {
+    logWarning("orcamento.email", error);
+  }
+  return Response.json({ ...report, repriced, quoteMails });
 }

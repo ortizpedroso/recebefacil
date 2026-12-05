@@ -204,6 +204,9 @@ export const quotes = pgTable(
     acceptedAgent: text("accepted_agent").notNull().default(""),
     acceptedHash: text("accepted_hash").notNull().default(""),
     saleId: text("sale_id"),
+    // Cada e-mail ao cliente sai uma vez: a confirmação da contratação e o comprovante de quitação.
+    confirmationSentAt: text("confirmation_sent_at"),
+    receiptSentAt: text("receipt_sent_at"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
