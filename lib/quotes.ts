@@ -84,8 +84,8 @@ export async function updateQuote(db: DB, organizationId: string, quoteId: strin
     const database = tx as DB;
     const [row] = await database.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId))).for("update");
     if (!row) throw new DomainError("Orçamento não encontrado.");
-    const reissue = row.status === "enviado" && row.adjustmentAt !== null;
-    if (row.status !== "rascunho" && !reissue) throw new DomainError("Só dá para editar um rascunho ou um orçamento com ajuste pedido. Duplique este orçamento para mudar.");
+    const reissue = row.status === "enviado";
+    if (row.status !== "rascunho" && !reissue) throw new DomainError("Este orçamento já foi decidido e não pode mais ser editado. Duplique para fazer um novo.");
     if (reissue && input.validUntil < today) throw new DomainError("A validade já passou. Escolha uma data de hoje em diante para reenviar.");
     await database.delete(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId)));
     await database.insert(quoteItems).values(itemRows(organizationId, quoteId, input.lines));

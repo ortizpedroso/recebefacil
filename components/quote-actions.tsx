@@ -44,6 +44,11 @@ export function QuoteActions({ quoteId, status, link, whatsapp }: Props) {
             Revisar e reenviar
           </Link>
         ) : null}
+        {live && !adjusting ? (
+          <Link href={`/orcamentos/${quoteId}/editar`} className={secondaryButtonClass}>
+            Editar e reenviar
+          </Link>
+        ) : null}
         {editable || live ? (
           <>
             <CopyButton text={link} className={secondaryButtonClass} doneMessage="Link do orçamento copiado">
