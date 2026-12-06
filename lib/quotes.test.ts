@@ -44,13 +44,14 @@ test("o orçamento nasce rascunho com código e total, e só envia depois", asyn
   await assert.rejects(() => approveQuote(db, id, { chosenIds: [], name: "Ana Souza", ip: "", agent: "", today: TODAY }), DomainError);
 });
 
-test("só rascunho pode ser editado, e o conteúdo enviado fica travado", async () => {
+test("rascunho e enviado podem ser editados, e o enviado ganha uma versão nova", async () => {
   const { db, org, client } = await setup();
   const id = await createQuote(db, org, quoteInput(client, "antecipado"));
   await updateQuote(db, org, id, quoteInput(client, "antecipado", { lines: [labor] }));
   assert.equal((await loadQuote(db, id, TODAY))!.totalCents, 80_000);
   await sendQuote(db, { id: org, viewerKey: `test:${org}`, timezone: "America/Sao_Paulo" }, id);
-  await assert.rejects(() => updateQuote(db, org, id, quoteInput(client, "antecipado")), DomainError);
+  await updateQuote(db, org, id, quoteInput(client, "antecipado"), TODAY);
+  assert.equal((await loadQuote(db, id, TODAY))!.revision, 2);
 });
 
 test("antecipado: aprovar cria uma venda à vista com uma cobrança do total, e o total sai dos itens marcados", async () => {
@@ -271,10 +272,11 @@ test("ajuste: orçamento vencido pode pedir um novo, e reenviar com a validade v
   assert.equal((await loadQuote(db, id, later))!.display, "enviado");
 });
 
-test("depois de enviado sem ajuste pedido, o conteúdo continua travado", async () => {
-  const { db, org, id } = await sent("antecipado");
+test("depois de aprovado, o conteúdo fica travado", async () => {
+  const { db, org, id, all } = await sent("antecipado");
   const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
-  await assert.rejects(() => updateQuote(db, org, id, quoteInput(client, "antecipado")), DomainError);
+  await approveQuote(db, id, { chosenIds: all, name: "Ana Souza", ip: "", agent: "", today: TODAY });
+  await assert.rejects(() => updateQuote(db, org, id, quoteInput(client, "antecipado"), TODAY), DomainError);
 });
 
 test("CPF para a nota: depois de aprovar entra no cadastro, só se estiver vazio, e documento inválido é recusado", async () => {

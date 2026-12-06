@@ -107,3 +107,18 @@ test("excluir apaga o orçamento e os itens, e aprovado não pode ser excluído"
   await db.update(quotes).set({ status: "aprovado" }).where(eq(quotes.id, kept.id));
   await assert.rejects(deleteQuote(db, org.id, kept.id), /virou venda/);
 });
+
+test("editar um enviado sem pedido de ajuste publica a versão 2 e zera a visualização", async () => {
+  const { db, org } = await setup();
+  const first = await submitQuote(db, org, input(), { send: true, today: TODAY, origin: ORIGIN });
+  const second = await submitQuote(db, org, input({ lines: [line({ unitCents: 70_000 })] }), { quoteId: first.id, send: true, today: TODAY, origin: ORIGIN });
+  assert.equal(second.sent, true);
+  const view = (await loadQuote(db, first.id, TODAY))!;
+  assert.deepEqual([view.status, view.revision, view.totalCents], ["enviado", 2, 70_000]);
+});
+
+test("editar um enviado vencido exige uma validade nova", async () => {
+  const { db, org } = await setup();
+  const first = await submitQuote(db, org, input({ validUntil: "2026-12-06" }), { send: true, today: TODAY, origin: ORIGIN });
+  await assert.rejects(submitQuote(db, org, input({ validUntil: "2026-12-06" }), { quoteId: first.id, send: true, today: "2026-12-20", origin: ORIGIN }), /validade/i);
+});

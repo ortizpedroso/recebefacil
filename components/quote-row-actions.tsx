@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { deleteQuoteAction } from "@/app/actions";
 
-// Só rascunho e pedido de ajuste podem ser editados. Aprovado virou venda e não se apaga por aqui.
+// Editável enquanto não foi decidido. Editar um enviado publica uma versão nova no mesmo link. Aprovado virou venda e não se apaga por aqui.
 export function QuoteRowActions({ quoteId, status }: { quoteId: string; status: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-  const editable = status === "rascunho" || status === "ajuste";
+  const editable = ["rascunho", "enviado", "vencido", "ajuste"].includes(status);
   const deletable = status !== "aprovado";
   const remove = () => {
     if (!confirm(status === "rascunho" ? "Excluir este orçamento?" : "Excluir este orçamento? O link já enviado deixa de funcionar para o cliente.")) return;
