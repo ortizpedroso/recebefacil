@@ -5,6 +5,8 @@ import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, 
 const line = (over: Partial<QuoteInput["lines"][number]> = {}) => ({ catalogItemId: null, description: "Instalação de split 12.000 BTU", includes: "Suporte\nTubulação até 3 m", kind: "mao_de_obra" as const, quantity: 1, unitCents: 80_000, removable: false, ...over });
 const input = (over: Partial<QuoteInput> = {}): QuoteInput => ({
   clientId: "c1",
+  contactLabel: "",
+  contactPhone: "",
   quotedOn: "2026-12-05",
   validUntil: "2026-12-15",
   serviceStart: "2026-12-10",
@@ -33,7 +35,6 @@ test("o estado do orçamento só anda pelas transições permitidas, e vencido �
 
 test("validateQuote recusa o que deixaria o cliente sem entender o que contrata", () => {
   const recusa = (over: Partial<QuoteInput>, texto: RegExp) => assert.throws(() => validateQuote(input(over)), texto);
-  recusa({ clientId: "" }, /cliente/);
   recusa({ quotedOn: "05/12/2026" }, /data do orçamento/);
   recusa({ validUntil: "2026-12-01" }, /validade/);
   recusa({ serviceStart: "2026-12-10", serviceEnd: "2026-12-09" }, /fim da execução/);
@@ -101,4 +102,11 @@ test("o nome do aceite precisa parecer um nome", () => {
   assert.equal(acceptedName("  Maria   da Silva "), "Maria da Silva");
   assert.equal(acceptedName("José D'Ávila-Souza"), "José D'Ávila-Souza");
   for (const ruim of ["", "Jo", "123456", "<script>", "a".repeat(81)]) assert.throws(() => acceptedName(ruim), /nome completo/, ruim);
+});
+
+test("orçamento avulso aceita nome e WhatsApp opcionais, e descarta os dois quando há cliente", () => {
+  assert.equal(validateQuote(input({ clientId: "", contactLabel: "  Maria do Instagram ", contactPhone: "(11) 98877-1020" })).contactLabel, "Maria do Instagram");
+  assert.equal(validateQuote(input({ clientId: "", contactLabel: "", contactPhone: "" })).clientId, "");
+  assert.equal(validateQuote(input({ clientId: "c1", contactLabel: "Maria", contactPhone: "(11) 98877-1020" })).contactLabel, "");
+  assert.throws(() => validateQuote(input({ clientId: "", contactPhone: "123" })), /WhatsApp inválido/);
 });

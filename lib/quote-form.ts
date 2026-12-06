@@ -5,7 +5,9 @@ import { LINE_KINDS, PAYMENT_KINDS, type QuoteInput } from "./quote";
 
 // O que a tela manda: valores em texto, como a pessoa digitou. A conversão para centavos é feita uma vez, aqui.
 export const quoteFormSchema = z.object({
-  clientId: z.string().min(1, "Escolha o cliente."),
+  clientId: z.string(),
+  contactLabel: z.string().max(80),
+  contactPhone: z.string().max(30),
   quotedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   serviceStart: z.string().max(10),

@@ -1,18 +1,21 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { saveQuoteAction } from "@/app/actions";
 import { LINE_KINDS, LINE_LABEL, PAYMENT_KINDS, PAYMENT_LABEL, type LineKind, type PaymentKind } from "@/lib/quote";
 import { cents, formatBRL, parseReais } from "@/lib/money";
-import { maskMoney } from "@/lib/masks";
+import { maskMoney, maskPhone } from "@/lib/masks";
 import { FormError } from "./dialog";
 import { buttonClass, Field, inputClass, secondaryButtonClass, smallButtonClass } from "./ui";
 
+export type QuoteCatalogItem = { id: string; name: string; description: string; priceCents: number; kind: string };
 export type QuoteFormLine = { key: string; catalogItemId: string | null; description: string; includes: string; kind: LineKind; quantity: string; unit: string; removable: boolean };
 export type QuoteFormValues = {
   clientId: string;
+  contactLabel: string;
+  contactPhone: string;
   quotedOn: string;
   validUntil: string;
   serviceStart: string;
@@ -42,13 +45,24 @@ const reaisText = (value: string) => {
   }
 };
 
-export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string; name: string }[]; initial: QuoteFormValues; quoteId?: string }) {
+export function QuoteForm({ clients, catalog = [], initial, quoteId, reissue = false }: { clients: { id: string; name: string }[]; catalog?: QuoteCatalogItem[]; initial: QuoteFormValues; quoteId?: string; reissue?: boolean }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const set = <K extends keyof QuoteFormValues>(key: K, value: QuoteFormValues[K]) => setValues((current) => ({ ...current, [key]: value }));
   const setLine = (key: string, patch: Partial<QuoteFormLine>) => set("lines", values.lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+  const [search, setSearch] = useState("");
+  const matches = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (term ? catalog.filter((item) => item.name.toLowerCase().includes(term)) : catalog).slice(0, 6);
+  }, [catalog, search]);
+  // Item do cadastro entra com o preço e a descrição do cadastro. Escolher de novo soma uma unidade em vez de repetir a linha.
+  const addFromCatalog = (item: QuoteCatalogItem) => {
+    const existing = values.lines.find((line) => line.catalogItemId === item.id);
+    if (existing) return setLine(existing.key, { quantity: String((Number(existing.quantity) || 0) + 1) });
+    set("lines", [...values.lines, blankLine({ catalogItemId: item.id, description: item.name, includes: item.description.slice(0, 1000), kind: item.kind === "produto" ? "material" : "mao_de_obra", unit: formatBRL(cents(item.priceCents)).replace(/^R\$\s?/, "") })]);
+  };
   const total = values.lines.reduce((sum, line) => sum + (Number(line.quantity) || 0) * reaisText(line.unit), 0);
   const submit = () =>
     start(async () => {
@@ -67,9 +81,9 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
       }}
     >
       <section className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2">
-        <Field label="Cliente">
-          <select className={inputClass} value={values.clientId} onChange={(event) => set("clientId", event.target.value)} required>
-            <option value="">Escolha o cliente</option>
+        <Field label="Cliente" hint={values.clientId ? "" : "Avulso: não precisa cadastrar. O cadastro nasce quando a pessoa aprovar."}>
+          <select className={inputClass} value={values.clientId} onChange={(event) => set("clientId", event.target.value)}>
+            <option value="">Avulso, ainda sem cadastro</option>
             {clients.map((client) => (
               <option key={client.id} value={client.id}>
                 {client.name}
@@ -77,6 +91,16 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
             ))}
           </select>
         </Field>
+        {values.clientId ? null : (
+          <>
+            <Field label="Quem é (opcional)" hint="Só para você achar na lista. Ex.: Maria do Instagram.">
+              <input className={inputClass} maxLength={80} value={values.contactLabel} onChange={(event) => set("contactLabel", event.target.value)} />
+            </Field>
+            <Field label="WhatsApp (opcional)" hint="Se você já tem, o botão de enviar abre a conversa.">
+              <input className={inputClass} inputMode="tel" autoComplete="off" value={values.contactPhone} onChange={(event) => set("contactPhone", maskPhone(event.target.value))} />
+            </Field>
+          </>
+        )}
         <Field label="Válido até" hint="Depois disso o cliente não aprova mais.">
           <input type="date" className={inputClass} value={values.validUntil} onChange={(event) => set("validUntil", event.target.value)} required />
         </Field>
@@ -97,7 +121,26 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
             </button>
           ) : null}
         </div>
-        <p className="text-sm text-slate-500">Descreva cada item com o que ele inclui. Marque “o cliente pode tirar” nos itens opcionais.</p>
+        <p className="text-sm text-slate-500">Escolha do seu cadastro ou descreva o item na hora. Marque “o cliente pode tirar” nos itens opcionais.</p>
+        {catalog.length > 0 ? (
+          <div className="space-y-2 rounded-lg border border-dashed border-slate-300 p-3">
+            <label className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input className={`${inputClass} pl-9`} placeholder="Buscar no seu cadastro de produtos e serviços" aria-label="Buscar no cadastro" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </label>
+            {matches.length === 0 ? <p className="text-sm text-slate-500">Nada encontrado no cadastro.</p> : null}
+            <ul className="space-y-1">
+              {matches.map((item) => (
+                <li key={item.id}>
+                  <button type="button" className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md px-2 text-left text-sm hover:bg-slate-50" onClick={() => addFromCatalog(item)}>
+                    <span className="min-w-0 truncate font-medium text-slate-900">{item.name}</span>
+                    <span className="shrink-0 tabular-nums text-slate-600">{formatBRL(cents(item.priceCents))}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {values.lines.map((line) => (
           <div key={line.key} className="space-y-2 rounded-lg border border-slate-200 p-3">
             <div className="grid gap-2 sm:grid-cols-[1fr_9rem]">
@@ -158,7 +201,7 @@ export function QuoteForm({ clients, initial, quoteId }: { clients: { id: string
       <FormError message={error} />
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={buttonClass} disabled={pending}>
-          {pending ? "Salvando…" : quoteId ? "Salvar alterações" : "Salvar orçamento"}
+          {pending ? "Salvando…" : reissue ? "Salvar e reenviar versão" : quoteId ? "Salvar alterações" : "Salvar orçamento"}
         </button>
       </div>
     </form>

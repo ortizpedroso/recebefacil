@@ -7,7 +7,7 @@ import { formatDateBR, todayIn, whatsAppHref } from "@/lib/dates";
 import { quoteBadge } from "@/lib/labels";
 import { requestOrigin } from "@/lib/pay-link";
 import { LINE_LABEL, PAYMENT_LABEL, paymentPlan, paymentSentence, subtotals, type LineKind } from "@/lib/quote";
-import { loadQuote } from "@/lib/quotes";
+import { loadQuote, UNNAMED_CLIENT } from "@/lib/quotes";
 import { moneyStatement } from "@/lib/quote-notify";
 import { charges, clients } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
@@ -19,10 +19,12 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const today = todayIn(org.timezone);
   const quote = await loadQuote(db, id, today, org.id);
   if (!quote) notFound();
-  const [client] = await db.select({ phone: clients.whatsapp }).from(clients).where(eq(clients.id, quote.clientId));
+  const [client] = quote.clientId ? await db.select({ phone: clients.whatsapp }).from(clients).where(eq(clients.id, quote.clientId)) : [{ phone: quote.contactPhone }];
   const link = quoteLink(await requestOrigin(), quote.id);
   const first = quote.clientName.split(" ")[0];
-  const whatsapp = client?.phone ? whatsAppHref(client.phone, `Olá, ${first}! Segue o orçamento ${quote.code} de ${quote.companyName}. Veja o que está incluído e aprove por aqui: ${link}`) : null;
+  const hello = first ? `Olá, ${first}!` : "Olá!";
+  const displayName = quote.clientName || UNNAMED_CLIENT;
+  const whatsapp = client?.phone ? whatsAppHref(client.phone, `${hello} Segue o orçamento ${quote.code} de ${quote.companyName}. Veja o que está incluído e aprove por aqui: ${link}`) : null;
   const totals = subtotals(quote.lines);
   // Aprovado: o profissional pode mandar a confirmação pelo próprio WhatsApp, com o que já foi pago e o que falta.
   let confirmWhatsapp: string | null = null;
@@ -33,7 +35,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
     try {
       laterOn = paymentPlan(quote.paymentKind, quote.totalCents, quote.decidedAt?.slice(0, 10) ?? today, quote.serviceStart, quote.serviceEnd).dueLaterOn;
     } catch {}
-    confirmWhatsapp = whatsAppHref(client.phone, `Olá, ${first}! Obrigado por contratar ${quote.companyName}. ${moneyStatement({ totalCents: quote.totalCents, paidCents: paid, laterOn })} Veja o que foi contratado: ${link}`);
+    confirmWhatsapp = whatsAppHref(client.phone, `${hello} Obrigado por contratar ${quote.companyName}. ${moneyStatement({ totalCents: quote.totalCents, paidCents: paid, laterOn })} Veja o que foi contratado: ${link}`);
   }
   let sentence = "";
   try {
@@ -47,15 +49,22 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
             ← Orçamentos
           </Link>
           <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
-            <Avatar name={quote.clientName} className="h-10 w-10 text-sm" />
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{quote.clientName}</h1>
+            <Avatar name={displayName} className="h-10 w-10 text-sm" />
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{displayName}</h1>
             <Pill badge={quoteBadge(quote.display)} />
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            {quote.code} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
+            {quote.code}{quote.revision > 1 ? ` · versão ${quote.revision}` : ""} · {formatDateBR(quote.quotedOn)} · válido até {formatDateBR(quote.validUntil)}
           </p>
         </div>
       </div>
+      {quote.adjustmentAt ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">O cliente pediu um ajuste</p>
+          <p className="mt-1 whitespace-pre-wrap">{quote.adjustmentNote}</p>
+          <p className="mt-2 text-[13px]">Revise os itens e salve. O link do cliente continua o mesmo e mostra a versão {quote.revision + 1}.</p>
+        </div>
+      ) : null}
       <QuoteActions quoteId={quote.id} status={quote.display} link={link} whatsapp={whatsapp} />
       {quote.status === "aprovado" && quote.saleId ? (
         <Card className="border-teal-200 bg-teal-50">

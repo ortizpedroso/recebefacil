@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { approveQuoteAction, declineQuoteAction, viewQuoteAction } from "@/app/o/[code]/actions";
 import { LINE_LABEL, type LineKind } from "@/lib/quote";
+import { maskPhone } from "@/lib/masks";
 import { cents, formatBRL } from "@/lib/money";
 import { FormError } from "./dialog";
+import { QuoteAdjust } from "./quote-adjust";
 import { buttonClass, Field, inputClass, secondaryButtonClass } from "./ui";
 
 export type PublicLine = { id: string; description: string; includes: string; kind: LineKind; quantity: number; unitCents: number; removable: boolean };
@@ -13,13 +16,16 @@ export type PublicLine = { id: string; description: string; includes: string; ki
 const brl = (value: number) => formatBRL(cents(value));
 
 // Tela de decisão do cliente. O total aqui é só para mostrar: quem fixa o preço é o servidor, a partir dos itens marcados.
-export function QuoteApprove({ code, lines, sentenceFor }: { code: string; lines: PublicLine[]; sentenceFor: Record<string, string> }) {
+export function QuoteApprove({ code, revision, lines, sentenceFor, needsContact, phoneHint }: { code: string; revision: number; lines: PublicLine[]; sentenceFor: Record<string, string>; needsContact: boolean; phoneHint: string }) {
   const [kept, setKept] = useState(() => new Set(lines.map((line) => line.id)));
   const [name, setName] = useState("");
+  const [phone, setPhone] = useState(phoneHint);
+  const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ payHref: string | null; sentence: string; totalCents: number } | null>(null);
   const [declined, setDeclined] = useState(false);
   const [pending, start] = useTransition();
+  const router = useRouter();
   useEffect(() => {
     void viewQuoteAction(code);
   }, [code]);
@@ -89,6 +95,16 @@ export function QuoteApprove({ code, lines, sentenceFor }: { code: string; lines
         <Field label="Seu nome completo" hint="Vale como a sua aprovação.">
           <input className={inputClass} autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
+        {needsContact ? (
+          <>
+            <Field label="Seu WhatsApp" hint="Para o profissional falar com você.">
+              <input className={inputClass} inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(maskPhone(event.target.value))} />
+            </Field>
+            <Field label="Seu e-mail" hint="Enviamos a confirmação para cá.">
+              <input className={inputClass} type="email" inputMode="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            </Field>
+          </>
+        ) : null}
         <FormError message={error} />
         <button
           type="button"
@@ -97,9 +113,10 @@ export function QuoteApprove({ code, lines, sentenceFor }: { code: string; lines
           onClick={() =>
             start(async () => {
               setError("");
-              const result = await approveQuoteAction(code, [...kept], name);
+              const result = await approveQuoteAction(code, [...kept], name, revision, needsContact ? { phone, email } : undefined);
               if (!result.ok) return setError(result.error);
               setDone(result);
+              router.refresh();
             })
           }
         >
@@ -120,6 +137,7 @@ export function QuoteApprove({ code, lines, sentenceFor }: { code: string; lines
         >
           Recusar
         </button>
+        <QuoteAdjust code={code} />
         <p className="text-center text-xs text-slate-500">Ao aprovar, você concorda com o que está descrito acima. Guardamos seu nome, a data e o endereço de internet como registro do aceite.</p>
       </section>
     </>

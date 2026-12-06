@@ -101,7 +101,9 @@ create table if not exists quotes (
   id text primary key,
   organization_id text not null references organizations(id),
   code text not null,
-  client_id text not null references clients(id),
+  client_id text references clients(id),
+  contact_label text not null default '',
+  contact_phone text not null default '',
   status text not null check (status in ('rascunho', 'enviado', 'aprovado', 'recusado', 'cancelado')),
   quoted_on text not null,
   valid_until text not null,
@@ -119,6 +121,9 @@ create table if not exists quotes (
   accepted_agent text not null default '',
   accepted_hash text not null default '',
   sale_id text references sales(id),
+  revision integer not null default 1,
+  adjustment_note text not null default '',
+  adjustment_at text,
   created_at text not null,
   updated_at text not null
 );
@@ -611,4 +616,10 @@ export const MIGRATION_STATEMENTS = [
   "alter table reminder_log add column if not exists via text not null default ''",
   "alter table quotes add column if not exists confirmation_sent_at text",
   "alter table quotes add column if not exists receipt_sent_at text",
+  "alter table quotes alter column client_id drop not null",
+  "alter table quotes add column if not exists contact_label text not null default ''",
+  "alter table quotes add column if not exists contact_phone text not null default ''",
+  "alter table quotes add column if not exists revision integer not null default 1",
+  "alter table quotes add column if not exists adjustment_note text not null default ''",
+  "alter table quotes add column if not exists adjustment_at text",
 ];

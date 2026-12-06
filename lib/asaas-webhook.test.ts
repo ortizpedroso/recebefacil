@@ -345,3 +345,31 @@ test("a conferência em segundo plano roda no máximo a cada 10 minutos por empr
   assert.ok(await reconcileAsaasThrottled(db, "org-sem-nada", new Date(NOW.getTime() + 11 * 60_000)));
   assert.ok(await reconcileAsaasThrottled(db, "outra-empresa", NOW), "cada empresa tem a própria janela");
 });
+
+test("pagamento de cobrança de lojista chama o envio dos e-mails de orçamento uma vez, e uma falha lá não muda a resposta", async () => {
+  const { db, token } = await database();
+  const fake = fakeAsaas();
+  const calls: number[] = [];
+  const { paymentId } = await liveCharge({ id: "org-aviso-orcamento", dueOn: "2026-11-10" }, fake);
+  fake.settle(paymentId, "RECEIVED", "2026-11-17");
+  const body = event("PAYMENT_RECEIVED", paymentId);
+  const quoteMails = async () => {
+    calls.push(1);
+    throw new Error("smtp fora");
+  };
+  const first = await handleAsaasWebhook(request(body, token), { db, fetch: fake.fetch, now: NOW, quoteMails });
+  assert.deepEqual([first.status, await first.json()], [200, { status: "ok" }]);
+  const again = await handleAsaasWebhook(request(body, token), { db, fetch: fake.fetch, now: NOW, quoteMails });
+  assert.deepEqual(await again.json(), { status: "duplicado" });
+  assert.equal(calls.length, 1);
+});
+
+test("evento que não é pagamento recebido não chama o envio dos e-mails de orçamento", async () => {
+  const { db, token } = await database();
+  const fake = fakeAsaas();
+  const { paymentId } = await liveCharge({ id: "org-sem-aviso", dueOn: "2026-11-10" }, fake);
+  let called = false;
+  const response = await handleAsaasWebhook(request(event("PAYMENT_DELETED", paymentId), token), { db, fetch: fake.fetch, now: NOW, quoteMails: async () => { called = true; } });
+  assert.equal(response.status, 200);
+  assert.equal(called, false);
+});

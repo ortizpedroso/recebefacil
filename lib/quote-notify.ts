@@ -156,3 +156,21 @@ export async function sendQuoteMails(db: DB, deps: { now?: Date; mail?: MailDeps
   }
   return report;
 }
+
+// Avisa o profissional, no e-mail da empresa, que o cliente pediu um ajuste. É um aviso: se falhar, o pedido já está salvo e aparece no painel.
+export async function notifyAdjustment(db: DB, quoteId: string, deps: { mail?: MailDeps; origin?: string | null } = {}): Promise<"sent" | "skipped"> {
+  const origin = deps.origin ?? trustedOrigin();
+  const [found] = await db
+    .select({ quote: quotes, org: organizations, client: clients.name })
+    .from(quotes)
+    .innerJoin(organizations, eq(organizations.id, quotes.organizationId))
+    .leftJoin(clients, eq(clients.id, quotes.clientId))
+    .where(eq(quotes.id, quoteId));
+  if (!origin || !found || !found.quote.adjustmentAt || found.org.viewerKey === PUBLIC_DEMO_KEY) return "skipped";
+  const to = found.org.email.trim();
+  if (!EMAIL_PATTERN.test(to)) return "skipped";
+  const who = found.client ?? (found.quote.contactLabel || "Um cliente");
+  const text = [`${who} pediu um ajuste no orçamento ${found.quote.code}.`, "", found.quote.adjustmentNote, "", `Revise e reenvie por aqui, o link do cliente continua o mesmo: ${origin}/orcamentos/${found.quote.id}`].join("\n");
+  await sendEmail(db, { to, subject: `Pedido de ajuste no orçamento ${found.quote.code}`, text }, deps.mail);
+  return "sent";
+}

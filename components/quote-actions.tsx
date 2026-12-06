@@ -24,7 +24,8 @@ export function QuoteActions({ quoteId, status, link, whatsapp }: Props) {
       else router.refresh();
     });
   const editable = status === "rascunho";
-  const live = status === "enviado" || status === "vencido";
+  const adjusting = status === "ajuste";
+  const live = status === "enviado" || status === "vencido" || adjusting;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -37,6 +38,11 @@ export function QuoteActions({ quoteId, status, link, whatsapp }: Props) {
               Editar
             </Link>
           </>
+        ) : null}
+        {adjusting ? (
+          <Link href={`/orcamentos/${quoteId}/editar`} className={buttonClass}>
+            Revisar e reenviar
+          </Link>
         ) : null}
         {editable || live ? (
           <>
@@ -54,7 +60,7 @@ export function QuoteActions({ quoteId, status, link, whatsapp }: Props) {
         <button type="button" className={secondaryButtonClass} disabled={pending} onClick={() => run(() => duplicateQuoteAction(quoteId), (id) => router.push(`/orcamentos/${id}`))}>
           Duplicar
         </button>
-        {editable || status === "enviado" ? (
+        {editable || status === "enviado" || adjusting ? (
           <button type="button" className={dangerButtonClass} disabled={pending} onClick={() => confirm("Cancelar este orçamento? O link deixa de funcionar para o cliente.") && run(() => cancelQuoteAction(quoteId))}>
             Cancelar
           </button>

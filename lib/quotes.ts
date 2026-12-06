@@ -4,8 +4,12 @@ import { assertCanSell } from "./billing";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { createSale, nextCodes } from "./ledger";
+import { insertClient } from "./clients";
+import { documentKind } from "./documents";
+import { maskCpfOrCnpj, onlyDigits } from "./masks";
+import { EMAIL_PATTERN } from "./reminder-email";
 import { cents } from "./money";
-import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, displayStatus, paymentPlan, paymentSentence, totalOf, validateQuote, type LineInput, type PaymentPlan, type QuoteInput, type QuoteLine, type QuoteStatus } from "./quote";
+import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, displayStatus, isPhone, MAX_ADJUSTMENT_CHARS, paymentPlan, paymentSentence, totalOf, validateQuote, type LineInput, type PaymentPlan, type QuoteInput, type QuoteLine, type QuoteStatus } from "./quote";
 import { clients, organizations, quoteItems, quotes, sales } from "./schema";
 
 type OrgRef = { id: string; viewerKey: string; timezone: string };
@@ -36,7 +40,7 @@ function itemRows(organizationId: string, quoteId: string, lines: readonly LineI
 
 export async function createQuote(db: DB, organizationId: string, raw: QuoteInput): Promise<string> {
   const input = validateQuote(raw);
-  await assertClient(db, organizationId, input.clientId);
+  if (input.clientId) await assertClient(db, organizationId, input.clientId);
   return db.transaction(async (tx) => {
     const database = tx as DB;
     const [code] = await nextCodes(database, organizationId, "ORC", "quotes");
@@ -46,7 +50,9 @@ export async function createQuote(db: DB, organizationId: string, raw: QuoteInpu
       id: quoteId,
       organizationId,
       code,
-      clientId: input.clientId,
+      clientId: input.clientId || null,
+      contactLabel: input.contactLabel,
+      contactPhone: input.contactPhone,
       status: "rascunho",
       quotedOn: input.quotedOn,
       validUntil: input.validUntil,
@@ -70,21 +76,25 @@ async function loadRow(db: DB, organizationId: string, quoteId: string) {
   return row;
 }
 
-// Só rascunho muda de conteúdo. Depois de enviado, o que o cliente viu não pode mudar por baixo dele.
-export async function updateQuote(db: DB, organizationId: string, quoteId: string, raw: QuoteInput) {
+// Rascunho muda à vontade. Depois de enviado, o que o cliente viu só muda quando ele pediu ajuste: aí salvar é publicar a versão nova, no mesmo link.
+export async function updateQuote(db: DB, organizationId: string, quoteId: string, raw: QuoteInput, today: string = nowIso().slice(0, 10)) {
   const input = validateQuote(raw);
-  await assertClient(db, organizationId, input.clientId);
+  if (input.clientId) await assertClient(db, organizationId, input.clientId);
   await db.transaction(async (tx) => {
     const database = tx as DB;
     const [row] = await database.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId))).for("update");
     if (!row) throw new DomainError("Orçamento não encontrado.");
-    if (row.status !== "rascunho") throw new DomainError("Só dá para editar um rascunho. Duplique este orçamento para ajustar.");
+    const reissue = row.status === "enviado" && row.adjustmentAt !== null;
+    if (row.status !== "rascunho" && !reissue) throw new DomainError("Só dá para editar um rascunho ou um orçamento com ajuste pedido. Duplique este orçamento para mudar.");
+    if (reissue && input.validUntil < today) throw new DomainError("A validade já passou. Escolha uma data de hoje em diante para reenviar.");
     await database.delete(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId)));
     await database.insert(quoteItems).values(itemRows(organizationId, quoteId, input.lines));
     await database
       .update(quotes)
       .set({
-        clientId: input.clientId,
+        clientId: input.clientId || null,
+        contactLabel: input.contactLabel,
+        contactPhone: input.contactPhone,
         quotedOn: input.quotedOn,
         validUntil: input.validUntil,
         serviceStart: input.serviceStart,
@@ -93,9 +103,27 @@ export async function updateQuote(db: DB, organizationId: string, quoteId: strin
         notIncluded: input.notIncluded,
         notes: input.notes,
         totalCents: totalOf(input.lines),
+        ...(reissue ? { revision: row.revision + 1, adjustmentNote: "", adjustmentAt: null, viewedAt: null } : {}),
         updatedAt: nowIso(),
       })
       .where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
+  });
+}
+
+export type AdjustmentRequest = { organizationId: string; code: string };
+
+// O cliente pede uma mudança em texto livre. Nada muda de preço sozinho: o profissional revisa e reenvia, e o link continua o mesmo.
+export async function requestAdjustment(db: DB, quoteId: string, rawNote: string, now: Date = new Date()): Promise<AdjustmentRequest> {
+  const note = rawNote.trim();
+  if (!note) throw new DomainError("Conte o que você quer mudar.");
+  if (note.length > MAX_ADJUSTMENT_CHARS) throw new DomainError(`O pedido aceita até ${MAX_ADJUSTMENT_CHARS} caracteres.`);
+  return db.transaction(async (tx) => {
+    const database = tx as DB;
+    const [row] = await database.select().from(quotes).where(eq(quotes.id, quoteId)).for("update");
+    if (!row) throw new DomainError("Orçamento não encontrado.");
+    if (row.status !== "enviado") throw new DomainError("Este orçamento não aceita mais pedidos de ajuste.");
+    await database.update(quotes).set({ adjustmentNote: note, adjustmentAt: now.toISOString(), updatedAt: now.toISOString() }).where(eq(quotes.id, quoteId));
+    return { organizationId: row.organizationId, code: row.code };
   });
 }
 
@@ -142,6 +170,8 @@ export async function duplicateQuote(db: DB, organizationId: string, quoteId: st
       organizationId,
       code,
       clientId: row.clientId,
+      contactLabel: row.contactLabel,
+      contactPhone: row.contactPhone,
       status: "rascunho",
       quotedOn: today,
       validUntil: defaultValidUntil(today),
@@ -159,6 +189,8 @@ export async function duplicateQuote(db: DB, organizationId: string, quoteId: st
   });
 }
 
+export const UNNAMED_CLIENT = "Cliente avulso";
+
 export type QuoteListRow = { id: string; code: string; clientName: string; status: ReturnType<typeof displayStatus>; totalCents: number; quotedOn: string; validUntil: string; viewed: boolean; paid: boolean };
 export type QuoteCounters = { sent: number; viewed: number; approved: number; paid: number };
 
@@ -166,15 +198,15 @@ export async function listQuotes(db: DB, organizationId: string, today: string):
   const found = await db
     .select({ quote: quotes, clientName: clients.name, saleStatus: sales.status })
     .from(quotes)
-    .innerJoin(clients, eq(clients.id, quotes.clientId))
+    .leftJoin(clients, eq(clients.id, quotes.clientId))
     .leftJoin(sales, eq(sales.id, quotes.saleId))
     .where(eq(quotes.organizationId, organizationId))
     .orderBy(desc(quotes.createdAt));
   const rows = found.map(({ quote, clientName, saleStatus }) => ({
     id: quote.id,
     code: quote.code,
-    clientName,
-    status: displayStatus(quote.status, quote.validUntil, today),
+    clientName: clientName ?? (quote.contactLabel || UNNAMED_CLIENT),
+    status: displayStatus(quote.status, quote.validUntil, today, quote.adjustmentAt !== null),
     totalCents: quote.totalCents,
     quotedOn: quote.quotedOn,
     validUntil: quote.validUntil,
@@ -194,11 +226,15 @@ export type QuoteView = {
   id: string;
   organizationId: string;
   code: string;
-  clientId: string;
+  clientId: string | null;
   clientName: string;
+  contactPhone: string;
   companyName: string;
   status: QuoteStatus;
   display: ReturnType<typeof displayStatus>;
+  revision: number;
+  adjustmentNote: string;
+  adjustmentAt: string | null;
   quotedOn: string;
   validUntil: string;
   serviceStart: string;
@@ -217,7 +253,7 @@ export async function loadQuote(db: DB, quoteId: string, today: string, organiza
   const [found] = await db
     .select({ quote: quotes, clientName: clients.name, companyName: organizations.tradeName })
     .from(quotes)
-    .innerJoin(clients, eq(clients.id, quotes.clientId))
+    .leftJoin(clients, eq(clients.id, quotes.clientId))
     .innerJoin(organizations, eq(organizations.id, quotes.organizationId))
     .where(organizationId ? and(eq(quotes.id, quoteId), eq(quotes.organizationId, organizationId)) : eq(quotes.id, quoteId));
   if (!found) return null;
@@ -228,10 +264,14 @@ export async function loadQuote(db: DB, quoteId: string, today: string, organiza
     organizationId: quote.organizationId,
     code: quote.code,
     clientId: quote.clientId,
-    clientName: found.clientName,
+    clientName: found.clientName ?? quote.contactLabel,
+    contactPhone: quote.contactPhone,
     companyName: found.companyName,
     status: quote.status,
-    display: displayStatus(quote.status, quote.validUntil, today),
+    display: displayStatus(quote.status, quote.validUntil, today, quote.adjustmentAt !== null),
+    revision: quote.revision,
+    adjustmentNote: quote.adjustmentNote,
+    adjustmentAt: quote.adjustmentAt,
     quotedOn: quote.quotedOn,
     validUntil: quote.validUntil,
     serviceStart: quote.serviceStart,
@@ -247,7 +287,21 @@ export async function loadQuote(db: DB, quoteId: string, today: string, organiza
   };
 }
 
-export type ApproveInput = { chosenIds: string[]; name: string; ip: string; agent: string; now?: Date; today: string };
+// Quem aprova um orçamento avulso diz como falar com ele. É daí que nasce o cadastro.
+export type ApproveContact = { phone: string; email: string };
+// Quem já é cliente com o mesmo e-mail e o mesmo WhatsApp não vira um segundo cadastro. Um dos dois sozinho não basta.
+async function clientForContact(db: DB, organizationId: string, who: { name: string; phone: string; email: string }, quoteCode: string): Promise<string> {
+  const digits = who.phone.replace(/\D/g, "");
+  const [same] = await db
+    .select({ id: clients.id })
+    .from(clients)
+    .where(and(eq(clients.organizationId, organizationId), eq(clients.active, true), sql`lower(${clients.email}) = ${who.email.toLowerCase()}`, sql`regexp_replace(${clients.whatsapp}, '\D', '', 'g') = ${digits}`))
+    .limit(1);
+  if (same) return same.id;
+  return insertClient(db, organizationId, { kind: "pf", name: who.name, document: "", email: who.email, phone: who.phone, whatsapp: who.phone, zip: "", state: "", city: "", district: "", street: "", number: "", complement: "", notes: `Cadastrado ao aprovar o orçamento ${quoteCode}.` });
+}
+
+export type ApproveInput = { chosenIds: string[]; name: string; revision?: number; contact?: ApproveContact; ip: string; agent: string; now?: Date; today: string };
 export type ApproveResult = { saleId: string; plan: PaymentPlan; sentence: string; totalCents: number; already: boolean };
 
 // O total é refeito aqui, a partir dos itens que o cliente deixou marcados. Nada que vem do navegador vale como preço.
@@ -265,7 +319,17 @@ export async function approveQuote(db: DB, quoteId: string, input: ApproveInput)
       return { saleId: row.saleId, plan, sentence: paymentSentence(plan), totalCents: row.totalCents, already: true };
     }
     if (row.status !== "enviado") throw new DomainError("Este orçamento não está mais disponível para aprovação.");
+    if (row.adjustmentAt) throw new DomainError("Você pediu um ajuste. Assim que o profissional atualizar, este mesmo link mostra a versão nova.");
+    if (input.revision !== undefined && input.revision !== row.revision) throw new DomainError("Este orçamento foi atualizado. Recarregue a página para ver a versão nova.");
     if (row.validUntil < input.today) throw new DomainError("Este orçamento venceu. Peça um novo ao profissional.");
+    let clientId = row.clientId;
+    if (!clientId) {
+      const phone = (input.contact?.phone ?? "").trim();
+      const email = (input.contact?.email ?? "").trim();
+      if (!isPhone(phone)) throw new DomainError("Informe seu WhatsApp com DDD.");
+      if (!EMAIL_PATTERN.test(email)) throw new DomainError("Informe um e-mail válido. É para lá que enviamos a confirmação.");
+      clientId = await clientForContact(database, row.organizationId, { name, phone, email }, row.code);
+    }
     const kept = chosenLines(items, input.chosenIds);
     const total = totalOf(kept);
     const plan = paymentPlan(row.paymentKind, total, input.today, row.serviceStart, row.serviceEnd);
@@ -284,7 +348,7 @@ export async function approveQuote(db: DB, quoteId: string, input: ApproveInput)
       totalCents: total,
     });
     const saleId = await createSale(database, row.organizationId, {
-      clientId: row.clientId,
+      clientId,
       soldOn: input.today,
       discountCents: cents(0),
       notes: `Orçamento ${row.code}`,
@@ -299,7 +363,7 @@ export async function approveQuote(db: DB, quoteId: string, input: ApproveInput)
     });
     await database
       .update(quotes)
-      .set({ status: "aprovado", totalCents: total, decidedAt: now.toISOString(), acceptedName: name, acceptedIp: input.ip.slice(0, 80), acceptedAgent: input.agent.slice(0, 300), acceptedHash: hash, saleId, updatedAt: now.toISOString() })
+      .set({ status: "aprovado", totalCents: total, decidedAt: now.toISOString(), clientId, acceptedName: name, acceptedIp: input.ip.slice(0, 80), acceptedAgent: input.agent.slice(0, 300), acceptedHash: hash, saleId, updatedAt: now.toISOString() })
       .where(eq(quotes.id, quoteId));
     return { saleId, plan, sentence: paymentSentence(plan), totalCents: total, already: false };
   });
@@ -309,4 +373,24 @@ export async function quoteOrganization(db: DB, quoteId: string): Promise<{ id: 
   const [found] = await db.select({ id: organizations.id, timezone: organizations.timezone }).from(quotes).innerJoin(organizations, eq(organizations.id, quotes.organizationId)).where(eq(quotes.id, quoteId));
   if (!found) throw new DomainError("Orçamento não encontrado.");
   return found;
+}
+
+// CPF para a nota fiscal, informado depois de aprovar e sempre opcional. Só preenche o que está vazio: nunca troca o documento de um cadastro.
+export async function saveQuoteDocument(db: DB, quoteId: string, rawDocument: string): Promise<"saved" | "kept"> {
+  const digits = onlyDigits(rawDocument);
+  const kind = documentKind(digits);
+  if (!kind) throw new DomainError("CPF ou CNPJ inválido.");
+  const [row] = await db.select({ status: quotes.status, clientId: quotes.clientId, organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, quoteId));
+  if (!row || row.status !== "aprovado" || !row.clientId) throw new DomainError("Orçamento não encontrado.");
+  const updated = await db
+    .update(clients)
+    .set({ document: maskCpfOrCnpj(digits), kind })
+    .where(and(eq(clients.id, row.clientId), eq(clients.organizationId, row.organizationId), eq(clients.document, "")))
+    .returning({ id: clients.id });
+  return updated.length > 0 ? "saved" : "kept";
+}
+
+export async function clientHasDocument(db: DB, quoteId: string): Promise<boolean> {
+  const [found] = await db.select({ document: clients.document }).from(quotes).innerJoin(clients, eq(clients.id, quotes.clientId)).where(eq(quotes.id, quoteId));
+  return Boolean(found?.document);
 }
