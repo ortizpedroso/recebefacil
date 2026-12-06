@@ -3,6 +3,7 @@ import { Avatar, buttonClass, Empty, money, Pill, Title } from "@/components/ui"
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { quoteBadge } from "@/lib/labels";
 import { listQuotes } from "@/lib/quotes";
+import { QuoteRowActions } from "@/components/quote-row-actions";
 import { requireSession } from "@/lib/session";
 
 export default async function OrcamentosPage() {
@@ -35,7 +36,8 @@ export default async function OrcamentosPage() {
           </div>
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
             {rows.map((row) => (
-              <Link key={row.id} href={`/orcamentos/${row.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 hover:bg-slate-50 sm:flex-nowrap">
+              <div key={row.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 hover:bg-slate-50 sm:flex-nowrap">
+              <Link href={`/orcamentos/${row.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 sm:flex-nowrap">
                 <Avatar name={row.clientName} className="h-9 w-9 text-xs sm:h-10 sm:w-10 sm:text-sm" />
                 <div className="min-w-0 flex-1 basis-[calc(100%-3.5rem)] sm:basis-auto">
                   <span className="block truncate font-semibold text-slate-900">{row.clientName}</span>
@@ -49,6 +51,8 @@ export default async function OrcamentosPage() {
                   <span className="min-w-24 text-right text-sm font-semibold tabular-nums text-slate-900">{money(row.totalCents)}</span>
                 </div>
               </Link>
+                <QuoteRowActions quoteId={row.id} status={row.status} />
+              </div>
             ))}
           </div>
         </>

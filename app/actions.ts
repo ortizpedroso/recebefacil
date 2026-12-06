@@ -13,7 +13,7 @@ import { assertCanSell, canReceiveOnlineNow, isPlan } from "../lib/billing";
 import { connectWhatsApp, disconnectWhatsApp, saveSignupSettings } from "../lib/whatsapp-connect";
 import { todayIn } from "../lib/dates";
 import { quoteFormSchema, toQuoteInput } from "../lib/quote-form";
-import { cancelQuote, createQuote, duplicateQuote, sendQuote, updateQuote } from "../lib/quotes";
+import { cancelQuote, createQuote, deleteQuote, duplicateQuote, sendQuote, updateQuote } from "../lib/quotes";
 import { submitQuote } from "../lib/quote-send";
 import { documentKind, isValidCnpj } from "../lib/documents";
 import { DomainError } from "../lib/errors";
@@ -902,6 +902,17 @@ export async function sendQuoteAction(quoteId: string) {
   try {
     const { db, org } = await allow("vendas.criar");
     await sendQuote(db, org, quoteId);
+    revalidatePath("/orcamentos", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteQuoteAction(quoteId: string) {
+  try {
+    const { db, org } = await allow("vendas.criar");
+    await deleteQuote(db, org.id, quoteId);
     revalidatePath("/orcamentos", "layout");
     return { ok: true as const };
   } catch (error) {

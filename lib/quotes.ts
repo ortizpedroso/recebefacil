@@ -146,6 +146,17 @@ export async function sendQuote(db: DB, org: OrgRef, quoteId: string, now: Date 
 
 export const cancelQuote = (db: DB, organizationId: string, quoteId: string) => move(db, organizationId, quoteId, "cancelado", { decidedAt: nowIso() });
 
+// Orçamento aprovado já virou venda e fica no histórico. Os demais podem ser apagados, e o link enviado passa a dar "não encontrado".
+export async function deleteQuote(db: DB, organizationId: string, quoteId: string) {
+  const row = await loadRow(db, organizationId, quoteId);
+  if (row.status === "aprovado" || row.saleId) throw new DomainError("Este orçamento foi aprovado e virou venda. Cancele a venda se precisar desfazer.");
+  await db.transaction(async (tx) => {
+    const database = tx as DB;
+    await database.delete(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId)));
+    await database.delete(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
+  });
+}
+
 export async function declineQuote(db: DB, quoteId: string, now: Date = new Date()) {
   const [row] = await db.select({ organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, quoteId));
   if (!row) throw new DomainError("Orçamento não encontrado.");
