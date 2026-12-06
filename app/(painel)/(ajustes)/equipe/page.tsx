@@ -11,25 +11,6 @@ function extras(json: string) {
   return grantablePermissions.filter((item) => own.includes(item.value)).map((item) => item.label);
 }
 
-const VISIBLE_EXTRAS = 3;
-
-// Até 3 rótulos à mostra; o resto vira "+N" com a lista completa no tooltip.
-function ExtrasSummary({ labels }: { labels: string[] }) {
-  if (labels.length === 0) return null;
-  const rest = labels.slice(VISIBLE_EXTRAS);
-  const pill = "mt-1 mr-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[12px] font-semibold text-emerald-700";
-  return (
-    <span className="block" title={`${labels.length} ${labels.length === 1 ? "permissão extra" : "permissões extras"}: ${labels.join(", ")}`}>
-      {labels.slice(0, VISIBLE_EXTRAS).map((label) => (
-        <span key={label} className={pill}>
-          {label}
-        </span>
-      ))}
-      {rest.length ? <span className={pill}>{`+${rest.length} ${rest.length === 1 ? "permissão" : "permissões"}`}</span> : null}
-    </span>
-  );
-}
-
 export default async function EquipePage() {
   const session = await requireSession();
   const team = await session.db.select().from(members).where(eq(members.organizationId, session.org.id)).orderBy(asc(members.name));

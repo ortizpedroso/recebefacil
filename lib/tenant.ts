@@ -13,27 +13,10 @@ import {
   catalogItems,
   charges,
   clients,
-  contacts,
-  contracts,
-  dueChanges,
-  campaignRecipients,
-  campaigns,
-  catalogImages,
-  organizationLogos,
-  errorEvents,
-  fiscalDocuments,
-  leads,
   members,
   organizations,
-  payments,
-  platformInvoices,
-  receipts,
-  recurrences,
-  saleItems,
   sales,
   stockMoves,
-  subscriptions,
-  supportTickets,
 } from "./schema";
 
 export { insertClient, updateClient } from "./clients";
@@ -219,7 +202,6 @@ export async function seedOrganization(db: DB, organizationId: string) {
     items: [{ catalogItemId: curso, description: "Curso profissionalizante", kind: "servico", quantity: 1, unitCents: cents(200_000) }],
   });
 
-  const { charges } = await import("./schema");
   const entryCharges = await db.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, terrenoSale)));
   const entry = entryCharges.find((charge) => charge.amountCents === 900_000);
   if (entry) {

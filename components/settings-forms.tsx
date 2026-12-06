@@ -7,7 +7,7 @@ import { companyAction, connectAsaasAction, disconnectAsaasAction, inviteAction,
 import { grantablePermissions, roleLabel, roles } from "@/lib/access";
 import { BRAZIL_ZONES, isBrazilZone } from "@/lib/zones";
 import { maskCpfOrCnpj, maskPhone } from "@/lib/masks";
-import { formatPercent, formatPercentBp } from "@/lib/money";
+import { formatPercentBp } from "@/lib/money";
 import { DEFAULT_RECEIPT_TEXT } from "@/lib/receipt-default-text";
 import { ConfirmAction } from "./confirm-action";
 import { FormError, Modal } from "./dialog";

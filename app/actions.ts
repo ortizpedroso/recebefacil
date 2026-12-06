@@ -32,7 +32,7 @@ import { createPromotion, endPromotion, parsePromotionForm } from "../lib/promot
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
-import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, members, organizations, sales, supportTickets, type ReminderStage } from "../lib/schema";
+import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
 import { markReminderSent, STAGES, unmarkReminderSent } from "../lib/reminder";
 import { saveEmailForm, sendEmail } from "../lib/mailer";
 import { inviteMember, removeMember, updateMember } from "../lib/team";

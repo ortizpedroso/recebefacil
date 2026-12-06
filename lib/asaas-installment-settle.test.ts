@@ -4,7 +4,7 @@ process.env.RECEBEFACIL_SECRET = "p".repeat(40);
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { startCheckout } from "./asaas-checkout";
 import { reconcileAsaas } from "./asaas-settle";
 import { handleAsaasWebhook } from "./asaas-webhook";
