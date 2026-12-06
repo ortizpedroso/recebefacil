@@ -229,9 +229,9 @@ export function QuoteForm({ clients, catalog = [], initial, quoteId, reissue = f
         ))}
         <div className="space-y-2 rounded-lg border border-dashed border-slate-300 p-3">
           <p className="text-sm font-medium text-slate-700">Item novo</p>
+          <input className={inputClass} placeholder="Nome do item" aria-label="Nome do item novo" value={fresh.name} onChange={(event) => setFresh({ ...fresh, name: event.target.value })} />
           <div className="flex gap-2">
-            <input className={`${inputClass} min-w-0 flex-1`} placeholder="Nome" aria-label="Nome do item novo" value={fresh.name} onChange={(event) => setFresh({ ...fresh, name: event.target.value })} />
-            <input inputMode="decimal" className={`${inputClass} w-28`} placeholder="Valor" aria-label="Valor do item novo" value={fresh.price} onChange={(event) => setFresh({ ...fresh, price: maskMoney(event.target.value) })} />
+            <input inputMode="decimal" className={`${inputClass} min-w-0 flex-1`} placeholder="Valor" aria-label="Valor do item novo" value={fresh.price} onChange={(event) => setFresh({ ...fresh, price: maskMoney(event.target.value) })} />
             <button type="button" className={secondaryButtonClass} onClick={addFresh} disabled={!fresh.name.trim()}>
               Adicionar
             </button>
@@ -276,7 +276,7 @@ export function QuoteForm({ clients, catalog = [], initial, quoteId, reissue = f
       </details>
 
       <FormError message={error} />
-      <div className="sticky bottom-0 -mx-1 flex flex-col gap-2 bg-white/90 p-2 backdrop-blur sm:flex-row">
+      <div className="sticky bottom-[4.25rem] z-20 -mx-1 md:bottom-0 flex flex-col gap-2 bg-white/90 p-2 backdrop-blur sm:flex-row">
         <button type="submit" className={`${buttonClass} min-h-12 flex-1 justify-center`} disabled={pending || values.lines.length === 0}>
           <Send className="h-4 w-4" />
           {pending ? "Enviando…" : sendLabel}
