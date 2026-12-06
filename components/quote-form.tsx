@@ -211,9 +211,6 @@ export function QuoteForm({ clients, catalog = [], initial, quoteId, reissue = f
                 R$
                 <input inputMode="decimal" className={`${inputClass} w-28`} placeholder="0,00" aria-label="Valor unitário" value={line.unit} onChange={(event) => setLine(line.key, { unit: maskMoney(event.target.value) })} />
               </label>
-              <label className="flex items-center gap-1.5 text-sm text-slate-600">
-                <input type="checkbox" checked={line.removable} onChange={(event) => setLine(line.key, { removable: event.target.checked })} />O cliente pode tirar
-              </label>
             </div>
             <details className="text-sm text-slate-600">
               <summary className="cursor-pointer py-1">Detalhes do item</summary>
