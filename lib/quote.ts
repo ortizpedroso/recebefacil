@@ -44,7 +44,7 @@ export const PAYMENT_LABEL: Record<PaymentKind, string> = {
 export const DEFAULT_VALIDITY_DAYS = 10;
 export const defaultValidUntil = (quotedOn: string) => shiftDays(quotedOn, DEFAULT_VALIDITY_DAYS);
 
-export type LineInput = { catalogItemId: string | null; description: string; includes: string; kind: LineKind; quantity: number; unitCents: number; removable: boolean };
+export type LineInput = { catalogItemId: string | null; description: string; includes: string; kind: LineKind; quantity: number; unitCents: number; removable: boolean; saveToCatalog?: boolean };
 export type QuoteInput = {
   clientId: string;
   contactLabel: string;
