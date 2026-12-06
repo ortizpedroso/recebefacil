@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { eq } from "drizzle-orm";
 import type { LineInput, QuoteInput } from "./quote";
-import { loadQuote, requestAdjustment } from "./quotes";
+import { deleteQuote, loadQuote, requestAdjustment } from "./quotes";
 import { quoteShareText, saveLinesToCatalog, submitQuote } from "./quote-send";
-import { catalogItems, clients, subscriptions } from "./schema";
+import { catalogItems, clients, quotes, subscriptions } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 
 const TODAY = "2026-12-05";
@@ -93,4 +93,17 @@ test("reenviar depois de um pedido de ajuste publica a versão nova e a mensagem
 
 test("a mensagem sem nome não começa com vírgula solta", () => {
   assert.match(quoteShareText({ name: "", code: "ORC-0001", company: "Loja", link: "https://x/o/1", revision: 1 }), /^Olá! Segue o orçamento/);
+});
+
+test("excluir apaga o orçamento e os itens, e aprovado não pode ser excluído", async () => {
+  const { db, org } = await setup();
+  const draft = await submitQuote(db, org, input(), { send: false, today: TODAY, origin: ORIGIN });
+  await deleteQuote(db, org.id, draft.id);
+  assert.equal(await loadQuote(db, draft.id, TODAY), null);
+  const sent = await submitQuote(db, org, input(), { send: true, today: TODAY, origin: ORIGIN });
+  await deleteQuote(db, org.id, sent.id);
+  assert.equal(await loadQuote(db, sent.id, TODAY), null);
+  const kept = await submitQuote(db, org, input(), { send: true, today: TODAY, origin: ORIGIN });
+  await db.update(quotes).set({ status: "aprovado" }).where(eq(quotes.id, kept.id));
+  await assert.rejects(deleteQuote(db, org.id, kept.id), /virou venda/);
 });

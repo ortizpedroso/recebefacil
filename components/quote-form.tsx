@@ -28,14 +28,14 @@ export type QuoteFormValues = {
 };
 
 let counter = 0;
-const blankLine = (overrides: Partial<QuoteFormLine> = {}): QuoteFormLine => ({ key: `n${++counter}`, catalogItemId: null, description: "", includes: "", kind: "mao_de_obra", quantity: "1", unit: "", removable: false, ...overrides });
+const blankLine = (overrides: Partial<QuoteFormLine> = {}): QuoteFormLine => ({ key: `n${++counter}`, catalogItemId: null, description: "", includes: "", kind: "mao_de_obra", quantity: "1", unit: "", removable: true, ...overrides });
 
 // Ponto de partida para quem faz instalação de ar-condicionado. Os preços ficam em branco: cada profissional cobra o seu.
 export const airConditioningLines = (): QuoteFormLine[] => [
-  blankLine({ saveToCatalog: true, description: "Instalação do aparelho split", includes: "Fixação das unidades interna e externa, vácuo, teste de funcionamento e limpeza do local.", kind: "mao_de_obra" }),
-  blankLine({ saveToCatalog: true, description: "Material de instalação", includes: "Tubulação de cobre, isolante térmico, fita, cabo, mangueira de dreno, massa e buchas.", kind: "material" }),
-  blankLine({ saveToCatalog: true, description: "Suporte reforçado para a unidade externa", includes: "Suporte de aço com parafusos de fixação.", kind: "material", removable: true }),
-  blankLine({ saveToCatalog: true, description: "Retirada do aparelho antigo", includes: "Desmontagem e descarte do equipamento anterior.", kind: "outro", removable: true }),
+  blankLine({ description: "Instalação do aparelho split", includes: "Fixação das unidades interna e externa, vácuo, teste de funcionamento e limpeza do local.", kind: "mao_de_obra" }),
+  blankLine({ description: "Material de instalação", includes: "Tubulação de cobre, isolante térmico, fita, cabo, mangueira de dreno, massa e buchas.", kind: "material" }),
+  blankLine({ description: "Suporte reforçado para a unidade externa", includes: "Suporte de aço com parafusos de fixação.", kind: "material" }),
+  blankLine({ description: "Retirada do aparelho antigo", includes: "Desmontagem e descarte do equipamento anterior.", kind: "outro" }),
 ];
 
 const reaisText = (value: string) => {
@@ -55,7 +55,7 @@ export function QuoteForm({ clients, catalog = [], initial, quoteId, reissue = f
   const [error, setError] = useState("");
   const [done, setDone] = useState<Sent | null>(null);
   const [copied, setCopied] = useState(false);
-  const [saveNew, setSaveNew] = useState(true);
+  const [saveNew, setSaveNew] = useState(false);
   const [fresh, setFresh] = useState({ name: "", price: "" });
   const [pending, start] = useTransition();
   const set = <K extends keyof QuoteFormValues>(key: K, value: QuoteFormValues[K]) => setValues((current) => ({ ...current, [key]: value }));
@@ -174,17 +174,20 @@ export function QuoteForm({ clients, catalog = [], initial, quoteId, reissue = f
           ) : null}
         </div>
         {catalog.length > 0 ? (
-          <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible" aria-label="Seu cadastro">
-            {catalog.map((item) => {
-              const picked = fromCatalog(item.id);
-              return (
-                <button key={item.id} type="button" onClick={() => tapItem(item)} className={`min-h-14 min-w-36 shrink-0 rounded-lg border p-2 text-left text-sm ${picked ? "border-teal-700 bg-teal-50" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
-                  <span className="block truncate font-medium text-slate-900">{picked ? `${picked.quantity}× ` : ""}{item.name}</span>
-                  <span className="block tabular-nums text-slate-600">{formatBRL(cents(item.priceCents))}</span>
-                </button>
-              );
-            })}
-          </div>
+          <details className="rounded-lg border border-slate-200 p-2">
+            <summary className="cursor-pointer py-1 text-sm font-medium text-slate-700">Escolher do meu cadastro ({catalog.length})</summary>
+            <div className="mt-2 flex flex-wrap gap-2" aria-label="Seu cadastro">
+              {catalog.map((item) => {
+                const picked = fromCatalog(item.id);
+                return (
+                  <button key={item.id} type="button" onClick={() => tapItem(item)} className={`min-h-14 min-w-36 rounded-lg border p-2 text-left text-sm ${picked ? "border-teal-700 bg-teal-50" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
+                    <span className="block truncate font-medium text-slate-900">{picked ? `${picked.quantity}× ` : ""}{item.name}</span>
+                    <span className="block tabular-nums text-slate-600">{formatBRL(cents(item.priceCents))}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </details>
         ) : null}
         {values.lines.map((line) => (
           <div key={line.key} className="space-y-2 rounded-lg border border-slate-200 p-3">
