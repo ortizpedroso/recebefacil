@@ -14,6 +14,7 @@ import { connectWhatsApp, disconnectWhatsApp, saveSignupSettings } from "../lib/
 import { todayIn } from "../lib/dates";
 import { quoteFormSchema, toQuoteInput } from "../lib/quote-form";
 import { cancelQuote, createQuote, duplicateQuote, sendQuote, updateQuote } from "../lib/quotes";
+import { submitQuote } from "../lib/quote-send";
 import { documentKind, isValidCnpj } from "../lib/documents";
 import { DomainError } from "../lib/errors";
 import { cancelSale, changeDueDate, createCharge, createContractForSale, createSale, deleteSale, endSubscription, updateSale, type SaleInput } from "../lib/ledger";
@@ -878,6 +879,20 @@ export async function saveQuoteAction(raw: unknown, quoteId?: string) {
     const id = quoteId ?? (await createQuote(db, org.id, input));
     revalidatePath("/orcamentos");
     return { ok: true as const, id };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// O caminho curto da tela de orçamento: guarda os itens novos no cadastro, salva e, se for para enviar, já marca como enviado e devolve o WhatsApp pronto.
+export async function submitQuoteAction(raw: unknown, mode: "send" | "draft", quoteId?: string) {
+  const parsed = quoteFormSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Revise os dados do orçamento." };
+  try {
+    const { db, org } = await allow("vendas.criar");
+    const result = await submitQuote(db, org, toQuoteInput(parsed.data), { quoteId, send: mode === "send", today: todayIn(org.timezone), origin: await requestOrigin() });
+    revalidatePath("/orcamentos", "layout");
+    return { ok: true as const, ...result };
   } catch (error) {
     return fail(error);
   }

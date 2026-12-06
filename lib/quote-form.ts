@@ -25,6 +25,7 @@ export const quoteFormSchema = z.object({
         quantity: z.string().max(8),
         unit: z.string().max(20),
         removable: z.boolean(),
+        saveToCatalog: z.boolean().optional(),
       }),
     )
     .max(40),
@@ -44,7 +45,7 @@ export function toQuoteInput(form: QuoteForm): QuoteInput {
         throw new DomainError(`Valor inválido em "${line.description || "item sem nome"}".`);
       }
       if (!Number.isInteger(quantity)) throw new DomainError(`Quantidade inválida em "${line.description || "item sem nome"}".`);
-      return { catalogItemId: line.catalogItemId, description: line.description, includes: line.includes, kind: line.kind, quantity, unitCents: cents(unitCents), removable: line.removable };
+      return { catalogItemId: line.catalogItemId, description: line.description, includes: line.includes, kind: line.kind, quantity, unitCents: cents(unitCents), removable: line.removable, saveToCatalog: line.saveToCatalog === true };
     }),
   };
 }
