@@ -18,3 +18,7 @@ ux-audit.json
 # Produção na VPS
 deploy/.env
 deploy/backups/
+
+# Playwright
+test-results/
+playwright-report/

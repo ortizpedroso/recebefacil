@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "test": "node scripts/test.mjs",
+    "test:e2e": "playwright test",
     "lint": "tsc --noEmit",
     "ux-audit": "node scripts/ux-audit.cjs"
   },
@@ -33,6 +34,7 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.1.17",
     "@types/node": "^22.19.1",
     "@types/nodemailer": "^8.0.2",
