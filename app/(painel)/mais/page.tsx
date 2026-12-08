@@ -1,12 +1,19 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { eq } from "drizzle-orm";
 import { Title } from "@/components/ui";
+import { isRealEstate } from "@/lib/pay-page";
 import { isPlatformOwner } from "@/lib/platform-owner";
+import { catalogItems } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 
 const LINKS = [
+  { href: "/orcamentos", title: "Orçamentos", hint: "Propostas para o cliente aprovar", phoneOnly: true },
+  { href: "/recibos", title: "Recibos", hint: "Comprovantes dos pagamentos que você recebeu", phoneOnly: true },
   { href: "/clientes", title: "Clientes", hint: "Quem compra de você", phoneOnly: true },
+  { href: "/leads", title: "Interessados", hint: "Quem pediu informação sobre seus imóveis", phoneOnly: true, realEstateOnly: true },
   { href: "/produtos", title: "Produtos e serviços", hint: "O que você vende, com foto e preço", phoneOnly: true },
+  { href: "/relatorios", title: "Relatórios", hint: "Vendas, recebimentos e atrasos", phoneOnly: true },
   { href: "/recebimentos", title: "Recebimentos", hint: "Como você recebe: Gestão ou Integrado com Asaas, chave Pix e instruções" },
   { href: "/configuracoes", title: "Minha empresa", hint: "Nome, CNPJ, fuso horário, multa e juros por atraso" },
   { href: "/equipe", title: "Equipe", hint: "Adicionar pessoas e definir o que cada uma pode fazer" },
@@ -18,8 +25,12 @@ const LINKS = [
 const PLATFORM_LINK = { href: "/plataforma", title: "Plataforma", hint: "Credenciais do Asaas, taxa e planos (só o dono vê)" };
 
 export default async function MaisPage() {
-  const owner = isPlatformOwner(await requireSession());
-  const links: ((typeof LINKS)[number] | typeof PLATFORM_LINK)[] = owner ? [...LINKS, PLATFORM_LINK] : LINKS;
+  const session = await requireSession();
+  const owner = isPlatformOwner(session);
+  const categories = await session.db.select({ category: catalogItems.category }).from(catalogItems).where(eq(catalogItems.organizationId, session.org.id));
+  const hasRealEstate = categories.some((item) => isRealEstate(item.category));
+  const visible = LINKS.filter((link) => !("realEstateOnly" in link) || hasRealEstate);
+  const links: ((typeof LINKS)[number] | typeof PLATFORM_LINK)[] = owner ? [...visible, PLATFORM_LINK] : visible;
   return (
     <div>
       <Title hint="Ajustes, plano e suporte da sua conta.">Configurações</Title>
