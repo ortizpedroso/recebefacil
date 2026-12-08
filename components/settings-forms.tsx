@@ -292,10 +292,11 @@ const EXTRAS_REQUIRED = "Marque pelo menos uma permissão extra.";
 // Sanfona "Permissões extras", fechada por padrão. Cada caixa vira um valor "permissions" no formulário.
 // As caixas ficam no DOM mesmo fechadas (só ocultas), então o envio do formulário sempre leva a seleção.
 // Escolher ao menos uma é obrigatório: com `invalid` a sanfona abre sozinha e mostra o erro.
-function ExtraPermissions({ checked, onToggle, invalid }: { checked: string[]; onToggle: (value: string, on: boolean) => void; invalid?: boolean }) {
+function ExtraPermissions({ checked, onToggle, onSetAll, invalid }: { checked: string[]; onToggle: (value: string, on: boolean) => void; onSetAll: (values: string[]) => void; invalid?: boolean }) {
   const [open, setOpen] = useState(false);
   const expanded = open || Boolean(invalid);
   const panelId = useId();
+  const allChecked = grantablePermissions.every((item) => checked.includes(item.value));
   return (
     <div className="grid gap-1">
       <button
@@ -315,6 +316,10 @@ function ExtraPermissions({ checked, onToggle, invalid }: { checked: string[]; o
       </button>
       <div id={panelId} role="group" aria-labelledby={`${panelId}-botao`} hidden={!expanded} className="grid gap-1 rounded-lg border border-slate-100 p-3 sm:grid-cols-2">
         <p className="text-[13px] text-slate-500 sm:col-span-2">Além do que o papel já permite.</p>
+        <label className="flex items-center gap-2 border-b border-slate-100 pb-2 text-sm font-semibold text-slate-900 sm:col-span-2">
+          <input type="checkbox" checked={allChecked} onChange={(event) => onSetAll(event.target.checked ? grantablePermissions.map((item) => item.value) : [])} />
+          Marcar todas
+        </label>
         {grantablePermissions.map((item) => (
           <label key={item.value} className="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" name="permissions" value={item.value} checked={checked.includes(item.value)} onChange={(event) => onToggle(item.value, event.target.checked)} />
@@ -381,6 +386,7 @@ export function InviteForm() {
           checked={extras}
           invalid={extrasMissing && extras.length === 0}
           onToggle={(value, on) => setExtras((current) => (on ? [...current.filter((item) => item !== value), value] : current.filter((item) => item !== value)))}
+          onSetAll={setExtras}
         />
       </div>
       <div className="sm:col-span-4">
@@ -492,6 +498,7 @@ export function MemberActions({ member }: { member: MemberView }) {
               checked={draft.permissions}
               invalid={extrasMissing && draft.permissions.length === 0}
               onToggle={(value, on) => setDraft({ ...draft, permissions: on ? [...draft.permissions.filter((item) => item !== value), value] : draft.permissions.filter((item) => item !== value) })}
+              onSetAll={(values) => setDraft({ ...draft, permissions: values })}
             />
             <FormError message={error} />
             <div className="flex justify-end gap-2">
