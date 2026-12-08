@@ -5,7 +5,7 @@ import type { DB } from "./db";
 import { cents, formatBRL } from "./money";
 import { sendEmail, type MailDeps } from "./mailer";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
-import { LINE_LABEL, paymentPlan, type LineKind } from "./quote";
+import { LINE_LABEL, mixesKinds, paymentPlan, type LineKind } from "./quote";
 import { EMAIL_PATTERN } from "./reminder-email";
 import { charges, clients, organizations, quoteItems, quotes } from "./schema";
 import { quoteLink } from "./short-link";
@@ -65,10 +65,11 @@ export function quoteMail(input: QuoteMailInput): { subject: string; text: strin
     "",
     `--\nMensagem enviada pelo RecebeFácil em nome de ${input.company}.`,
   ].join("\n");
+  const showKinds = mixesKinds(input.lines);
   const rows = input.lines
     .map(
       (line) =>
-        `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0"><strong>${escapeHtml(line.description)}</strong><br><span style="color:#64748b;font-size:13px">${escapeHtml(LINE_LABEL[line.kind])}${line.includes ? ` · ${escapeHtml(line.includes)}` : ""}</span></td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${escapeHtml(brl(line.quantity * line.unitCents))}</td></tr>`,
+        `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0"><strong>${escapeHtml(line.description)}</strong><br><span style="color:#64748b;font-size:13px">${[showKinds ? escapeHtml(LINE_LABEL[line.kind]) : "", line.includes ? escapeHtml(line.includes) : ""].filter(Boolean).join(" · ")}</span></td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${escapeHtml(brl(line.quantity * line.unitCents))}</td></tr>`,
     )
     .join("");
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:560px;margin:0 auto;padding:16px">

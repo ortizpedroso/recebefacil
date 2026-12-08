@@ -78,6 +78,9 @@ export function totalOf(lines: readonly { quantity: number; unitCents: number }[
 }
 
 // Subtotais separados de mão de obra e material, como o CDC pede no orçamento.
+// O tipo do item só ajuda o cliente quando o orçamento mistura tipos. Com um só tipo ele repete o total e engana.
+export const mixesKinds = (lines: readonly { kind: LineKind }[]) => new Set(lines.map((line) => line.kind)).size > 1;
+
 export function subtotals(lines: readonly (QuoteLine | LineInput)[]): Record<LineKind, number> {
   const result: Record<LineKind, number> = { mao_de_obra: 0, material: 0, outro: 0 };
   for (const line of lines) result[line.kind] += lineTotal(line);
