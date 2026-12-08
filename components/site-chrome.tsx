@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { buttonClass } from "@/components/ui";
-import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_PHONE, CONTACT_WHATSAPP } from "@/lib/contact";
+import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
+import { WhatsAppButton } from "@/components/whatsapp-button";
 import { hasSessionCookie } from "@/lib/session";
 
 // Para quem está logado, "/" é o painel. O site fica em /conheca, e o atalho de conta leva de volta ao painel.
@@ -47,10 +48,10 @@ export async function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 text-sm text-slate-600 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
           <p className="font-semibold text-slate-900">Precisa de ajuda? Fale com a gente.</p>
-          <p className="flex flex-col gap-x-4 sm:flex-row [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center sm:[&>a]:min-h-0">
+          <p className="[&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center sm:[&>a]:min-h-0">
             <a href={CONTACT_MAILTO} className="font-semibold text-teal-800 underline underline-offset-2">{CONTACT_EMAIL}</a>
-            <a href={CONTACT_WHATSAPP} target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-800 underline underline-offset-2">WhatsApp {CONTACT_PHONE}</a>
           </p>
+          <WhatsAppButton />
           <p className="text-slate-500">
             RecebeFácil é um produto da{" "}
             <a href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-700 underline underline-offset-2">
