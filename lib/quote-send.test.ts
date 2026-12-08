@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import type { LineInput, QuoteInput } from "./quote";
 import { deleteQuote, loadQuote, requestAdjustment } from "./quotes";
 import { toQuoteInput } from "./quote-form";
+import { mixesKinds } from "./quote";
 import { quoteShareText, saveLinesToCatalog, submitQuote } from "./quote-send";
 import { catalogItems, clients, quotes, subscriptions } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
@@ -127,4 +128,11 @@ test("editar um enviado vencido exige uma validade nova", async () => {
 test("toda linha do formulário sai como removível pelo cliente", () => {
   const form = { clientId: "", contactLabel: "", contactPhone: "", quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "", serviceEnd: "", paymentKind: "antecipado" as const, notIncluded: "", notes: "", lines: [{ catalogItemId: null, description: "Instalação", includes: "", kind: "mao_de_obra" as const, quantity: "1", unit: "850,00", removable: false }] };
   assert.equal(toQuoteInput(form).lines[0].removable, true);
+});
+
+test("o tipo do item só aparece quando o orçamento mistura tipos", () => {
+  const labor = { kind: "mao_de_obra" as const };
+  assert.equal(mixesKinds([labor, labor, labor]), false);
+  assert.equal(mixesKinds([labor, { kind: "material" as const }]), true);
+  assert.equal(mixesKinds([]), false);
 });

@@ -6,7 +6,7 @@ import { Avatar, Card, money, Pill } from "@/components/ui";
 import { formatDateBR, todayIn, whatsAppHref } from "@/lib/dates";
 import { quoteBadge } from "@/lib/labels";
 import { requestOrigin } from "@/lib/pay-link";
-import { LINE_LABEL, PAYMENT_LABEL, paymentPlan, paymentSentence, subtotals, type LineKind } from "@/lib/quote";
+import { LINE_LABEL, mixesKinds, PAYMENT_LABEL, paymentPlan, paymentSentence, subtotals, type LineKind } from "@/lib/quote";
 import { loadQuote, UNNAMED_CLIENT } from "@/lib/quotes";
 import { quoteShareText } from "@/lib/quote-send";
 import { moneyStatement } from "@/lib/quote-notify";
@@ -27,6 +27,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   const displayName = quote.clientName || UNNAMED_CLIENT;
   const whatsapp = client?.phone ? whatsAppHref(client.phone, quoteShareText({ name: quote.clientName, code: quote.code, company: quote.companyName, link, revision: quote.revision })) : null;
   const totals = subtotals(quote.lines);
+  const showKinds = mixesKinds(quote.lines);
   // Aprovado: o profissional pode mandar a confirmação pelo próprio WhatsApp, com o que já foi pago e o que falta.
   let confirmWhatsapp: string | null = null;
   if (quote.status === "aprovado" && quote.saleId && client?.phone) {
@@ -95,7 +96,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
                     {quote.status === "aprovado" && !line.chosen ? <span className="ml-2 text-xs font-normal text-slate-500">o cliente tirou</span> : null}
                   </p>
                   {line.includes ? <p className="text-[13px] text-slate-500">{line.includes}</p> : null}
-                  <p className="text-xs text-slate-400">{LINE_LABEL[line.kind]}</p>
+                  {showKinds ? <p className="text-xs text-slate-400">{LINE_LABEL[line.kind]}</p> : null}
                 </div>
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">{money(line.quantity * line.unitCents)}</span>
               </div>
@@ -103,7 +104,7 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
           ))}
         </ul>
         <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
-          {(Object.keys(totals) as LineKind[]).filter((kind) => totals[kind] > 0).map((kind) => (
+          {(Object.keys(totals) as LineKind[]).filter((kind) => showKinds && totals[kind] > 0).map((kind) => (
             <p key={kind} className="flex justify-between text-slate-500">
               <span>{LINE_LABEL[kind]}</span>
               <span className="tabular-nums">{money(totals[kind])}</span>

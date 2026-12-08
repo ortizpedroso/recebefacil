@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { approveQuoteAction, declineQuoteAction, viewQuoteAction } from "@/app/o/[code]/actions";
-import { LINE_LABEL, type LineKind } from "@/lib/quote";
+import { LINE_LABEL, mixesKinds, type LineKind } from "@/lib/quote";
 import { maskPhone } from "@/lib/masks";
 import { cents, formatBRL } from "@/lib/money";
 import { FormError } from "./dialog";
@@ -29,6 +29,7 @@ export function QuoteApprove({ code, revision, lines, sentenceFor, needsContact,
   useEffect(() => {
     void viewQuoteAction(code);
   }, [code]);
+  const showKinds = mixesKinds(lines);
   const total = lines.filter((line) => !line.removable || kept.has(line.id)).reduce((sum, line) => sum + line.quantity * line.unitCents, 0);
   const sentence = sentenceFor[String(total)] ?? "";
   if (declined) return <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm font-semibold text-slate-600">Tudo bem. Avisamos o profissional que você recusou este orçamento.</section>;
@@ -75,8 +76,8 @@ export function QuoteApprove({ code, revision, lines, sentenceFor, needsContact,
                     <span className="block font-semibold text-slate-900">{line.description}</span>
                     {line.includes ? <span className="block text-[13px] text-slate-500">{line.includes}</span> : null}
                     <span className="block text-xs text-slate-400">
-                      {LINE_LABEL[line.kind]}
-                      {line.removable ? " · opcional, desmarque se não quiser" : ""}
+                      {showKinds ? LINE_LABEL[line.kind] : ""}
+                      {line.removable ? `${showKinds ? " · " : ""}opcional, desmarque se não quiser` : ""}
                     </span>
                   </span>
                   <span className={`shrink-0 text-sm font-semibold tabular-nums text-slate-900 ${on ? "" : "line-through opacity-50"}`}>{brl(line.quantity * line.unitCents)}</span>
