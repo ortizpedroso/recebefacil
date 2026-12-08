@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { buttonClass } from "@/components/ui";
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_PHONE, CONTACT_WHATSAPP } from "@/lib/contact";
 import { hasSessionCookie } from "@/lib/session";
 
 // Para quem está logado, "/" é o painel. O site fica em /conheca, e o atalho de conta leva de volta ao painel.
@@ -50,6 +51,11 @@ export async function SiteFooter() {
             InoveSw
           </a>
           .
+          <span className="mt-1 block">
+            <a href={CONTACT_MAILTO} className="underline underline-offset-2">{CONTACT_EMAIL}</a>
+            {" · "}
+            <a href={CONTACT_WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">WhatsApp {CONTACT_PHONE}</a>
+          </span>
         </p>
         <nav aria-label="Rodapé" className="flex flex-wrap gap-x-5 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
           {home === "/" ? <Link href="/entrar">Entrar</Link> : <a href="/">Painel</a>}
