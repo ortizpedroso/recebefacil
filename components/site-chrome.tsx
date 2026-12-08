@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { buttonClass } from "@/components/ui";
-import { CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
+import { COMPANY_CNPJ, CONTACT_EMAIL, CONTACT_MAILTO } from "@/lib/contact";
 import { WhatsAppButton } from "@/components/whatsapp-button";
 import { hasSessionCookie } from "@/lib/session";
 
@@ -41,31 +41,41 @@ export async function SiteHeader() {
   );
 }
 
+const footerLink = "inline-flex min-h-11 items-center hover:text-slate-900 hover:underline sm:min-h-0";
+const footerTitle = "text-xs font-semibold uppercase tracking-wider text-teal-800";
+
 export async function SiteFooter() {
   const home = await siteHome();
+  const loggedIn = home !== "/";
   return (
     <footer className="border-t border-teal-100 bg-teal-50/60">
-      <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 text-sm text-slate-600 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-2">
-          <p className="font-semibold text-slate-900">Precisa de ajuda? Fale com a gente.</p>
-          <p className="[&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center sm:[&>a]:min-h-0">
-            <a href={CONTACT_MAILTO} className="font-semibold text-teal-800 underline underline-offset-2">{CONTACT_EMAIL}</a>
-          </p>
-          <WhatsAppButton />
-          <p className="text-slate-500">
-            RecebeFácil é um produto da{" "}
-            <a href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-700 underline underline-offset-2">
-              InoveSw
-            </a>
-            .
-          </p>
+      <div className="mx-auto grid max-w-6xl gap-8 px-5 py-10 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
+        <div className="space-y-3 sm:col-span-2 lg:col-span-1">
+          <Logo />
+          <p className="max-w-xs text-left">Cobre pelo WhatsApp, receba no Pix e saiba quem já pagou.</p>
         </div>
-        <nav aria-label="Rodapé" className="flex flex-wrap gap-x-5 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
-          {home === "/" ? <Link href="/entrar">Entrar</Link> : <a href="/">Painel</a>}
-          <a href={`${home}#planos`}>Planos</a>
-          <Link href="/termos">Termos</Link>
-          <Link href="/privacidade">Privacidade</Link>
+        <nav aria-label="Produto" className="flex flex-col gap-1 sm:gap-2">
+          <p className={footerTitle}>Produto</p>
+          {loggedIn ? <a className={footerLink} href="/">Painel</a> : <Link className={footerLink} href="/criar-conta">Criar conta grátis</Link>}
+          <a className={footerLink} href={`${home}#planos`}>Planos</a>
+          {loggedIn ? null : <Link className={footerLink} href="/entrar">Entrar</Link>}
         </nav>
+        <nav aria-label="Empresa" className="flex flex-col gap-1 sm:gap-2">
+          <p className={footerTitle}>Empresa</p>
+          <Link className={footerLink} href="/termos">Termos de uso</Link>
+          <Link className={footerLink} href="/privacidade">Privacidade</Link>
+          <a className={footerLink} href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer">InoveSw</a>
+        </nav>
+        <div className="flex flex-col items-start gap-2">
+          <p className={footerTitle}>Contato</p>
+          <a className={`${footerLink} font-semibold text-teal-800 underline underline-offset-2`} href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>
+          <WhatsAppButton />
+        </div>
+      </div>
+      <div className="border-t border-teal-100">
+        <p className="mx-auto max-w-6xl px-5 py-4 text-xs text-slate-500">
+          © {new Date().getFullYear()} RecebeFácil. CNPJ {COMPANY_CNPJ}. Um produto da InoveSw.
+        </p>
       </div>
     </footer>
   );
