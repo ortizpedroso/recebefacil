@@ -36,7 +36,7 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
           paymentKind: quote.paymentKind,
           notIncluded: quote.notIncluded,
           notes: quote.notes,
-          lines: quote.lines.map((line) => ({ key: line.id, catalogItemId: null, description: line.description, includes: line.includes, kind: line.kind, quantity: String(line.quantity), unit: formatBRL(cents(line.unitCents)).replace(/^R\$\s?/, ""), removable: line.removable })),
+          lines: quote.lines.map((line) => ({ key: line.id, catalogItemId: null, description: line.description, includes: line.includes, kind: line.kind, quantity: String(line.quantity), unit: formatBRL(cents(line.unitCents)).replace(/^R\$\s?/, ""), removable: true })),
         }}
       />
     </div>
