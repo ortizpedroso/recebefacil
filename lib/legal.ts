@@ -4,7 +4,7 @@
 export type LegalSection = { title: string; paragraphs: string[]; items?: string[] };
 export type LegalDocument = { title: string; hint: string; updatedOn: string; sections: LegalSection[] };
 
-const CONTACT = "suporte@recebefacil.app";
+import { CONTACT_EMAIL as CONTACT, CONTACT_PHONE } from "@/lib/contact";
 
 export const TERMS: LegalDocument = {
   title: "Termos de uso",
@@ -88,7 +88,7 @@ export const TERMS: LegalDocument = {
     },
     {
       title: "10. Contato",
-      paragraphs: [`Dúvidas, pedidos e reclamações: ${CONTACT} ou pela aba Ajuda.`],
+      paragraphs: [`Dúvidas, pedidos e reclamações: ${CONTACT}, WhatsApp ${CONTACT_PHONE} ou pela aba Ajuda.`],
     },
     {
       title: "11. Foro",

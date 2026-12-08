@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SupportForm } from "@/components/settings-forms";
 import { Card } from "@/components/ui";
+import { CONTACT_EMAIL, CONTACT_MAILTO, CONTACT_PHONE, CONTACT_WHATSAPP } from "@/lib/contact";
 
 const FAQS: [string, string][] = [
   ["Como cobro alguém?", "Toque em Cobrar. Escolha o cliente, toque nos produtos e diga como vai receber: à vista, parcelado ou mensalidade. Ao concluir, o link de pagamento já fica pronto para enviar."],
@@ -29,7 +30,7 @@ export default function AjudaPage() {
         <h2 className="font-bold text-slate-900">Falar com o suporte</h2>
         <SupportForm />
         <p className="text-sm text-slate-500">
-          Ou escreva para suporte@recebefacil.app. <Link className="font-semibold text-teal-700" href="/termos">Termos de uso</Link>
+          Ou escreva para <a className="font-semibold text-teal-700" href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a> ou chame no <a className="font-semibold text-teal-700" href={CONTACT_WHATSAPP} target="_blank" rel="noopener noreferrer">WhatsApp {CONTACT_PHONE}</a>. <Link className="font-semibold text-teal-700" href="/termos">Termos de uso</Link>
           {" · "}
           <Link className="font-semibold text-teal-700" href="/privacidade">Política de privacidade</Link>
         </p>
