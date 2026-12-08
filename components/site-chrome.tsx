@@ -43,20 +43,22 @@ export async function SiteHeader() {
 export async function SiteFooter() {
   const home = await siteHome();
   return (
-    <footer className="border-t border-slate-100 bg-white">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 text-sm text-slate-600 sm:flex-row sm:items-center sm:justify-between">
-        <p>
-          RecebeFácil é um produto da{" "}
-          <a href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-900 underline underline-offset-2">
-            InoveSw
-          </a>
-          .
-          <span className="mt-1 block">
-            <a href={CONTACT_MAILTO} className="underline underline-offset-2">{CONTACT_EMAIL}</a>
-            {" · "}
-            <a href={CONTACT_WHATSAPP} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">WhatsApp {CONTACT_PHONE}</a>
-          </span>
-        </p>
+    <footer className="border-t border-teal-100 bg-teal-50/60">
+      <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 text-sm text-slate-600 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <p className="font-semibold text-slate-900">Precisa de ajuda? Fale com a gente.</p>
+          <p className="flex flex-col gap-x-4 sm:flex-row [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center sm:[&>a]:min-h-0">
+            <a href={CONTACT_MAILTO} className="font-semibold text-teal-800 underline underline-offset-2">{CONTACT_EMAIL}</a>
+            <a href={CONTACT_WHATSAPP} target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-800 underline underline-offset-2">WhatsApp {CONTACT_PHONE}</a>
+          </p>
+          <p className="text-slate-500">
+            RecebeFácil é um produto da{" "}
+            <a href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-700 underline underline-offset-2">
+              InoveSw
+            </a>
+            .
+          </p>
+        </div>
         <nav aria-label="Rodapé" className="flex flex-wrap gap-x-5 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
           {home === "/" ? <Link href="/entrar">Entrar</Link> : <a href="/">Painel</a>}
           <a href={`${home}#planos`}>Planos</a>
