@@ -74,7 +74,11 @@ export async function SiteFooter() {
       </div>
       <div className="border-t border-teal-100">
         <p className="mx-auto max-w-6xl px-5 py-4 text-xs text-slate-500">
-          © {new Date().getFullYear()} RecebeFácil. CNPJ {COMPANY_CNPJ}. Um produto da InoveSw.
+          © {new Date().getFullYear()} RecebeFácil. CNPJ {COMPANY_CNPJ}. Um produto da{" "}
+          <a href="https://inovesw.com.br/" target="_blank" rel="noopener noreferrer" className="hover:text-slate-900">
+            InoveSw
+          </a>
+          .
         </p>
       </div>
     </footer>
