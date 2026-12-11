@@ -34,7 +34,8 @@ export default async function InicioPage() {
     linkPayable(db, org),
   ]);
   const canContact = canMember(session, "cobrancas.contatar");
-  const [queue, followups] = canContact ? await Promise.all([reminderQueue(db, org, today, context.origin), quoteFollowupQueue(db, org, today, context.origin)]) : [[], []];
+  const canSellQuotes = canMember(session, "vendas.criar");
+  const [queue, followups] = await Promise.all([canContact ? reminderQueue(db, org, today, context.origin) : [], canSellQuotes ? quoteFollowupQueue(db, org, today, context.origin) : []]);
   const steps = onboardingSteps({ tradeName: org.tradeName, payable, products: Number(products?.total ?? 0), sales: Number(salesCount?.total ?? 0) });
   const month = kpis.monthLabel;
   const cards = [

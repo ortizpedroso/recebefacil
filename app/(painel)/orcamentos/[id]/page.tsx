@@ -11,6 +11,7 @@ import { loadQuote, UNNAMED_CLIENT } from "@/lib/quotes";
 import { quoteShareText } from "@/lib/quote-send";
 import { moneyStatement } from "@/lib/quote-notify";
 import { followupState, nextFollowup } from "@/lib/quote-followup";
+import { EMAIL_PATTERN } from "@/lib/reminder-email";
 import { charges, clients, quoteFollowups } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { quoteLink } from "@/lib/short-link";
@@ -46,7 +47,8 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
   if (fState === "ativa" && quote.followupFrom) {
     const done = (await db.select({ stage: quoteFollowups.stage }).from(quoteFollowups).where(and(eq(quoteFollowups.organizationId, org.id), eq(quoteFollowups.quoteId, quote.id), eq(quoteFollowups.revision, quote.revision)))).map((row) => row.stage);
     const next = nextFollowup(todayIn(org.timezone, new Date(quote.followupFrom)), quote.validUntil, today, done);
-    followupLine = next ? `Retomada automática: próximo retorno em ${formatDateBR(next.on)} (${next.label})` : "Retomada automática: não há novos retornos programados";
+    const byEmail = EMAIL_PATTERN.test(quote.contactEmail);
+    followupLine = !next ? "Retomada automática: não há novos retornos programados" : byEmail ? `Retomada automática por e-mail: próximo retorno em ${formatDateBR(next.on)} (${next.label})` : `Cliente sem e-mail: o retorno de ${formatDateBR(next.on)} (${next.label}) aparece só na fila de WhatsApp da Início`;
   } else if (fState === "pausada") followupLine = "Retomada pausada";
   else if (fState === "ajuste") followupLine = "Retomada parada: o cliente pediu um ajuste";
   else if (fState === "vencida") followupLine = "Retomada encerrada (validade passou)";

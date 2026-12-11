@@ -151,7 +151,7 @@ create index if not exists quote_items_quote on quote_items (organization_id, qu
 create table if not exists quote_followups (
   id text primary key,
   organization_id text not null references organizations(id),
-  quote_id text not null references quotes(id),
+  quote_id text not null references quotes(id) on delete cascade,
   revision integer not null,
   stage text not null,
   channel text not null,
@@ -644,7 +644,7 @@ export const MIGRATION_STATEMENTS = [
   `create table if not exists quote_followups (
   id text primary key,
   organization_id text not null references organizations(id),
-  quote_id text not null references quotes(id),
+  quote_id text not null references quotes(id) on delete cascade,
   revision integer not null,
   stage text not null,
   channel text not null,

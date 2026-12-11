@@ -66,3 +66,12 @@ test("parseDecline descarta motivo desconhecido, apara e corta a nota", () => {
   for (const reason of DECLINE_REASONS) assert.equal(parseDecline({ reason }).reason, reason);
   assert.ok(DECLINE_REASONS.every((reason) => DECLINE_LABEL[reason]));
 });
+
+test("apagar o orçamento apaga os retornos gravados, para que voltar à imagem anterior não trave a exclusão", async () => {
+  const { client, exec } = await open(true);
+  await migrate(exec);
+  await client.query("insert into quote_followups values ('f1', 'org', 'q1', 2, 'lembrete', 'email', '2026-01-05')");
+  await client.query("delete from quotes where id = 'q1'");
+  const left = await client.query<{ n: number }>("select count(*)::int as n from quote_followups");
+  assert.equal(left.rows[0].n, 0);
+});

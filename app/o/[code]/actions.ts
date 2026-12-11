@@ -82,8 +82,8 @@ export async function declineQuoteAction(code: string, raw: { reason?: unknown; 
   if (!id) return { ok: false, error: "Este link de orçamento não é válido." };
   try {
     const db = await getDb();
-    await declineQuote(db, id, raw);
-    await notifyDecline(db, id, { origin: await requestOrigin() }).catch((error) => logWarning("orcamento.recusa", error));
+    const changed = await declineQuote(db, id, raw);
+    if (changed) await notifyDecline(db, id, { origin: await requestOrigin() }).catch((error) => logWarning("orcamento.recusa", error));
     return { ok: true };
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.message };

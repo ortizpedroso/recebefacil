@@ -127,14 +127,16 @@ export async function requestAdjustment(db: DB, quoteId: string, rawNote: string
   });
 }
 
-async function move(db: DB, organizationId: string, quoteId: string, to: QuoteStatus, patch: Partial<typeof quotes.$inferInsert> = {}) {
-  await db.transaction(async (tx) => {
+// Devolve true só quando o status mudou de fato. Quem avisa alguém depois da mudança depende disso para não repetir o aviso.
+async function move(db: DB, organizationId: string, quoteId: string, to: QuoteStatus, patch: Partial<typeof quotes.$inferInsert> = {}): Promise<boolean> {
+  return db.transaction(async (tx) => {
     const database = tx as DB;
     const [row] = await database.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId))).for("update");
     if (!row) throw new DomainError("Orçamento não encontrado.");
-    if (row.status === to) return;
+    if (row.status === to) return false;
     if (!canMove(row.status, to)) throw new DomainError("Este orçamento não pode mais mudar para essa situação.");
     await database.update(quotes).set({ status: to, updatedAt: nowIso(), ...patch }).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
+    return true;
   });
 }
 
@@ -159,11 +161,11 @@ export async function deleteQuote(db: DB, organizationId: string, quoteId: strin
 }
 
 // Recusa do cliente. O motivo é opcional: motivo desconhecido vira "não informado" e a nota é aparada.
-export async function declineQuote(db: DB, quoteId: string, raw: { reason?: unknown; note?: unknown } = {}, now: Date = new Date()) {
+export async function declineQuote(db: DB, quoteId: string, raw: { reason?: unknown; note?: unknown } = {}, now: Date = new Date()): Promise<boolean> {
   const [row] = await db.select({ organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, quoteId));
   if (!row) throw new DomainError("Orçamento não encontrado.");
   const { reason, note } = parseDecline(raw);
-  await move(db, row.organizationId, quoteId, "recusado", { decidedAt: now.toISOString(), declineReason: reason, declineNote: note });
+  return move(db, row.organizationId, quoteId, "recusado", { decidedAt: now.toISOString(), declineReason: reason, declineNote: note });
 }
 
 // O profissional registra a perda (cliente sumiu ou recusou por fora). Só vale para orçamento enviado.

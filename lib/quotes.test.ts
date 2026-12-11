@@ -305,6 +305,16 @@ test("enviar grava a âncora da retomada, e reenviar depois de um ajuste a reini
   assert.ok(again.followupFrom && again.followupFrom > first.followupFrom!);
 });
 
+test("declineQuote avisa que mudou só na primeira recusa e não sobrescreve o motivo depois", async () => {
+  const a = await sent("antecipado");
+  assert.equal(await declineQuote(a.db, a.id, { reason: "preco" }), true);
+  assert.equal(await declineQuote(a.db, a.id, { reason: "prazo", note: "outra" }), false);
+  const view = (await loadQuote(a.db, a.id, TODAY))!;
+  assert.equal(view.declineReason, "preco");
+  assert.equal(view.declineNote, "");
+  await assert.rejects(markQuoteLost(a.db, a.org, a.id, { reason: "prazo" }), DomainError);
+});
+
 test("recusa grava o motivo e a nota, descarta motivo desconhecido e aceita sem nada", async () => {
   const a = await sent("antecipado");
   await declineQuote(a.db, a.id, { reason: "preco", note: "  Achei acima do mercado  " }, new Date("2026-12-06T10:00:00Z"));

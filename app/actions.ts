@@ -935,7 +935,7 @@ export async function cancelQuoteAction(quoteId: string) {
 
 export async function markQuoteFollowupSentAction(quoteId: string, stage: string, sent = true) {
   try {
-    const { db, org } = await allow("cobrancas.contatar");
+    const { db, org } = await allow("vendas.criar");
     if (!FOLLOWUP_STAGES.some((entry) => entry.stage === stage)) throw new DomainError("Etapa desconhecida.");
     if (sent) await markQuoteFollowupSent(db, org.id, String(quoteId), stage as FollowupStage, new Date());
     else await unmarkQuoteFollowupSent(db, org.id, String(quoteId), stage as FollowupStage);
