@@ -39,7 +39,11 @@ export function ReceivableLine({ row, context, subject = "client", showWhat = fa
       <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:flex-nowrap sm:justify-end">
         <Pill badge={row.badge} />
         <span className={`min-w-24 text-right text-sm font-semibold tabular-nums ${cancelled ? "text-slate-400 line-through" : "text-slate-900"}`}>{money(amount)}</span>
-        {cancelled ? null : <RowActions data={data} today={context.today} perms={{ canPay: context.canPay, canUndo: context.canUndo }} />}
+        {cancelled ? null : (
+          <div className="flex w-full justify-end sm:w-auto">
+            <RowActions data={data} today={context.today} perms={{ canPay: context.canPay, canUndo: context.canUndo }} />
+          </div>
+        )}
       </div>
     </div>
   );
