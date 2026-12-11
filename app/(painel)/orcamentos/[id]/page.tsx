@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { QuoteActions } from "@/components/quote-actions";
+import { FollowupToggle, QuoteActions } from "@/components/quote-actions";
 import { Avatar, Card, money, Pill } from "@/components/ui";
 import { formatDateBR, todayIn, whatsAppHref } from "@/lib/dates";
 import { quoteBadge } from "@/lib/labels";
 import { requestOrigin } from "@/lib/pay-link";
-import { LINE_LABEL, mixesKinds, PAYMENT_LABEL, paymentPlan, paymentSentence, subtotals, type LineKind } from "@/lib/quote";
+import { DECLINE_LABEL, LINE_LABEL, mixesKinds, PAYMENT_LABEL, paymentPlan, paymentSentence, subtotals, type LineKind } from "@/lib/quote";
 import { loadQuote, UNNAMED_CLIENT } from "@/lib/quotes";
 import { quoteShareText } from "@/lib/quote-send";
 import { moneyStatement } from "@/lib/quote-notify";
-import { charges, clients } from "@/lib/schema";
+import { followupState, nextFollowup } from "@/lib/quote-followup";
+import { charges, clients, quoteFollowups } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { quoteLink } from "@/lib/short-link";
 
@@ -39,6 +40,17 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
     } catch {}
     confirmWhatsapp = whatsAppHref(client.phone, `${hello} Obrigado por contratar ${quote.companyName}. ${moneyStatement({ totalCents: quote.totalCents, paidCents: paid, laterOn })} Veja o que foi contratado: ${link}`);
   }
+  // Faixa de retomada: só para orçamento enviado. As etapas já feitas são as da versão atual.
+  let followupLine = "";
+  const fState = quote.status === "enviado" ? followupState(quote, today) : null;
+  if (fState === "ativa" && quote.followupFrom) {
+    const done = (await db.select({ stage: quoteFollowups.stage }).from(quoteFollowups).where(and(eq(quoteFollowups.organizationId, org.id), eq(quoteFollowups.quoteId, quote.id), eq(quoteFollowups.revision, quote.revision)))).map((row) => row.stage);
+    const next = nextFollowup(todayIn(org.timezone, new Date(quote.followupFrom)), quote.validUntil, today, done);
+    followupLine = next ? `Retomada automática: próximo retorno em ${formatDateBR(next.on)} (${next.label})` : "Retomada automática: não há novos retornos programados";
+  } else if (fState === "pausada") followupLine = "Retomada pausada";
+  else if (fState === "ajuste") followupLine = "Retomada parada: o cliente pediu um ajuste";
+  else if (fState === "vencida") followupLine = "Retomada encerrada (validade passou)";
+  else if (fState === "sem_retomada") followupLine = "Sem retomada automática neste orçamento";
   let sentence = "";
   try {
     sentence = paymentSentence(paymentPlan(quote.paymentKind, quote.totalCents, today, quote.serviceStart, quote.serviceEnd));
@@ -65,6 +77,18 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
           <p className="font-semibold">O cliente pediu um ajuste</p>
           <p className="mt-1 whitespace-pre-wrap">{quote.adjustmentNote}</p>
           <p className="mt-2 text-[13px]">Revise os itens e salve. O link do cliente continua o mesmo e mostra a versão {quote.revision + 1}.</p>
+        </div>
+      ) : null}
+      {quote.status === "recusado" ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+          <p className="font-semibold">Recusado: {quote.declineReason ? DECLINE_LABEL[quote.declineReason] : "Motivo não informado"}</p>
+          {quote.declineNote ? <p className="mt-1 whitespace-pre-wrap break-words">{quote.declineNote}</p> : null}
+        </div>
+      ) : null}
+      {followupLine ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+          <p className="min-w-0 flex-1 basis-56">{followupLine}</p>
+          {fState === "ativa" || fState === "pausada" ? <FollowupToggle quoteId={quote.id} paused={fState === "pausada"} /> : null}
         </div>
       ) : null}
       <QuoteActions quoteId={quote.id} status={quote.display} link={link} whatsapp={whatsapp} />

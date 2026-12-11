@@ -7,10 +7,10 @@ export type DeclineValue = { reason: DeclineReason; note: string };
 export const EMPTY_DECLINE: DeclineValue = { reason: "", note: "" };
 
 // Componente controlado: quem chama guarda o valor e decide quando enviar. Tudo é opcional.
-export function QuoteDeclineReasons({ value, onChange }: { value: DeclineValue; onChange: (next: DeclineValue) => void }) {
+export function QuoteDeclineReasons({ value, onChange, title = "Por que você não vai seguir com este orçamento? (opcional)" }: { value: DeclineValue; onChange: (next: DeclineValue) => void; title?: string }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-1 text-sm font-medium text-slate-900">Por que você não vai seguir com este orçamento? (opcional)</legend>
+      <legend className="mb-1 text-sm font-medium text-slate-900">{title}</legend>
       <div className="space-y-2">
         {DECLINE_REASONS.map((reason) => (
           <label key={reason} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 hover:bg-slate-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-teal-600/40">

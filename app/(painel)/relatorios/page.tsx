@@ -5,6 +5,7 @@ import { SALE_STATUS_FILTERS, saleStatusLabel } from "@/lib/labels";
 import { clientFinance, loadBook, monthlySeries, receiptsByMethod, salesByItem } from "@/lib/read";
 import { currentMonth, isMonth, platformReport } from "@/lib/platform-revenue";
 import { isPlatformOwner } from "@/lib/platform-owner";
+import { quoteOutcomes } from "@/lib/quote-report";
 import { requireSession } from "@/lib/session";
 
 const buttonLink = "rounded-lg border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50";
@@ -48,6 +49,9 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
   const byMethod = receiptsByMethod(book);
   const byItem = salesByItem(book);
   const empty = book.sales.length === 0;
+  const isDay = (value?: string) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined);
+  const outcomes = await quoteOutcomes(session.db, session.org.id, { from: isDay(params.de), to: isDay(params.ate) });
+  const showOutcomes = outcomes.sent + outcomes.approved + outcomes.declined > 0;
   return (
     <div className="space-y-4">
       <Title hint="Vendas e recebimentos da sua empresa. Dá para baixar em Excel, CSV ou PDF.">Relatórios</Title>
@@ -154,6 +158,43 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
           </div>
         </>
       )}
+      {showOutcomes ? (
+        <Card className="space-y-3">
+          <h2 className="font-bold text-slate-900">Orçamentos</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[
+              { label: "Enviados", value: outcomes.sent },
+              { label: "Aprovados", value: outcomes.approved },
+              { label: "Recusados", value: outcomes.declined },
+            ].map((item) => (
+              <p key={item.label} className="flex items-baseline justify-between gap-3 text-sm sm:flex-col sm:justify-start sm:gap-1">
+                <span className="font-medium text-slate-500">{item.label}</span>
+                <strong className="text-2xl font-bold tabular-nums text-slate-900">{item.value}</strong>
+              </p>
+            ))}
+          </div>
+          {outcomes.byReason.length > 0 ? (
+            <div className="space-y-2 border-t border-slate-100 pt-3">
+              <h3 className="text-sm font-semibold text-slate-900">Motivo das recusas</h3>
+              {outcomes.byReason.map((row) => (
+                <p key={row.label} className="flex justify-between gap-3 text-sm">
+                  <span className="min-w-0 break-words">{row.label}</span>
+                  <span className="font-semibold tabular-nums">{row.count}</span>
+                </p>
+              ))}
+            </div>
+          ) : null}
+          <p className="flex justify-between gap-3 border-t border-slate-100 pt-3 text-sm">
+            <span>Aprovados depois de uma retomada</span>
+            <span className="font-semibold tabular-nums">{outcomes.recoveredAfterFollowup}</span>
+          </p>
+          <p className="text-[13px] text-slate-500">
+            {params.de || params.ate
+              ? "Enviados contam pela data do envio. Aprovados e recusados contam pela data da decisão. Por isso, no período, os aprovados podem passar dos enviados. Não é taxa de conversão."
+              : "Aprovados e recusados contam pela data da decisão. Não é taxa de conversão."}
+          </p>
+        </Card>
+      ) : null}
     </div>
   );
 }

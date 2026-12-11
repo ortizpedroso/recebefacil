@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Avatar, buttonClass, Empty, money, Pill, Title } from "@/components/ui";
+import { Avatar, buttonClass, Card, Empty, money, Pill, Title } from "@/components/ui";
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { quoteBadge } from "@/lib/labels";
+import { DECLINE_LABEL } from "@/lib/quote";
 import { listQuotes } from "@/lib/quotes";
 import { QuoteRowActions } from "@/components/quote-row-actions";
 import { requireSession } from "@/lib/session";
@@ -15,6 +16,11 @@ export default async function OrcamentosPage() {
     { label: "Aprovados", value: counters.approved },
     { label: "Já pagaram", value: counters.paid },
   ];
+  const lostBy = new Map<string, number>();
+  for (const row of rows) if (row.status === "recusado") lostBy.set(row.declineReason, (lostBy.get(row.declineReason) ?? 0) + 1);
+  const lost = [...lostBy.entries()]
+    .map(([reason, count]) => ({ label: reason ? DECLINE_LABEL[reason as keyof typeof DECLINE_LABEL] : "Não informado", count }))
+    .sort((a, b) => b.count - a.count);
   return (
     <div className="space-y-4">
       <Title hint={rows.length === 0 ? "Nenhum orçamento ainda." : `${rows.length} orçamento${rows.length === 1 ? "" : "s"}`} action={<Link href="/orcamentos/novo" className={buttonClass}>+ Orçamento</Link>}>
@@ -34,6 +40,17 @@ export default async function OrcamentosPage() {
               </div>
             ))}
           </div>
+          {lost.length > 0 ? (
+            <Card className="space-y-2">
+              <h2 className="font-bold text-slate-900">Por que perderam</h2>
+              {lost.map((item) => (
+                <p key={item.label} className="flex justify-between gap-3 text-sm">
+                  <span className="min-w-0 break-words">{item.label}</span>
+                  <span className="font-semibold tabular-nums">{item.count}</span>
+                </p>
+              ))}
+            </Card>
+          ) : null}
           <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
             {rows.map((row) => (
               <div key={row.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 hover:bg-slate-50 sm:flex-nowrap">
