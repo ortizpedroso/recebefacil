@@ -3,12 +3,13 @@ import test from "node:test";
 import { eq } from "drizzle-orm";
 import type { MailTransport } from "./mailer";
 import { saveEmailForm } from "./mailer";
-import { notifyAdjustment, quoteMail, sendQuoteMails } from "./quote-notify";
+import { notifyAdjustment, notifyDecline, quoteMail, sendQuoteMails } from "./quote-notify";
 import type { LineInput, PaymentKind } from "./quote";
-import { approveQuote, createQuote, requestAdjustment, sendQuote } from "./quotes";
+import { approveQuote, createQuote, declineQuote, requestAdjustment, sendQuote } from "./quotes";
 import { registerPayment } from "./ledger";
 import { cents } from "./money";
 import { charges, clients, organizations, quotes } from "./schema";
+import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 
 const TODAY = "2026-12-05";
@@ -113,4 +114,37 @@ test("ajuste: o profissional recebe o pedido no e-mail da empresa, e sem e-mail 
   assert.match(sent[0].text, /Maria do Instagram pediu um ajuste/);
   assert.match(sent[0].text, /Tire a tinta e inclua pincel\./);
   assert.match(sent[0].text, new RegExp(`${ORIGIN}/orcamentos/${id}`));
+});
+
+test("recusa: o profissional recebe o motivo no e-mail da empresa, sem e-mail da empresa ou na demo nada sai", async () => {
+  const db = await testDatabase();
+  const org = await addOrganization(db, "org-dc");
+  await saveEmailForm(db, { host: "smtp.hostinger.com", port: "465", user: "nao-responda@loja.com.br", password: "senha", fromName: "RecebeFácil" }, "dono");
+  const make = async () => {
+    const id = await createQuote(db, org, { clientId: "", contactLabel: "Maria do Instagram", contactPhone: "", quotedOn: TODAY, validUntil: "2026-12-15", serviceStart: "", serviceEnd: "", paymentKind: "antecipado", notIncluded: "", notes: "", lines: [line("Pintura", 100_000)] });
+    await sendQuote(db, { id: org, viewerKey: "test:org-dc", timezone: "America/Sao_Paulo" }, id);
+    return id;
+  };
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const mail = { transport: (): MailTransport => ({ sendMail: async (message) => { sent.push(message); } }) };
+  const id = await make();
+  assert.equal(await notifyDecline(db, id, { origin: ORIGIN, mail }), "skipped");
+  await declineQuote(db, id, { reason: "preco", note: "Muito caro para mim." });
+  assert.equal(await notifyDecline(db, id, { origin: ORIGIN, mail }), "skipped");
+  await db.update(organizations).set({ email: "dono@empresa.com.br" }).where(eq(organizations.id, org));
+  assert.equal(await notifyDecline(db, id, { origin: ORIGIN, mail }), "sent");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "dono@empresa.com.br");
+  assert.equal((sent[0] as { replyTo?: string }).replyTo, undefined);
+  assert.match(sent[0].subject, /ORC-0001/);
+  assert.match(sent[0].text, /Maria do Instagram recusou o orçamento ORC-0001/);
+  assert.match(sent[0].text, /Motivo: Achei caro\./);
+  assert.match(sent[0].text, /Muito caro para mim\./);
+  const other = await make();
+  await declineQuote(db, other, {});
+  assert.equal(await notifyDecline(db, other, { origin: ORIGIN, mail }), "sent");
+  assert.match(sent[1].text, /Motivo: não informado\./);
+  await db.update(organizations).set({ viewerKey: PUBLIC_DEMO_KEY }).where(eq(organizations.id, org));
+  assert.equal(await notifyDecline(db, other, { origin: ORIGIN, mail }), "skipped");
+  assert.equal(sent.length, 2);
 });

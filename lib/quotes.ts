@@ -9,8 +9,8 @@ import { documentKind } from "./documents";
 import { maskCpfOrCnpj, onlyDigits } from "./masks";
 import { EMAIL_PATTERN } from "./reminder-email";
 import { cents } from "./money";
-import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, displayStatus, isPhone, MAX_ADJUSTMENT_CHARS, paymentPlan, paymentSentence, totalOf, validateQuote, type LineInput, type PaymentPlan, type QuoteInput, type QuoteLine, type QuoteStatus } from "./quote";
-import { clients, organizations, quoteItems, quotes, sales } from "./schema";
+import { acceptanceHash, acceptedName, canMove, chosenLines, defaultValidUntil, displayStatus, isPhone, MAX_ADJUSTMENT_CHARS, paymentPlan, paymentSentence, parseDecline, totalOf, validateQuote, type LineInput, type PaymentPlan, type QuoteInput, type QuoteLine, type DeclineReason, type QuoteStatus } from "./quote";
+import { clients, organizations, quoteFollowups, quoteItems, quotes, sales } from "./schema";
 
 type OrgRef = { id: string; viewerKey: string; timezone: string };
 
@@ -103,7 +103,7 @@ export async function updateQuote(db: DB, organizationId: string, quoteId: strin
         notIncluded: input.notIncluded,
         notes: input.notes,
         totalCents: totalOf(input.lines),
-        ...(reissue ? { revision: row.revision + 1, adjustmentNote: "", adjustmentAt: null, viewedAt: null } : {}),
+        ...(reissue ? { revision: row.revision + 1, adjustmentNote: "", adjustmentAt: null, viewedAt: null, followupFrom: nowIso() } : {}),
         updatedAt: nowIso(),
       })
       .where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
@@ -141,7 +141,7 @@ async function move(db: DB, organizationId: string, quoteId: string, to: QuoteSt
 // Enviar exige plano ativo, como vender. Reenviar um já enviado não muda nada.
 export async function sendQuote(db: DB, org: OrgRef, quoteId: string, now: Date = new Date()) {
   await assertCanSell(db, org, now);
-  await move(db, org.id, quoteId, "enviado", { sentAt: now.toISOString() });
+  await move(db, org.id, quoteId, "enviado", { sentAt: now.toISOString(), followupFrom: now.toISOString() });
 }
 
 export const cancelQuote = (db: DB, organizationId: string, quoteId: string) => move(db, organizationId, quoteId, "cancelado", { decidedAt: nowIso() });
@@ -152,15 +152,32 @@ export async function deleteQuote(db: DB, organizationId: string, quoteId: strin
   if (row.status === "aprovado" || row.saleId) throw new DomainError("Este orçamento foi aprovado e virou venda. Cancele a venda se precisar desfazer.");
   await db.transaction(async (tx) => {
     const database = tx as DB;
+    await database.delete(quoteFollowups).where(and(eq(quoteFollowups.organizationId, organizationId), eq(quoteFollowups.quoteId, quoteId)));
     await database.delete(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId)));
     await database.delete(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
   });
 }
 
-export async function declineQuote(db: DB, quoteId: string, now: Date = new Date()) {
+// Recusa do cliente. O motivo é opcional: motivo desconhecido vira "não informado" e a nota é aparada.
+export async function declineQuote(db: DB, quoteId: string, raw: { reason?: unknown; note?: unknown } = {}, now: Date = new Date()) {
   const [row] = await db.select({ organizationId: quotes.organizationId }).from(quotes).where(eq(quotes.id, quoteId));
   if (!row) throw new DomainError("Orçamento não encontrado.");
-  await move(db, row.organizationId, quoteId, "recusado", { decidedAt: now.toISOString() });
+  const { reason, note } = parseDecline(raw);
+  await move(db, row.organizationId, quoteId, "recusado", { decidedAt: now.toISOString(), declineReason: reason, declineNote: note });
+}
+
+// O profissional registra a perda (cliente sumiu ou recusou por fora). Só vale para orçamento enviado.
+export async function markQuoteLost(db: DB, organizationId: string, quoteId: string, raw: { reason?: unknown; note?: unknown } = {}, now: Date = new Date()) {
+  const row = await loadRow(db, organizationId, quoteId);
+  if (row.status !== "enviado") throw new DomainError("Só um orçamento enviado pode ser marcado como perdido.");
+  const { reason, note } = parseDecline(raw);
+  await move(db, organizationId, quoteId, "recusado", { decidedAt: now.toISOString(), declineReason: reason, declineNote: note });
+}
+
+// Pausa ou retoma a retomada automática. Não muda o status do orçamento.
+export async function setFollowupPaused(db: DB, organizationId: string, quoteId: string, paused: boolean, now: Date = new Date()) {
+  await loadRow(db, organizationId, quoteId);
+  await db.update(quotes).set({ followupPausedAt: paused ? now.toISOString() : null }).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));
 }
 
 // Só a primeira abertura conta, e só de um orçamento enviado.
@@ -202,7 +219,7 @@ export async function duplicateQuote(db: DB, organizationId: string, quoteId: st
 
 export const UNNAMED_CLIENT = "Cliente avulso";
 
-export type QuoteListRow = { id: string; code: string; clientName: string; status: ReturnType<typeof displayStatus>; totalCents: number; quotedOn: string; validUntil: string; viewed: boolean; paid: boolean };
+export type QuoteListRow = { id: string; code: string; clientName: string; status: ReturnType<typeof displayStatus>; totalCents: number; quotedOn: string; validUntil: string; viewed: boolean; paid: boolean; declineReason: DeclineReason };
 export type QuoteCounters = { sent: number; viewed: number; approved: number; paid: number };
 
 export async function listQuotes(db: DB, organizationId: string, today: string): Promise<{ rows: QuoteListRow[]; counters: QuoteCounters }> {
@@ -223,6 +240,7 @@ export async function listQuotes(db: DB, organizationId: string, today: string):
     validUntil: quote.validUntil,
     viewed: quote.viewedAt !== null,
     paid: saleStatus === "parcial" || saleStatus === "paga",
+    declineReason: quote.declineReason,
   }));
   const counters = {
     sent: found.filter(({ quote }) => quote.sentAt !== null).length,
@@ -240,12 +258,17 @@ export type QuoteView = {
   clientId: string | null;
   clientName: string;
   contactPhone: string;
+  contactEmail: string;
   companyName: string;
   status: QuoteStatus;
   display: ReturnType<typeof displayStatus>;
   revision: number;
   adjustmentNote: string;
   adjustmentAt: string | null;
+  declineReason: DeclineReason;
+  declineNote: string;
+  followupFrom: string | null;
+  followupPausedAt: string | null;
   quotedOn: string;
   validUntil: string;
   serviceStart: string;
@@ -262,7 +285,7 @@ export type QuoteView = {
 
 export async function loadQuote(db: DB, quoteId: string, today: string, organizationId?: string): Promise<QuoteView | null> {
   const [found] = await db
-    .select({ quote: quotes, clientName: clients.name, companyName: organizations.tradeName })
+    .select({ quote: quotes, clientName: clients.name, clientEmail: clients.email, companyName: organizations.tradeName })
     .from(quotes)
     .leftJoin(clients, eq(clients.id, quotes.clientId))
     .innerJoin(organizations, eq(organizations.id, quotes.organizationId))
@@ -277,12 +300,17 @@ export async function loadQuote(db: DB, quoteId: string, today: string, organiza
     clientId: quote.clientId,
     clientName: found.clientName ?? quote.contactLabel,
     contactPhone: quote.contactPhone,
+    contactEmail: found.clientEmail ?? "",
     companyName: found.companyName,
     status: quote.status,
     display: displayStatus(quote.status, quote.validUntil, today, quote.adjustmentAt !== null),
     revision: quote.revision,
     adjustmentNote: quote.adjustmentNote,
     adjustmentAt: quote.adjustmentAt,
+    declineReason: quote.declineReason,
+    declineNote: quote.declineNote,
+    followupFrom: quote.followupFrom,
+    followupPausedAt: quote.followupPausedAt,
     quotedOn: quote.quotedOn,
     validUntil: quote.validUntil,
     serviceStart: quote.serviceStart,
