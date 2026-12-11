@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import type { LineKind, PaymentKind, QuoteStatus } from "./quote";
+import type { DeclineReason, FollowupChannel, FollowupStage, LineKind, PaymentKind, QuoteStatus } from "./quote";
 
 export type SubaccountStatus = "" | "pendente" | "em_analise" | "aprovada" | "reprovada";
 export type WithdrawalStatus = "pendente" | "processando" | "pago" | "falhou" | "cancelado";
@@ -211,6 +211,11 @@ export const quotes = pgTable(
     revision: integer("revision").notNull().default(1),
     adjustmentNote: text("adjustment_note").notNull().default(""),
     adjustmentAt: text("adjustment_at"),
+    // Retomada: followupFrom ancora a sequência (nulo = nunca recebe toque); a pausa é do profissional. O motivo da perda vem da recusa.
+    followupFrom: text("followup_from"),
+    followupPausedAt: text("followup_paused_at"),
+    declineReason: text("decline_reason").$type<DeclineReason>().notNull().default(""),
+    declineNote: text("decline_note").notNull().default(""),
     // Cada e-mail ao cliente sai uma vez: a confirmação da contratação e o comprovante de quitação.
     confirmationSentAt: text("confirmation_sent_at"),
     receiptSentAt: text("receipt_sent_at"),
@@ -237,6 +242,21 @@ export const quoteItems = pgTable(
     chosen: boolean("chosen").notNull().default(true),
   },
   (table) => [index("quote_items_quote").on(table.organizationId, table.quoteId)],
+);
+
+// Um toque de retomada por orçamento, versão, etapa e canal. A chave única é a reserva contra envio em dobro.
+export const quoteFollowups = pgTable(
+  "quote_followups",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    quoteId: text("quote_id").notNull(),
+    revision: integer("revision").notNull(),
+    stage: text("stage").$type<FollowupStage>().notNull(),
+    channel: text("channel").$type<FollowupChannel>().notNull(),
+    sentAt: text("sent_at").notNull(),
+  },
+  (table) => [uniqueIndex("quote_followups_once").on(table.quoteId, table.revision, table.stage, table.channel), index("quote_followups_org").on(table.organizationId, table.sentAt)],
 );
 
 export const contracts = pgTable(

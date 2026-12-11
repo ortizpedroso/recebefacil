@@ -28,6 +28,27 @@ export function displayStatus(status: QuoteStatus, validUntil: string, today: st
 
 export const MAX_ADJUSTMENT_CHARS = 1000;
 
+export type FollowupStage = "lembrete" | "duvida" | "ultimo";
+export type FollowupChannel = "email" | "whatsapp";
+
+export const DECLINE_REASONS = ["preco", "prazo", "outro_fornecedor", "nao_e_o_momento", "outro"] as const;
+export type DeclineReason = (typeof DECLINE_REASONS)[number] | "";
+export const DECLINE_LABEL: Record<Exclude<DeclineReason, "">, string> = {
+  preco: "Achei caro",
+  prazo: "O prazo não serve",
+  outro_fornecedor: "Fechei com outro profissional",
+  nao_e_o_momento: "Não é o momento",
+  outro: "Outro motivo",
+};
+export const MAX_DECLINE_NOTE = 500;
+
+// Entrada pública: motivo fora da lista vira "não informado" e a nota é aparada e limitada.
+export function parseDecline(raw: { reason?: unknown; note?: unknown }): { reason: DeclineReason; note: string } {
+  const reason = (DECLINE_REASONS as readonly unknown[]).includes(raw?.reason) ? (raw.reason as DeclineReason) : "";
+  const note = typeof raw?.note === "string" ? raw.note.trim().slice(0, MAX_DECLINE_NOTE).trim() : "";
+  return { reason, note };
+}
+
 export const LINE_KINDS = ["mao_de_obra", "material", "outro"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 export const LINE_LABEL: Record<LineKind, string> = { mao_de_obra: "Mão de obra", material: "Material", outro: "Outros" };
