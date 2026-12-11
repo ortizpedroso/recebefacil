@@ -6,7 +6,7 @@ O RecebeFácil roda em `https://recebefacil.inovesw.com.br`, na mesma VPS do eve
 | --- | --- |
 | `recebefacil_app` | O RecebeFácil (Next.js, build `standalone`) |
 | `db` | Postgres 17 do RecebeFácil, pelo nome `recebefacil_db`, com os dados num volume próprio |
-| `cron` | Confere o Asaas de hora em hora e roda os lembretes uma vez por dia |
+| `cron` | Confere o Asaas de hora em hora e roda os lembretes uma vez por dia. Essa mesma rotina diária também envia por e-mail a retomada de orçamentos parados (até 3 retornos, nos dias 2, 5 e 9 depois do envio, dentro da validade). Ela não usa a API do WhatsApp nem a cota de mensagens |
 | `backup` | Faz um backup do banco por dia em `deploy/backups` e guarda os últimos 14 |
 
 O HTTPS fica com a borda comum dos SaaS da InoveSw (`/opt/borda`), um Caddy dono das portas 80 e 443 com um arquivo por SaaS. Só o container do app entra na rede `borda`, com o nome `recebefacil_app`. O banco, o agendador e o backup ficam numa rede só do RecebeFácil. O banco atende pelo nome `recebefacil_db`, para não se confundir com o `db` de outro SaaS.
@@ -120,7 +120,15 @@ Depois de cada merge na `main`:
 cd /opt/recebefacil && git pull && cd deploy && docker compose up -d --build
 ```
 
-As migrações do banco rodam sozinhas quando o app sobe.
+As migrações do banco rodam sozinhas quando o app sobe. Esta versão faz uma migração aditiva no boot: 4 colunas novas na tabela `quotes` e a tabela `quote_followups`, criadas só se ainda não existirem. Nenhum dado é alterado ou apagado. Voltar à imagem anterior é seguro, porque o código antigo ignora esses campos.
+
+Antes do deploy, rode o backup. O serviço `backup` usa o script `deploy/backup.sh`, que grava um dump por dia. Para gerar o de agora, reinicie o serviço, que faz o dump assim que sobe:
+
+```bash
+cd /opt/recebefacil/deploy && docker compose restart backup && ls -la backups
+```
+
+Confira que apareceu o arquivo com a data de hoje antes de seguir.
 
 ## Backups
 

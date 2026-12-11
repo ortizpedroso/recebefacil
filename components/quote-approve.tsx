@@ -8,6 +8,7 @@ import { LINE_LABEL, mixesKinds, type LineKind } from "@/lib/quote";
 import { maskPhone } from "@/lib/masks";
 import { cents, formatBRL } from "@/lib/money";
 import { FormError } from "./dialog";
+import { EMPTY_DECLINE, QuoteDeclineReasons, type DeclineValue } from "./quote-decline-reasons";
 import { QuoteAdjust } from "./quote-adjust";
 import { buttonClass, Field, inputClass, secondaryButtonClass } from "./ui";
 
@@ -24,6 +25,8 @@ export function QuoteApprove({ code, revision, lines, sentenceFor, needsContact,
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ payHref: string | null; sentence: string; totalCents: number } | null>(null);
   const [declined, setDeclined] = useState(false);
+  const [declining, setDeclining] = useState(false);
+  const [decline, setDecline] = useState<DeclineValue>(EMPTY_DECLINE);
   const [pending, start] = useTransition();
   const router = useRouter();
   useEffect(() => {
@@ -106,7 +109,7 @@ export function QuoteApprove({ code, revision, lines, sentenceFor, needsContact,
             </Field>
           </>
         ) : null}
-        <FormError message={error} />
+        {declining ? null : <FormError message={error} />}
         <button
           type="button"
           className={`${buttonClass} w-full`}
@@ -123,21 +126,34 @@ export function QuoteApprove({ code, revision, lines, sentenceFor, needsContact,
         >
           {pending ? "Aprovando…" : "Aprovar orçamento"}
         </button>
-        <button
-          type="button"
-          className={`${secondaryButtonClass} w-full`}
-          disabled={pending}
-          onClick={() =>
-            confirm("Recusar este orçamento?") &&
-            start(async () => {
-              const result = await declineQuoteAction(code);
-              if (result.ok) setDeclined(true);
-              else setError(result.error ?? "Não foi possível concluir.");
-            })
-          }
-        >
-          Recusar
-        </button>
+        {declining ? (
+          <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-4">
+            <QuoteDeclineReasons value={decline} onChange={setDecline} />
+            <FormError message={error} />
+            <button
+              type="button"
+              className={`${buttonClass} w-full`}
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  setError("");
+                  const result = await declineQuoteAction(code, { reason: decline.reason, note: decline.note });
+                  if (result.ok) setDeclined(true);
+                  else setError(result.error ?? "Não foi possível concluir.");
+                })
+              }
+            >
+              {pending ? "Enviando…" : "Confirmar recusa"}
+            </button>
+            <button type="button" className={`${secondaryButtonClass} w-full`} disabled={pending} onClick={() => setDeclining(false)}>
+              Voltar
+            </button>
+          </section>
+        ) : (
+          <button type="button" className={`${secondaryButtonClass} w-full`} disabled={pending} onClick={() => setDeclining(true)}>
+            Recusar
+          </button>
+        )}
         <QuoteAdjust code={code} />
         <p className="text-center text-xs text-slate-500">Ao aprovar, você concorda com o que está descrito acima. Guardamos seu nome, a data e o endereço de internet como registro do aceite.</p>
       </section>
