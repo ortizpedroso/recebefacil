@@ -33,8 +33,8 @@ export default async function MaisPage() {
   const links: ((typeof LINKS)[number] | typeof PLATFORM_LINK)[] = owner ? [...visible, PLATFORM_LINK] : visible;
   return (
     <div>
-      <Title hint="Ajustes, plano e suporte da sua conta.">Configurações</Title>
-      <nav className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm" aria-label="Configurações">
+      <Title hint="Atalhos, ajustes, plano e suporte da sua conta.">Mais</Title>
+      <nav className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm" aria-label="Mais">
         {links.map((link) => (
           <Link key={link.href} href={link.href} className={`items-center justify-between gap-3 px-4 py-3.5 hover:bg-slate-50 ${"phoneOnly" in link ? "flex md:hidden" : "flex"}`}>
             <span className="min-w-0">
