@@ -13,7 +13,8 @@ import { assertCanSell, canReceiveOnlineNow, isPlan } from "../lib/billing";
 import { connectWhatsApp, disconnectWhatsApp, saveSignupSettings } from "../lib/whatsapp-connect";
 import { todayIn } from "../lib/dates";
 import { quoteFormSchema, toQuoteInput } from "../lib/quote-form";
-import { cancelQuote, createQuote, deleteQuote, duplicateQuote, sendQuote, updateQuote } from "../lib/quotes";
+import { cancelQuote, createQuote, deleteQuote, duplicateQuote, markQuoteLost, sendQuote, setFollowupPaused, updateQuote } from "../lib/quotes";
+import { FOLLOWUP_STAGES, markQuoteFollowupSent, unmarkQuoteFollowupSent } from "../lib/quote-followup";
 import { submitQuote } from "../lib/quote-send";
 import { documentKind, isValidCnpj } from "../lib/documents";
 import { DomainError } from "../lib/errors";
@@ -33,6 +34,7 @@ import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, sa
 import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
+import type { FollowupStage } from "../lib/quote";
 import { markReminderSent, STAGES, unmarkReminderSent } from "../lib/reminder";
 import { saveEmailForm, sendEmail } from "../lib/mailer";
 import { inviteMember, removeMember, updateMember } from "../lib/team";
@@ -924,6 +926,40 @@ export async function cancelQuoteAction(quoteId: string) {
   try {
     const { db, org } = await allow("vendas.criar");
     await cancelQuote(db, org.id, quoteId);
+    revalidatePath("/orcamentos", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function markQuoteFollowupSentAction(quoteId: string, stage: string, sent = true) {
+  try {
+    const { db, org } = await allow("cobrancas.contatar");
+    if (!FOLLOWUP_STAGES.some((entry) => entry.stage === stage)) throw new DomainError("Etapa desconhecida.");
+    if (sent) await markQuoteFollowupSent(db, org.id, String(quoteId), stage as FollowupStage, new Date());
+    else await unmarkQuoteFollowupSent(db, org.id, String(quoteId), stage as FollowupStage);
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function pauseQuoteFollowupAction(quoteId: string, paused: boolean) {
+  try {
+    const { db, org } = await allow("vendas.criar");
+    await setFollowupPaused(db, org.id, quoteId, paused);
+    revalidatePath("/orcamentos", "layout");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function markQuoteLostAction(quoteId: string, raw: { reason?: unknown; note?: unknown } = {}) {
+  try {
+    const { db, org } = await allow("vendas.criar");
+    await markQuoteLost(db, org.id, quoteId, raw);
     revalidatePath("/orcamentos", "layout");
     return { ok: true as const };
   } catch (error) {

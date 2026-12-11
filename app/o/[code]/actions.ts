@@ -6,7 +6,7 @@ import { todayIn } from "@/lib/dates";
 import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { logWarning } from "@/lib/log";
-import { notifyAdjustment, sendQuoteMails } from "@/lib/quote-notify";
+import { notifyAdjustment, notifyDecline, sendQuoteMails } from "@/lib/quote-notify";
 import { approveQuote, declineQuote, markViewed, quoteOrganization, requestAdjustment, saveQuoteDocument } from "@/lib/quotes";
 import { readShortCode } from "@/lib/short-link";
 import { chargeLink } from "@/lib/short-link";
@@ -76,11 +76,14 @@ export async function saveQuoteDocumentAction(code: string, document: string): P
   }
 }
 
-export async function declineQuoteAction(code: string): Promise<{ ok: boolean; error?: string }> {
+// A recusa fica salva antes do aviso. O e-mail à empresa é um extra: se falhar, a recusa continua no painel.
+export async function declineQuoteAction(code: string, raw: { reason?: unknown; note?: unknown } = {}): Promise<{ ok: boolean; error?: string }> {
   const id = quoteIdOf(code);
   if (!id) return { ok: false, error: "Este link de orçamento não é válido." };
   try {
-    await declineQuote(await getDb(), id);
+    const db = await getDb();
+    await declineQuote(db, id, raw);
+    await notifyDecline(db, id, { origin: await requestOrigin() }).catch((error) => logWarning("orcamento.recusa", error));
     return { ok: true };
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.message };
