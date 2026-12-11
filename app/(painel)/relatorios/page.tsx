@@ -120,7 +120,7 @@ export default async function RelatoriosPage({ searchParams }: { searchParams: P
               <strong className="text-2xl font-bold tabular-nums">{book.recurrences.filter((row) => row.status === "ativa").length}</strong>
             </Card>
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card className="space-y-2">
               <h2 className="font-bold text-slate-900">Clientes que mais compraram</h2>
               {ranking.map((row) => (

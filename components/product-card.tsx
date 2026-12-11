@@ -69,12 +69,12 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           </span>
         </div>
         {product.canLink ? (
-          <div className="flex border-t border-[#E2E8F0]">
+          <div className="flex flex-col border-t border-[#E2E8F0] lg:flex-row">
             <button type="button" onClick={() => run(false)} disabled={pending} className="flex flex-1 items-center justify-center gap-1.5 px-2 py-2 text-sm font-semibold text-[#1D4ED8] hover:bg-blue-50 disabled:opacity-60">
               <Link2 className="h-4 w-4" />
               Copiar link
             </button>
-            <button type="button" onClick={() => run(true)} disabled={pending} className="flex flex-1 items-center justify-center gap-1.5 border-l border-[#E2E8F0] px-2 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60">
+            <button type="button" onClick={() => run(true)} disabled={pending} className="flex flex-1 items-center justify-center gap-1.5 border-t border-[#E2E8F0] px-2 py-2 lg:border-l lg:border-t-0 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-60">
               <Eye className="h-4 w-4" />
               Ver página
             </button>

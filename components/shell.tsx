@@ -46,7 +46,7 @@ const ROUTE_LABELS: [string, string][] = [
   ["/saque", "Saque e taxas"],
   ["/equipe", "Equipe"],
   ["/ajuda", "Ajuda"],
-  ["/mais", "Configurações"],
+  ["/mais", "Mais"],
   ["/termos", "Termos de uso"],
   ["/privacidade", "Privacidade"],
   ["/busca", "Busca"],
@@ -380,7 +380,7 @@ export function Shell({
           Cobrar
         </Link>
         <BottomLink href="/vendas" label="Vendas" icon={ShoppingCart} on={active("/vendas") && pathname !== "/vendas/nova"} />
-        <BottomLink href="/mais" label="Configurações" icon={Settings} on={active("/mais")} />
+        <BottomLink href="/mais" label="Mais" icon={Settings} on={active("/mais")} />
       </nav>
 
       <Toaster />
