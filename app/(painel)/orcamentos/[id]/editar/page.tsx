@@ -13,7 +13,7 @@ export default async function EditarOrcamentoPage({ params }: { params: Promise<
   const { db, org } = await requireSession();
   const quote = await loadQuote(db, id, todayIn(org.timezone), org.id);
   if (!quote) notFound();
-  const reissue = quote.status === "enviado";
+  const reissue = quote.status === "enviado" || quote.status === "recusado";
   if (quote.status !== "rascunho" && !reissue) redirect(`/orcamentos/${id}`);
   const items = (await db.select().from(catalogItems).where(and(eq(catalogItems.organizationId, org.id), eq(catalogItems.active, true))).orderBy(asc(catalogItems.name))).map((item) => ({ id: item.id, name: item.name, description: item.description, priceCents: item.priceCents, kind: item.kind }));
   const people = await db.select({ id: clients.id, name: clients.name, phone: clients.whatsapp }).from(clients).where(eq(clients.organizationId, org.id)).orderBy(asc(clients.name));
