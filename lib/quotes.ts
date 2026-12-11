@@ -77,6 +77,7 @@ async function loadRow(db: DB, organizationId: string, quoteId: string) {
 }
 
 // Rascunho muda à vontade. Depois de enviado, o que o cliente viu só muda quando ele pediu ajuste: aí salvar é publicar a versão nova, no mesmo link.
+// Recusado também reabre: o cliente pode ter mudado de ideia, e salvar publica a versão nova, volta para enviado e apaga o motivo da recusa.
 export async function updateQuote(db: DB, organizationId: string, quoteId: string, raw: QuoteInput, today: string = nowIso().slice(0, 10)) {
   const input = validateQuote(raw);
   if (input.clientId) await assertClient(db, organizationId, input.clientId);
@@ -84,7 +85,8 @@ export async function updateQuote(db: DB, organizationId: string, quoteId: strin
     const database = tx as DB;
     const [row] = await database.select().from(quotes).where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId))).for("update");
     if (!row) throw new DomainError("Orçamento não encontrado.");
-    const reissue = row.status === "enviado";
+    const reopen = row.status === "recusado";
+    const reissue = row.status === "enviado" || reopen;
     if (row.status !== "rascunho" && !reissue) throw new DomainError("Este orçamento já foi decidido e não pode mais ser editado. Duplique para fazer um novo.");
     if (reissue && input.validUntil < today) throw new DomainError("A validade já passou. Escolha uma data de hoje em diante para reenviar.");
     await database.delete(quoteItems).where(and(eq(quoteItems.organizationId, organizationId), eq(quoteItems.quoteId, quoteId)));
@@ -104,6 +106,7 @@ export async function updateQuote(db: DB, organizationId: string, quoteId: strin
         notes: input.notes,
         totalCents: totalOf(input.lines),
         ...(reissue ? { revision: row.revision + 1, adjustmentNote: "", adjustmentAt: null, viewedAt: null, followupFrom: nowIso() } : {}),
+        ...(reopen ? { status: "enviado" as const, decidedAt: null, declineReason: "", declineNote: "", followupPausedAt: null } : {}),
         updatedAt: nowIso(),
       })
       .where(and(eq(quotes.organizationId, organizationId), eq(quotes.id, quoteId)));

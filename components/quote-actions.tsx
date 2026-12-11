@@ -47,6 +47,11 @@ export function QuoteActions({ quoteId, status, link, whatsapp }: Props) {
             Revisar e reenviar
           </Link>
         ) : null}
+        {status === "recusado" ? (
+          <Link href={`/orcamentos/${quoteId}/editar`} className={buttonClass}>
+            Reabrir e editar
+          </Link>
+        ) : null}
         {live && !adjusting ? (
           <Link href={`/orcamentos/${quoteId}/editar`} className={secondaryButtonClass}>
             Editar e reenviar

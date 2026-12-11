@@ -315,6 +315,32 @@ test("declineQuote avisa que mudou só na primeira recusa e não sobrescreve o m
   await assert.rejects(markQuoteLost(a.db, a.org, a.id, { reason: "prazo" }), DomainError);
 });
 
+test("orçamento recusado reabre ao editar: volta para enviado, nova revisão, motivo apagado e aprovável de novo", async () => {
+  const { db, org, id, all } = await sent("antecipado");
+  const client = (await db.select().from(quotes).where(eq(quotes.id, id)))[0].clientId!;
+  await declineQuote(db, id, { reason: "preco", note: "caro" }, new Date("2026-12-06T10:00:00Z"));
+  await updateQuote(db, org, id, { ...quoteInput(client, "antecipado"), validUntil: "2026-12-31" }, TODAY);
+  const view = (await loadQuote(db, id, TODAY))!;
+  assert.deepEqual([view.status, view.revision, view.declineReason, view.declineNote, view.decidedAt, view.validUntil], ["enviado", 2, "", "", null, "2026-12-31"]);
+  assert.ok(view.followupFrom);
+  await assert.rejects(() => approveQuote(db, id, { chosenIds: all, revision: 1, name: "Ana Souza", ip: "", agent: "", today: TODAY }), /foi atualizado/);
+  const again = (await loadQuote(db, id, TODAY))!;
+  const done = await approveQuote(db, id, { chosenIds: again.lines.map((line) => line.id), revision: 2, name: "Ana Souza", ip: "", agent: "", today: TODAY });
+  assert.ok(done.totalCents > 0);
+});
+
+test("recusado com a validade vencida não reabre, e aprovado e cancelado continuam travados", async () => {
+  const a = await sent("antecipado");
+  const client = (await a.db.select().from(quotes).where(eq(quotes.id, a.id)))[0].clientId!;
+  await declineQuote(a.db, a.id, {});
+  await assert.rejects(() => updateQuote(a.db, a.org, a.id, { ...quoteInput(client, "antecipado"), quotedOn: "2020-01-01", validUntil: "2020-01-02" }, TODAY), /validade já passou/);
+  assert.equal((await loadQuote(a.db, a.id, TODAY))!.status, "recusado");
+  const b = await sent("antecipado");
+  await cancelQuote(b.db, b.org, b.id);
+  const clientB = (await b.db.select().from(quotes).where(eq(quotes.id, b.id)))[0].clientId!;
+  await assert.rejects(() => updateQuote(b.db, b.org, b.id, quoteInput(clientB, "antecipado"), TODAY), /não pode mais ser editado/);
+});
+
 test("recusa grava o motivo e a nota, descarta motivo desconhecido e aceita sem nada", async () => {
   const a = await sent("antecipado");
   await declineQuote(a.db, a.id, { reason: "preco", note: "  Achei acima do mercado  " }, new Date("2026-12-06T10:00:00Z"));
