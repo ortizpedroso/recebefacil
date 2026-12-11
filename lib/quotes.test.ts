@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { asc, eq } from "drizzle-orm";
 import { DomainError } from "./errors";
-import { approveQuote, cancelQuote, createQuote, declineQuote, duplicateQuote, listQuotes, loadQuote, markViewed, requestAdjustment, saveQuoteDocument, sendQuote, updateQuote } from "./quotes";
+import { approveQuote, cancelQuote, createQuote, declineQuote, deleteQuote, duplicateQuote, listQuotes, loadQuote, markQuoteLost, markViewed, requestAdjustment, saveQuoteDocument, sendQuote, setFollowupPaused, updateQuote } from "./quotes";
 import type { LineInput, PaymentKind, QuoteInput } from "./quote";
-import { charges, clients, quotes, sales } from "./schema";
+import { charges, clients, quoteFollowups, quotes, sales } from "./schema";
 import { addClient, addOrganization, testDatabase } from "./test-support";
 
 const TODAY = "2026-12-05";
@@ -288,4 +288,78 @@ test("CPF para a nota: depois de aprovar entra no cadastro, só se estiver vazio
   assert.equal((await clientsOf(db, org))[0].document, "390.533.447-05");
   assert.equal(await saveQuoteDocument(db, id, "11144477735"), "kept");
   assert.equal((await clientsOf(db, org))[0].document, "390.533.447-05");
+});
+
+test("enviar grava a âncora da retomada, e reenviar depois de um ajuste a reinicia", async () => {
+  const { db, org, id } = await sent("antecipado");
+  const first = (await loadQuote(db, id, TODAY))!;
+  assert.ok(first.followupFrom);
+  assert.equal(first.followupPausedAt, null);
+  await sendQuote(db, { id: org, viewerKey: `test:${org}`, timezone: "America/Sao_Paulo" }, id);
+  assert.equal((await loadQuote(db, id, TODAY))!.followupFrom, first.followupFrom);
+  await requestAdjustment(db, id, "Tire o suporte.");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await updateQuote(db, org, id, quoteInput((await loadQuote(db, id, TODAY))!.clientId!, "antecipado"), TODAY);
+  const again = (await loadQuote(db, id, TODAY))!;
+  assert.equal(again.revision, 2);
+  assert.ok(again.followupFrom && again.followupFrom > first.followupFrom!);
+});
+
+test("declineQuote avisa que mudou só na primeira recusa e não sobrescreve o motivo depois", async () => {
+  const a = await sent("antecipado");
+  assert.equal(await declineQuote(a.db, a.id, { reason: "preco" }), true);
+  assert.equal(await declineQuote(a.db, a.id, { reason: "prazo", note: "outra" }), false);
+  const view = (await loadQuote(a.db, a.id, TODAY))!;
+  assert.equal(view.declineReason, "preco");
+  assert.equal(view.declineNote, "");
+  await assert.rejects(markQuoteLost(a.db, a.org, a.id, { reason: "prazo" }), DomainError);
+});
+
+test("recusa grava o motivo e a nota, descarta motivo desconhecido e aceita sem nada", async () => {
+  const a = await sent("antecipado");
+  await declineQuote(a.db, a.id, { reason: "preco", note: "  Achei acima do mercado  " }, new Date("2026-12-06T10:00:00Z"));
+  const viewA = (await loadQuote(a.db, a.id, TODAY))!;
+  assert.equal(viewA.status, "recusado");
+  assert.equal(viewA.declineReason, "preco");
+  assert.equal(viewA.declineNote, "Achei acima do mercado");
+  assert.equal(viewA.decidedAt, "2026-12-06T10:00:00.000Z");
+  const b = await sent("antecipado");
+  await declineQuote(b.db, b.id, { reason: "inventado", note: 5 });
+  const viewB = (await loadQuote(b.db, b.id, TODAY))!;
+  assert.equal(viewB.declineReason, "");
+  assert.equal(viewB.declineNote, "");
+  assert.equal((await listQuotes(a.db, a.org, TODAY)).rows[0].declineReason, "preco");
+});
+
+test("marcar como perdido só vale para orçamento enviado e respeita a empresa", async () => {
+  const { db, org, client } = await setup();
+  const id = await createQuote(db, org, quoteInput(client, "antecipado"));
+  await assert.rejects(() => markQuoteLost(db, org, id, { reason: "preco" }), DomainError);
+  await sendQuote(db, { id: org, viewerKey: `test:${org}`, timezone: "America/Sao_Paulo" }, id);
+  await assert.rejects(() => markQuoteLost(db, "outra-org", id, {}), DomainError);
+  await markQuoteLost(db, org, id, { reason: "outro_fornecedor", note: "Fechou pelo WhatsApp" }, new Date("2026-12-07T09:00:00Z"));
+  const view = (await loadQuote(db, id, TODAY))!;
+  assert.equal(view.status, "recusado");
+  assert.equal(view.declineReason, "outro_fornecedor");
+  assert.equal(view.declineNote, "Fechou pelo WhatsApp");
+  await assert.rejects(() => markQuoteLost(db, org, id, {}), DomainError);
+});
+
+test("pausar e retomar a retomada só mexe na pausa, e outra empresa não alcança", async () => {
+  const { db, org, id } = await sent("antecipado");
+  await setFollowupPaused(db, org, id, true, new Date("2026-12-06T08:00:00Z"));
+  const paused = (await loadQuote(db, id, TODAY))!;
+  assert.equal(paused.followupPausedAt, "2026-12-06T08:00:00.000Z");
+  assert.equal(paused.status, "enviado");
+  await setFollowupPaused(db, org, id, false);
+  assert.equal((await loadQuote(db, id, TODAY))!.followupPausedAt, null);
+  await assert.rejects(() => setFollowupPaused(db, "outra-org", id, true), DomainError);
+});
+
+test("apagar um orçamento com toques de retomada gravados não quebra", async () => {
+  const { db, org, id } = await sent("antecipado");
+  await db.insert(quoteFollowups).values({ id: "f1", organizationId: org, quoteId: id, revision: 1, stage: "lembrete", channel: "email", sentAt: "2026-12-07T10:00:00.000Z" });
+  await deleteQuote(db, org, id);
+  assert.equal(await loadQuote(db, id, TODAY), null);
+  assert.equal((await db.select().from(quoteFollowups)).length, 0);
 });

@@ -5,7 +5,7 @@ import type { DB } from "./db";
 import { cents, formatBRL } from "./money";
 import { sendEmail, type MailDeps } from "./mailer";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
-import { LINE_LABEL, mixesKinds, paymentPlan, type LineKind } from "./quote";
+import { DECLINE_LABEL, LINE_LABEL, mixesKinds, paymentPlan, type LineKind } from "./quote";
 import { EMAIL_PATTERN } from "./reminder-email";
 import { charges, clients, organizations, quoteItems, quotes } from "./schema";
 import { quoteLink } from "./short-link";
@@ -173,5 +173,24 @@ export async function notifyAdjustment(db: DB, quoteId: string, deps: { mail?: M
   const who = found.client ?? (found.quote.contactLabel || "Um cliente");
   const text = [`${who} pediu um ajuste no orçamento ${found.quote.code}.`, "", found.quote.adjustmentNote, "", `Revise e reenvie por aqui, o link do cliente continua o mesmo: ${origin}/orcamentos/${found.quote.id}`].join("\n");
   await sendEmail(db, { to, subject: `Pedido de ajuste no orçamento ${found.quote.code}`, text }, deps.mail);
+  return "sent";
+}
+
+// Avisa o profissional, no e-mail da empresa, que o cliente recusou. É um aviso: se falhar, a recusa já está salva e aparece no painel.
+export async function notifyDecline(db: DB, quoteId: string, deps: { mail?: MailDeps; origin?: string | null } = {}): Promise<"sent" | "skipped"> {
+  const origin = deps.origin ?? trustedOrigin();
+  const [found] = await db
+    .select({ quote: quotes, org: organizations, client: clients.name })
+    .from(quotes)
+    .innerJoin(organizations, eq(organizations.id, quotes.organizationId))
+    .leftJoin(clients, eq(clients.id, quotes.clientId))
+    .where(eq(quotes.id, quoteId));
+  if (!origin || !found || found.quote.status !== "recusado" || found.org.viewerKey === PUBLIC_DEMO_KEY) return "skipped";
+  const to = found.org.email.trim();
+  if (!EMAIL_PATTERN.test(to)) return "skipped";
+  const who = found.client ?? (found.quote.contactLabel || "Um cliente");
+  const reason = found.quote.declineReason ? DECLINE_LABEL[found.quote.declineReason] : "não informado";
+  const text = [`${who} recusou o orçamento ${found.quote.code}.`, `Motivo: ${reason}.`, ...(found.quote.declineNote ? ["", found.quote.declineNote] : []), "", `Ver o orçamento: ${origin}/orcamentos/${found.quote.id}`].join("\n");
+  await sendEmail(db, { to, subject: `Orçamento ${found.quote.code} recusado`, text }, deps.mail);
   return "sent";
 }

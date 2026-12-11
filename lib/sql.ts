@@ -124,6 +124,10 @@ create table if not exists quotes (
   revision integer not null default 1,
   adjustment_note text not null default '',
   adjustment_at text,
+  followup_from text,
+  followup_paused_at text,
+  decline_reason text not null default '',
+  decline_note text not null default '',
   created_at text not null,
   updated_at text not null
 );
@@ -144,6 +148,17 @@ create table if not exists quote_items (
   chosen boolean not null default true
 );
 create index if not exists quote_items_quote on quote_items (organization_id, quote_id);
+create table if not exists quote_followups (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  quote_id text not null references quotes(id) on delete cascade,
+  revision integer not null,
+  stage text not null,
+  channel text not null,
+  sent_at text not null
+);
+create unique index if not exists quote_followups_once on quote_followups (quote_id, revision, stage, channel);
+create index if not exists quote_followups_org on quote_followups (organization_id, sent_at);
 create table if not exists contracts (
   id text primary key,
   organization_id text not null references organizations(id),
@@ -622,4 +637,19 @@ export const MIGRATION_STATEMENTS = [
   "alter table quotes add column if not exists revision integer not null default 1",
   "alter table quotes add column if not exists adjustment_note text not null default ''",
   "alter table quotes add column if not exists adjustment_at text",
+  "alter table quotes add column if not exists followup_from text",
+  "alter table quotes add column if not exists followup_paused_at text",
+  "alter table quotes add column if not exists decline_reason text not null default ''",
+  "alter table quotes add column if not exists decline_note text not null default ''",
+  `create table if not exists quote_followups (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  quote_id text not null references quotes(id) on delete cascade,
+  revision integer not null,
+  stage text not null,
+  channel text not null,
+  sent_at text not null
+)`,
+  "create unique index if not exists quote_followups_once on quote_followups (quote_id, revision, stage, channel)",
+  "create index if not exists quote_followups_org on quote_followups (organization_id, sent_at)",
 ];

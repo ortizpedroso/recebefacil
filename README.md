@@ -125,6 +125,8 @@ curl -X POST https://seu-dominio/api/cron/asaas -H "x-cron-secret: <valor calcul
 
 Abrir a tela A receber também confere o Asaas em segundo plano, no máximo uma vez a cada 10 minutos por empresa.
 
+Os lembretes são outra rotina, separada desta. O serviço `cron` da VPS (`deploy/cron.mjs`) chama `POST /api/cron/reminders` uma vez por dia, às 9h de Brasília (ou na hora de `REMINDER_HOUR_BRT`). Essa mesma rotina diária também envia por e-mail a retomada de orçamentos parados (até 3 retornos, nos dias 2, 5 e 9 depois do envio, dentro da validade). Ela não usa a API do WhatsApp nem a cota de mensagens.
+
 ### Segurança
 
 O webhook confere o token em tempo constante antes de ler o corpo, aceita até 512 KB, grava o evento junto com o efeito dele numa transação e responde 503 quando falha, para o Asaas reenviar. O corpo do evento nunca decide o que foi pago: a cobrança é lida de novo no Asaas. Mensagens de erro do Asaas passam por limpeza e nunca repetem a chave.
