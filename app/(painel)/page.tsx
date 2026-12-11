@@ -13,6 +13,8 @@ import { requireSession } from "@/lib/session";
 import { canMember } from "@/lib/access";
 import { reminderQueue } from "@/lib/reminder";
 import { ReminderQueue } from "@/components/reminder-queue";
+import { QuoteFollowupQueue } from "@/components/quote-followup-queue";
+import { quoteFollowupQueue } from "@/lib/quote-followup";
 import { DEFAULT_COMPANY_NAME } from "@/lib/onboarding";
 
 const plural = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
@@ -31,7 +33,8 @@ export default async function InicioPage() {
     db.select({ total: count() }).from(sales).where(eq(sales.organizationId, org.id)),
     linkPayable(db, org),
   ]);
-  const queue = canMember(session, "cobrancas.contatar") ? await reminderQueue(db, org, today, context.origin) : [];
+  const canContact = canMember(session, "cobrancas.contatar");
+  const [queue, followups] = canContact ? await Promise.all([reminderQueue(db, org, today, context.origin), quoteFollowupQueue(db, org, today, context.origin)]) : [[], []];
   const steps = onboardingSteps({ tradeName: org.tradeName, payable, products: Number(products?.total ?? 0), sales: Number(salesCount?.total ?? 0) });
   const month = kpis.monthLabel;
   const cards = [
@@ -76,6 +79,8 @@ export default async function InicioPage() {
       )}
 
       <ReminderQueue items={queue.map(({ chargeId, clientName, whatsapp, stage, label, message }) => ({ chargeId, clientName, whatsapp, stage, label, message }))} />
+
+      <QuoteFollowupQueue items={followups.map(({ quoteId, code, clientName, whatsapp, stage, label, message, totalCents }) => ({ quoteId, code, clientName, whatsapp, stage, label, message, totalCents }))} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         {cards.map((card) => (
