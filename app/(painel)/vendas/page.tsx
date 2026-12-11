@@ -52,10 +52,14 @@ export default async function VendasPage({ searchParams }: { searchParams: Promi
                     {sale.code} · {formatDateBR(sale.soldOn)} · {planLabel(sale)} · {itemsSummary(bySale.get(sale.id) ?? [])}
                   </span>
                 </div>
-                <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:flex-nowrap sm:justify-end sm:gap-3">
-                  <Pill badge={badge} />
-                  <span className="min-w-24 text-right text-sm font-semibold tabular-nums text-slate-900">{money(sale.totalCents)}</span>
-                  <span className="min-w-28 text-right text-[13px] tabular-nums text-slate-500">recebido {money(summary.receivedCents)}</span>
+                <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
+                  <span className="shrink-0">
+                    <Pill badge={badge} />
+                  </span>
+                  <div className="flex flex-col items-end sm:flex-row sm:items-center sm:gap-3">
+                    <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums text-slate-900 sm:min-w-24">{money(sale.totalCents)}</span>
+                    <span className="whitespace-nowrap text-right text-[13px] tabular-nums text-slate-500 sm:min-w-28">recebido {money(summary.receivedCents)}</span>
+                  </div>
                 </div>
               </Link>
             );
