@@ -37,8 +37,8 @@ export async function approveQuoteAction(code: string, chosenIds: string[], name
       const [first] = await db.select({ id: charges.id }).from(charges).where(and(eq(charges.organizationId, organization.id), eq(charges.saleId, result.saleId))).orderBy(asc(charges.dueOn), asc(charges.amountCents));
       if (first) payHref = chargeLink(await requestOrigin(), first.id);
     }
-    // Se nada vence antes da entrega, a confirmação sai agora. O que falhar aqui o agendador tenta de novo.
-    if (!result.already && result.plan.dueNowCents === 0) await sendQuoteMails(db).catch((error) => logWarning("orcamento.email", error));
+    // O aceite é confirmado por e-mail na hora, com ou sem pagamento a fazer. O que falhar aqui o agendador tenta de novo.
+    if (!result.already) await sendQuoteMails(db).catch((error) => logWarning("orcamento.email", error));
     return { ok: true, payHref, sentence: result.sentence, totalCents: result.totalCents };
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.message };

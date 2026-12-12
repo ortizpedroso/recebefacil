@@ -107,7 +107,9 @@ export default async function OrcamentoPage({ params }: { params: Promise<{ id: 
               </a>
             ) : null}
           </div>
-          <p className="mt-1 text-[13px] text-teal-900">O cliente também recebe a confirmação por e-mail quando a primeira cobrança é paga, se tiver e-mail no cadastro.</p>
+          <p className="mt-1 text-[13px] text-teal-900">
+            {EMAIL_PATTERN.test(quote.contactEmail) ? "O cliente recebe por e-mail a confirmação do aceite na hora e, depois, a do pagamento." : "Este cliente não tem e-mail no cadastro, então nenhuma confirmação foi enviada. Cadastre o e-mail no cliente para o envio acontecer, ou mande a confirmação pelo WhatsApp."}
+          </p>
         </Card>
       ) : null}
       <Card>

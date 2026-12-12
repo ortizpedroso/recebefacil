@@ -36,24 +36,47 @@ async function approved(kind: PaymentKind, email = "ana@cliente.com") {
   return { db, id, sent, run, pay, fail: (value: boolean) => { failing = value; } };
 }
 
-test("antecipado: nada sai antes do pagamento, e pago tudo sai um e-mail só, de confirmação e comprovante", async () => {
+test("antecipado: o aceite sai na hora, com o link para pagar, e pago tudo sai um e-mail só, de confirmação e comprovante", async () => {
   const t = await approved("antecipado");
-  assert.deepEqual(await t.run(), { confirmations: 0, receipts: 0, failed: 0, skipped: 0 });
+  assert.deepEqual(await t.run(), { acceptances: 1, confirmations: 0, receipts: 0, failed: 0, skipped: 0 });
+  assert.match(t.sent[0].subject, /recebemos o seu aceite, ORC-0001/);
+  assert.match(t.sent[0].text, /Ainda não há pagamento\. Falta R\$ 1\.500,00\./);
+  assert.match(t.sent[0].text, /Pagar agora: https:\/\/app\.exemplo\.com\.br\//);
+  assert.ok(t.sent[0].html?.includes("Pagar agora"));
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 0, skipped: 0 });
   await t.pay(150_000);
-  assert.deepEqual(await t.run(), { confirmations: 1, receipts: 1, failed: 0, skipped: 0 });
-  assert.match(t.sent[0].subject, /confirmação de contratação e pagamento, ORC-0001/);
-  assert.match(t.sent[0].text, /Pagamento concluído: R\$ 1\.500,00/);
-  assert.deepEqual(await t.run(), { confirmations: 0, receipts: 0, failed: 0, skipped: 0 });
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 1, receipts: 1, failed: 0, skipped: 0 });
+  assert.match(t.sent[1].subject, /confirmação de contratação e pagamento, ORC-0001/);
+  assert.match(t.sent[1].text, /Pagamento concluído: R\$ 1\.500,00/);
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 0, skipped: 0 });
+  assert.equal(t.sent.length, 2);
+});
+
+test("aceite: falha de envio volta para a fila, sem e-mail válido nada é marcado, e aprovação antiga não ganha aceite atrasado", async () => {
+  const t = await approved("antecipado");
+  t.fail(true);
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 1, skipped: 0 });
+  t.fail(false);
+  assert.equal((await t.run()).acceptances, 1);
   assert.equal(t.sent.length, 1);
+  const [row] = await t.db.select().from(quotes).where(eq(quotes.id, t.id));
+  assert.ok(row.acceptanceSentAt);
+  const old = await approved("antecipado");
+  await old.db.update(quotes).set({ decidedAt: "2026-11-01T10:00:00.000Z" }).where(eq(quotes.id, old.id));
+  assert.deepEqual(await old.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 0, skipped: 0 });
+  const bare = await approved("antecipado", "sem-email");
+  assert.deepEqual(await bare.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 0, skipped: 1 });
+  const [bareRow] = await bare.db.select().from(quotes).where(eq(quotes.id, bare.id));
+  assert.equal(bareRow.acceptanceSentAt, null);
 });
 
 test("metade: a entrada gera a confirmação dizendo o que falta, e a quitação gera o comprovante", async () => {
   const t = await approved("metade");
   await t.pay(75_000);
-  assert.deepEqual(await t.run(), { confirmations: 1, receipts: 0, failed: 0, skipped: 0 });
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 1, receipts: 0, failed: 0, skipped: 0 });
   assert.match(t.sent[0].text, /Já pago: R\$ 750,00\. Falta R\$ 750,00\. Combinado para 20\/12\/2026, na entrega do serviço\./);
   await t.pay(75_000, 1);
-  assert.deepEqual(await t.run(), { confirmations: 0, receipts: 1, failed: 0, skipped: 0 });
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 0, receipts: 1, failed: 0, skipped: 0 });
   assert.match(t.sent[1].subject, /pagamento concluído/);
   assert.equal((await t.run()).receipts, 0);
 });
@@ -70,7 +93,7 @@ test("entrega: a confirmação sai na aprovação, sem pagamento, deixando claro
 test("envio que falha volta para a fila e sai na próxima rodada, uma vez só", async () => {
   const t = await approved("entrega");
   t.fail(true);
-  assert.deepEqual(await t.run(), { confirmations: 0, receipts: 0, failed: 1, skipped: 0 });
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 1, skipped: 0 });
   t.fail(false);
   assert.equal((await t.run()).confirmations, 1);
   assert.equal(t.sent.length, 1);
@@ -80,7 +103,7 @@ test("envio que falha volta para a fila e sai na próxima rodada, uma vez só", 
 
 test("cliente sem e-mail válido não recebe nada e nada fica marcado como enviado", async () => {
   const t = await approved("entrega", "sem-email");
-  assert.deepEqual(await t.run(), { confirmations: 0, receipts: 0, failed: 0, skipped: 1 });
+  assert.deepEqual(await t.run(), { acceptances: 0, confirmations: 0, receipts: 0, failed: 0, skipped: 1 });
   const [row] = await t.db.select().from(quotes).where(eq(quotes.id, t.id));
   assert.equal(row.confirmationSentAt, null);
 });
