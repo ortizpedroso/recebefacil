@@ -217,6 +217,7 @@ export const quotes = pgTable(
     declineReason: text("decline_reason").$type<DeclineReason>().notNull().default(""),
     declineNote: text("decline_note").notNull().default(""),
     // Cada e-mail ao cliente sai uma vez: a confirmação da contratação e o comprovante de quitação.
+    acceptanceSentAt: text("acceptance_sent_at"),
     confirmationSentAt: text("confirmation_sent_at"),
     receiptSentAt: text("receipt_sent_at"),
     createdAt: text("created_at").notNull(),
