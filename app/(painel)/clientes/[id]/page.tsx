@@ -118,8 +118,10 @@ export default async function ClientePage({ params, searchParams }: { params: Pr
                       {sale.code} · {formatDateBR(sale.soldOn)} · {planLabel(sale)}
                     </span>
                   </div>
-                  <Pill badge={badge} />
-                  <span className="min-w-24 text-right text-sm font-semibold tabular-nums text-slate-900">{money(sale.totalCents)}</span>
+                  <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
+                    <Pill badge={badge} />
+                    <span className="min-w-24 text-right text-sm font-semibold tabular-nums text-slate-900">{money(sale.totalCents)}</span>
+                  </div>
                 </Link>
               );
             })}
