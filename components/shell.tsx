@@ -12,6 +12,7 @@ import { Toaster } from "./toast";
 const mainNav = [
   { href: "/", label: "Início", icon: Home },
   { href: "/receber", label: "A receber", icon: Wallet },
+  { href: "/financeiro", label: "Financeiro", icon: BarChart3 },
   { href: "/vendas", label: "Vendas", icon: ShoppingCart },
   { href: "/orcamentos", label: "Orçamentos", icon: FileText },
   { href: "/recibos", label: "Recibos", icon: Receipt },
@@ -36,6 +37,7 @@ const ROUTE_LABELS: [string, string][] = [
   ["/configuracoes", "Minha empresa"],
   ["/assinatura", "Plano"],
   ["/receber", "A receber"],
+  ["/financeiro", "Financeiro"],
   ["/vendas", "Vendas"],
   ["/orcamentos", "Orçamentos"],
   ["/clientes", "Clientes"],

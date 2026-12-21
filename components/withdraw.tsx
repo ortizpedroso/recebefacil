@@ -161,6 +161,18 @@ export function FeeSimulator({ marginBp, marginFixedCents, anticipationMarginMon
           <dt className="font-semibold text-slate-900">Chega na sua conta</dt>
           <dd className="font-bold tabular-nums text-slate-900">{money(quote?.netCents ?? 0)}</dd>
         </div>
+        <div className="flex justify-between px-3 py-2">
+          <dt className="text-slate-600">Quando fica disponível</dt>
+          <dd className="font-medium text-slate-900">
+            {quote === null ? "—" : anticipate && method === "cartao" ? "Antecipado, em até 2 dias úteis" : quote.settlementDays === 0 ? "Na hora" : quote.settlementDays === 1 ? "1 dia útil depois do pagamento" : `${quote.settlementDays} dias por parcela`}
+          </dd>
+        </div>
+        {quote ? (
+          <div className="flex justify-between px-3 py-2">
+            <dt className="text-slate-600">Tabela de preço</dt>
+            <dd className="tabular-nums text-slate-900">versão {quote.priceTableVersion}</dd>
+          </div>
+        ) : null}
       </dl>
     </div>
   );
