@@ -39,8 +39,8 @@ test("a divisão manda ao lojista, em valor fixo, o que sobra depois da taxa do 
 
 test("cartão parcelado manda o total fixo das parcelas, com a faixa de parcelas do Asaas e a margem", () => {
   // R$ 300,00 em 3x: Asaas 0,49 + 3,49% = 10,96; margem 0,50 + 1% = 3,50;
-  // antecipação 1,70% x (3+1)/2 meses sobre 289,04 = 9,83; sobra 300,00 - 10,96 - 9,83 - 3,50 = 275,71.
-  assert.deepEqual(splitFor("w", { grossCents: 30_000, method: "cartao", installments: 3, ...MARGIN }), [{ walletId: "w", totalFixedValue: 275.71 }]);
+  // antecipação (1,70% financeira + 0,50% da plataforma) x (3+1)/2 meses sobre 285,54 = 12,57; sobra 272,97.
+  assert.deepEqual(splitFor("w", { grossCents: 30_000, method: "cartao", installments: 3, ...MARGIN }), [{ walletId: "w", totalFixedValue: 272.97 }]);
 });
 
 test("Pix: a cobrança nasce na conta da plataforma com valor em reais, referência, vencimento de hoje e divisão para o lojista", async () => {

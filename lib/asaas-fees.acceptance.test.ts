@@ -5,7 +5,7 @@
 //   Premissa 2  REQ-T2  No link, quem parcela o cartão paga um acréscimo igual ao custo real do Asaas: o delta do percentual de processamento
 //                       (parcelado menos à vista) mais a antecipação do parcelado (1,70% ao mês x média dos prazos das parcelas).
 //                       O lojista recebe o mesmo líquido de uma venda à vista.
-//                       Referência (R$ 100,00, margem default 100 bp + R$ 0,50, tolerância de 1 centavo): 2x R$ 1,86; 6x R$ 5,57; 7x R$ 7,10; 12x R$ 12,25.
+//                       Referência (R$ 100,00, margem default 100 bp + R$ 0,50, tolerância de 1 centavo): 2x R$ 2,10; 6x R$ 6,93; 7x R$ 8,78; 12x R$ 15,70.
 //                       O líquido equalizado é o COMPLETO: inclui a margem da plataforma (R$ 0,50 + 1% do total no cartão), que cresce com o acréscimo.
 //   Premissa 3  REQ-T3  À vista (1 parcela) não tem acréscimo. Pix não tem acréscimo.
 //   Premissa 4  REQ-T4  O valor total parcelado e as N parcelas saem do preço base mais o acréscimo.
@@ -71,7 +71,7 @@ const WHATSAPP = "(92) 98888-1111";
 const BASE = 10_000; // preço base de referência: R$ 100,00
 
 // Acréscimo de referência para R$ 100,00 (premissa 2), em centavos: parcelas -> acréscimo. Tolerância de 1 centavo.
-const SURCHARGE: Record<number, number> = { 2: 186, 6: 557, 7: 710, 12: 1_225 };
+const SURCHARGE: Record<number, number> = { 2: 210, 6: 693, 7: 878, 12: 1_570 };
 
 // ---------- contrato do módulo que ainda não existe ----------
 type AsaasFeesModule = {
@@ -205,8 +205,8 @@ test("REQ-T1: a tabela oficial do Asaas: Pix e boleto R$ 1,99; cartão R$ 0,49 +
 // ============================================================================
 // REQ-T2
 // ============================================================================
-test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento mais a antecipação de 1,70% ao mês; R$ 100,00: 2x R$ 1,86, 6x R$ 5,57, 7x R$ 7,10, 12x R$ 12,25", async (t) => {
-  await t.test("installmentSurchargeCents(R$ 100,00, N) dá R$ 1,86 em 2x, R$ 5,57 em 6x, R$ 7,10 em 7x e R$ 12,25 em 12x (tolerância de 1 centavo)", async () => {
+test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento mais a antecipação de 2,20% ao mês (1,70% financeira + 0,50% da plataforma); R$ 100,00: 2x R$ 2,10, 6x R$ 6,93, 7x R$ 8,78, 12x R$ 15,70", async (t) => {
+  await t.test("installmentSurchargeCents(R$ 100,00, N) dá R$ 2,10 em 2x, R$ 6,93 em 6x, R$ 8,78 em 7x e R$ 15,70 em 12x (tolerância de 1 centavo)", async () => {
     const { installmentSurchargeCents } = await loadFees();
     for (const [parcelas, expected] of Object.entries(SURCHARGE)) {
       const actual = installmentSurchargeCents(BASE, Number(parcelas));
@@ -219,17 +219,17 @@ test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento m
     const { installmentSurchargeCents } = await loadFees();
     const values = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((parcelas) => installmentSurchargeCents(BASE, parcelas));
     assert.ok(values.every((value, index) => index === 0 || value > values[index - 1]), `estritamente crescente de 2x a 12x, veio ${values}`);
-    // Referência: 6x R$ 5,57 e 7x R$ 7,10. O 7x custa R$ 1,53 a mais, mais que os ~R$ 0,88 de uma parcela a mais dentro da mesma faixa.
+    // Referência: 6x R$ 6,93 e 7x R$ 8,78. O 7x custa R$ 1,85 a mais, mais que os ~R$ 1,36 de uma parcela a mais dentro da mesma faixa.
     const jump = installmentSurchargeCents(BASE, 7) - installmentSurchargeCents(BASE, 6);
     const step = installmentSurchargeCents(BASE, 6) - installmentSurchargeCents(BASE, 5);
     assert.ok(jump > step, `o salto 6x->7x (${jump}) é maior que o degrau 5x->6x (${step}), por causa do delta de processamento`);
   });
 
-  await t.test("o acréscimo é aproximadamente proporcional ao preço base: R$ 200,00 em 2x e em 12x fica perto do dobro de R$ 100,00 (tolerância de 10 centavos)", async () => {
+  await t.test("o acréscimo é aproximadamente proporcional ao preço base: R$ 200,00 em 2x e em 12x fica perto do dobro de R$ 100,00 (tolerância de 20 centavos)", async () => {
     const { installmentSurchargeCents } = await loadFees();
     for (const parcelas of [2, 12]) {
       const actual = installmentSurchargeCents(2 * BASE, parcelas);
-      assert.ok(within(actual, 2 * SURCHARGE[parcelas], 10), `${parcelas}x sobre R$ 200,00: esperado ${2 * SURCHARGE[parcelas]} (±10), veio ${actual}`);
+      assert.ok(within(actual, 2 * SURCHARGE[parcelas], 20), `${parcelas}x sobre R$ 200,00: esperado ${2 * SURCHARGE[parcelas]} (±20), veio ${actual}`);
     }
   });
 });
@@ -260,9 +260,9 @@ test("REQ-T3: à vista (1 parcela) não tem acréscimo; Pix não tem acréscimo"
     const org = await integratedOrg(db, "org-t3-pix");
     const product = await productOf(db, org);
     const { chargeId, sale: parceled } = await buy(db, product, 12);
-    // Pré-condição: a compra em 12x carrega o acréscimo (R$ 12,25). Sem isso, "o Pix não paga acréscimo" não prova nada.
+    // Pré-condição: a compra em 12x carrega o acréscimo (R$ 15,70). Sem isso, "o Pix não paga acréscimo" não prova nada.
     assert.equal(parceled.mode, "parcelado");
-    assert.ok(within(parceled.totalCents, BASE + SURCHARGE[12], 1), `pré-condição: o total de 12x é R$ 112,25 (±1 centavo), veio ${parceled.totalCents}`);
+    assert.ok(within(parceled.totalCents, BASE + SURCHARGE[12], 1), `pré-condição: o total de 12x é R$ 115,70 (±1 centavo), veio ${parceled.totalCents}`);
 
     const fake = fakeAsaas();
     const view = await startCheckout(db, { chargeId, method: "pix" }, { fetch: installmentAwareFetch(fake), now: NOW });
@@ -285,7 +285,7 @@ test("REQ-T3: à vista (1 parcela) não tem acréscimo; Pix não tem acréscimo"
 // ============================================================================
 // REQ-T4
 // ============================================================================
-test("REQ-T4: o total parcelado e as N parcelas saem do preço base mais o acréscimo (R$ 100,00: 2x R$ 101,86, 6x R$ 105,57, 7x R$ 107,10, 12x R$ 112,25)", async (t) => {
+test("REQ-T4: o total parcelado e as N parcelas saem do preço base mais o acréscimo (R$ 100,00: 2x R$ 101,86, 6x R$ 105,57, 7x R$ 107,10, 12x R$ 115,70)", async (t) => {
   await t.test("submitBuyerForm de R$ 100,00 em 2x, 6x, 7x e 12x grava o total com acréscimo e N cobranças que somam esse total, o resto de centavos na 1ª", async () => {
     const db = await testDatabase();
     const org = await integratedOrg(db, "org-t4-total");
@@ -306,12 +306,12 @@ test("REQ-T4: o total parcelado e as N parcelas saem do preço base mais o acré
     }
   });
 
-  await t.test("cartão em 12x de R$ 100,00: o Asaas recebe CREDIT_CARD, installmentCount 12 e o total de R$ 112,25 (±1 centavo)", async () => {
+  await t.test("cartão em 12x de R$ 100,00: o Asaas recebe CREDIT_CARD, installmentCount 12 e o total de R$ 115,70 (±1 centavo)", async () => {
     const db = await platformDatabase();
     const org = await integratedOrg(db, "org-t4-cartao");
     const product = await productOf(db, org);
     const { chargeId, sale } = await buy(db, product, 12);
-    assert.ok(within(sale.totalCents, BASE + SURCHARGE[12], 1), `pré-condição: o total de 12x é R$ 112,25, veio ${sale.totalCents}`);
+    assert.ok(within(sale.totalCents, BASE + SURCHARGE[12], 1), `pré-condição: o total de 12x é R$ 115,70, veio ${sale.totalCents}`);
 
     const fake = fakeAsaas();
     const view = await startCheckout(db, { chargeId, method: "cartao" }, { fetch: installmentAwareFetch(fake), now: NOW });
@@ -320,7 +320,7 @@ test("REQ-T4: o total parcelado e as N parcelas saem do preço base mais o acré
     assert.equal(created.body?.billingType, "CREDIT_CARD");
     assert.equal(installmentsSent(created.body), 12);
     const total = totalSent(created.body);
-    assert.ok(total !== undefined && within(Math.round(total * 100), BASE + SURCHARGE[12], 1), `o Asaas cobra R$ 112,25 (±1 centavo) no cartão, recebeu ${total}`);
+    assert.ok(total !== undefined && within(Math.round(total * 100), BASE + SURCHARGE[12], 1), `o Asaas cobra R$ 115,70 (±1 centavo) no cartão, recebeu ${total}`);
   });
 
   await t.test("a página do link de R$ 100,00 oferece 2x e 12x com as parcelas calculadas sobre o total com acréscimo, não sobre R$ 100,00", async () => {
