@@ -37,9 +37,11 @@ Ao criar a conta, a pessoa recebe um link para confirmar o e-mail, válido por 7
 
 ## E-mail
 
-O app envia e-mail por SMTP com a caixa de e-mail da plataforma. O dono preenche em Mais, Plataforma, E-mail: servidor, porta (465 com SSL ou 587 com STARTTLS), endereço que envia, senha e nome de quem envia. A senha fica cifrada no banco. O botão Enviar e-mail de teste manda uma mensagem para o e-mail do dono.
+O app envia e-mail próprio autenticado por SMTP, sem depender da plataforma de e-mail do processador. A configuração pode vir do ambiente do deploy (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM_NAME`) ou da tela Mais, Plataforma, E-mail, onde a senha fica cifrada no banco. Ambiente completo tem precedência; ambiente parcial falha com motivo claro em vez de trocar de caixa em silêncio. Nenhuma credencial fica no código. Use subdomínio/caixa de disparo próprio e publique SPF, DKIM e DMARC do domínio para a confirmação cair na caixa de entrada, não no spam.
 
-Na Hostinger, crie uma caixa como `nao-responda@seudominio.com.br` no hPanel e use `smtp.hostinger.com`, porta 465. A Hostinger proíbe envio em massa e limita o envio diário por plano, então este e-mail serve para recuperação de senha e avisos, não para campanhas.
+Na Hostinger, crie uma caixa como `nao-responda@seudominio.com.br` no hPanel e use `smtp.hostinger.com`, porta 465. A Hostinger proíbe envio em massa e limita o envio diário por plano, então este e-mail serve para confirmações, recuperação de senha e avisos transacionais, não para campanhas.
+
+Pagamento confirmado enfileira `pagamento.recebido` na mesma transação do dinheiro. O consumidor abre um evento por destinatário (comprador e lojista), envia a confirmação com a marca do lojista e, para o lojista, bruto, taxas, líquido e data de disponibilidade. Falha de SMTP tenta de novo com espera crescente e, no limite, fica visível na fila de mortos. O webhook tenta enviar na hora e o cron horário de conciliação consome o que restar.
 
 ## Variáveis
 
