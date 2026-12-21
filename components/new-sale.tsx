@@ -63,6 +63,8 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
   const soldOn = sale?.soldOn ?? today;
   const [clientId, setClientId] = useState(sale?.clientId ?? (clients.some((client) => client.id === initialClientId) ? initialClientId : ""));
   const [creating, setCreating] = useState(false);
+  // A chave nasce com a tela aberta: clique duplo, F5 ou retry devolvem a mesma venda, sem duplicar.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [person, setPerson] = useState({ name: "", phone: "", document: "" });
   const [pickerText, setPickerText] = useState("");
   const [lines, setLines] = useState<DraftLine[]>(sale?.lines ?? []);
@@ -141,7 +143,7 @@ export function NewSale({ clients, catalog, today, initialClientId = "", sale }:
     setPending(true);
     const input = toSaleInput(draft, clientId);
     const { clientId: _clientId, ...rest } = input;
-    const payload = { ...rest, ...(creating && !clientId ? { newClient: { name: person.name.trim(), whatsapp: person.phone, document: person.document } } : { clientId }) };
+    const payload = { ...rest, idempotencyKey, ...(creating && !clientId ? { newClient: { name: person.name.trim(), whatsapp: person.phone, document: person.document } } : { clientId }) };
     const result = sale ? await updateSaleAction(sale.id, payload) : await createSaleAction(payload);
     if (!result.ok) {
       setPending(false);

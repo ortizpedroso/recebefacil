@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { startTrial } from "./billing";
-import { todayIn } from "./dates";
+import { shiftDays, todayIn } from "./dates";
 import { insertClient } from "./clients";
 import type { DB } from "./db";
 import { cents, type Cents } from "./money";
@@ -70,7 +70,10 @@ async function sale(db: DB, organizationId: string, input: SaleInput) {
   return createSale(db, organizationId, input);
 }
 
-export async function seedOrganization(db: DB, organizationId: string) {
+// Demo positiva e sempre atual: datas relativas a hoje, maioria recebida ou a vencer,
+// um único atraso pequeno e recente. Nada de atraso de centenas de dias vendendo o problema.
+export async function seedOrganization(db: DB, organizationId: string, today = todayIn("America/Manaus")) {
+  const day = (offset: number) => shiftDays(today, offset);
   const person = (name: string, document: string, city: string, state: string) =>
     insertClient(db, organizationId, {
       kind: "pf",
@@ -152,55 +155,81 @@ export async function seedOrganization(db: DB, organizationId: string) {
   const terrenoSale = await sale(db, organizationId, {
     ...base,
     clientId: marcos,
-    soldOn: "2026-01-10",
+    soldOn: day(-40),
     mode: "parcelado",
     entryCents: cents(900_000),
     installmentCount: 12,
-    firstDue: "2026-02-10",
+    firstDue: day(20),
     items: [{ catalogItemId: terreno, description: "Terreno residencial", kind: "produto", quantity: 1, unitCents: cents(4_500_000) }],
   });
   const arSale = await sale(db, organizationId, {
     ...base,
     clientId: joao,
-    soldOn: "2026-08-05",
+    soldOn: day(-12),
     mode: "parcelado",
     entryCents: cents(80_000),
     installmentCount: 4,
-    firstDue: "2026-09-05",
+    firstDue: day(18),
     method: "Boleto",
     items: [{ catalogItemId: ar, description: "Instalação de ar-condicionado", kind: "servico", quantity: 1, unitCents: cents(240_000) }],
   });
   await sale(db, organizationId, {
     ...base,
     clientId: maria,
-    soldOn: "2026-11-02",
+    soldOn: day(0),
     mode: "avista",
     entryCents: cents(0),
     installmentCount: 1,
-    firstDue: "2026-11-02",
+    firstDue: day(0),
     makeContract: false,
+    paidNow: { method: "Pix", paidOn: day(0) },
     items: [{ catalogItemId: null, description: "Consultoria empresarial", kind: "servico", quantity: 1, unitCents: cents(150_000) }],
   });
-  await sale(db, organizationId, {
+  const moveisSale = await sale(db, organizationId, {
     ...base,
     clientId: joao,
-    soldOn: "2026-06-01",
+    soldOn: day(-25),
     mode: "parcelado",
     entryCents: cents(200_000),
     installmentCount: 4,
-    firstDue: "2026-07-01",
+    firstDue: day(5),
     items: [{ catalogItemId: null, description: "Projeto de móveis", kind: "produto", quantity: 1, unitCents: cents(1_000_000) }],
   });
   await sale(db, organizationId, {
     ...base,
     clientId: maria,
-    soldOn: "2026-10-01",
+    soldOn: day(-15),
     mode: "recorrente",
     entryCents: cents(0),
     installmentCount: 1,
-    firstDue: "2026-10-01",
+    firstDue: day(15),
     items: [{ catalogItemId: curso, description: "Curso profissionalizante", kind: "servico", quantity: 1, unitCents: cents(200_000) }],
   });
+
+  await sale(db, organizationId, {
+    ...base,
+    clientId: maria,
+    soldOn: day(-20),
+    mode: "avista",
+    entryCents: cents(0),
+    installmentCount: 1,
+    firstDue: day(-6),
+    makeContract: false,
+    items: [{ catalogItemId: null, description: "Bolo de aniversário", kind: "produto", quantity: 1, unitCents: cents(18_000) }],
+  });
+
+  const moveisCharges = await db.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, moveisSale)));
+  const moveisEntry = moveisCharges.find((charge) => charge.amountCents === 200_000);
+  if (moveisEntry) {
+    await registerPayment(db, organizationId, {
+      chargeId: moveisEntry.id,
+      amountCents: cents(200_000),
+      paidOn: day(-25),
+      method: "Pix",
+      note: "Entrada fictícia.",
+      idempotencyKey: `seed-moveis-${organizationId}`,
+    });
+  }
 
   const entryCharges = await db.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, terrenoSale)));
   const entry = entryCharges.find((charge) => charge.amountCents === 900_000);
@@ -208,7 +237,7 @@ export async function seedOrganization(db: DB, organizationId: string) {
     await registerPayment(db, organizationId, {
       chargeId: entry.id,
       amountCents: cents(900_000),
-      paidOn: "2026-01-10",
+      paidOn: day(-40),
       method: "Pix",
       note: "Entrada fictícia.",
       idempotencyKey: `seed-terreno-${organizationId}`,
@@ -220,7 +249,7 @@ export async function seedOrganization(db: DB, organizationId: string) {
     await registerPayment(db, organizationId, {
       chargeId: arEntry.id,
       amountCents: cents(80_000),
-      paidOn: "2026-08-05",
+      paidOn: day(-12),
       method: "Pix",
       note: "Entrada fictícia.",
       idempotencyKey: `seed-ar-${organizationId}`,

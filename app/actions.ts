@@ -206,7 +206,7 @@ export async function createSaleAction(raw: unknown) {
     if (newClient && !canMember(session, "clientes.gravar")) throw new DomainError("Seu papel não pode cadastrar clientes.");
     if (paidNow && !canMember(session, "pagamentos.registrar")) throw new DomainError("Seu papel não pode registrar recebimentos.");
     const client = newClient ? toClientInput({ ...newClient, email: "", zip: "", state: "", city: "", district: "", street: "", number: "", complement: "", notes: "" }) : undefined;
-    const saleId = await createSale(session.db, session.org.id, toSaleInput(parsed.data), client);
+    const saleId = await createSale(session.db, session.org.id, toSaleInput(parsed.data), client, parsed.data.idempotencyKey);
     refreshMoney();
     return { ok: true as const, saleId, received: Boolean(paidNow) };
   } catch (error) {
@@ -342,7 +342,7 @@ export async function createChargeAction(raw: unknown) {
   try {
     const { db, org } = await allow("cobrancas.gravar");
     await assertCanSell(db, org);
-    const chargeId = await createCharge(db, org.id, { clientId: parsed.data.clientId, amountCents: priceOf(parsed.data.amount), dueOn: parsed.data.dueOn, method: parsed.data.method });
+    const chargeId = await createCharge(db, org.id, { clientId: parsed.data.clientId, amountCents: priceOf(parsed.data.amount), dueOn: parsed.data.dueOn, method: parsed.data.method, idempotencyKey: parsed.data.idempotencyKey });
     refreshMoney();
     return { ok: true as const, chargeId };
   } catch (error) {

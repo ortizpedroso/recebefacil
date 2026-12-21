@@ -2,14 +2,15 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import type { AuthState } from "@/app/entrar/actions";
 import { Logo } from "@/components/logo";
 import { buttonClass, Field, inputClass } from "@/components/ui";
 
-type Props = { mode: "entrar" | "criar"; action: (state: AuthState, form: FormData) => Promise<AuthState> };
+type Props = { mode: "entrar" | "criar"; action: (state: AuthState, form: FormData) => Promise<AuthState>; ownerCode?: boolean };
 
-export function AuthForm({ mode, action }: Props) {
+export function AuthForm({ mode, action, ownerCode = false }: Props) {
+  const [showPassword, setShowPassword] = useState(false);
   const [state, submit, pending] = useActionState(action, { error: "", email: "", name: "" });
   const creating = mode === "criar";
   return (
@@ -23,22 +24,33 @@ export function AuthForm({ mode, action }: Props) {
         <input name="email" type="email" required autoComplete="email" defaultValue={state.email} className={inputClass} />
       </Field>
       <Field label="Senha" hint={creating ? "Pelo menos 8 caracteres." : undefined}>
-        <input name="senha" type="password" required minLength={creating ? 8 : 1} autoComplete={creating ? "new-password" : "current-password"} className={inputClass} />
+        <span className="relative block">
+          <input name="senha" type={showPassword ? "text" : "password"} required minLength={creating ? 8 : 1} autoComplete={creating ? "new-password" : "current-password"} className={`${inputClass} pr-20`} />
+          <button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-teal-800 hover:underline">
+            {showPassword ? "Ocultar" : "Mostrar"}
+          </button>
+        </span>
       </Field>
       {creating ? null : (
         <p className="-mt-2 text-right text-sm">
           <Link href="/esqueci-senha" className="text-teal-800 hover:underline">Esqueci a senha</Link>
         </p>
       )}
+      {creating && ownerCode ? (
+        <Field label="Código do dono">
+          <input name="codigo" autoComplete="off" className={inputClass} />
+        </Field>
+      ) : null}
       {creating ? (
-        <details className="text-sm text-slate-600">
-          <summary className="cursor-pointer py-2">Sou o dono da plataforma</summary>
-          <div className="mt-2">
-            <Field label="Código do dono">
-              <input name="codigo" autoComplete="off" className={inputClass} />
-            </Field>
-          </div>
-        </details>
+        <label className="flex items-start gap-2 text-sm text-slate-600">
+          <input name="aceite" type="checkbox" value="sim" required className="mt-1 h-4 w-4 shrink-0" />
+          <span>
+            Li e aceito os{" "}
+            <Link href="/termos" className="font-semibold text-teal-800 hover:underline">Termos de uso</Link>{" "}
+            e a{" "}
+            <Link href="/privacidade" className="font-semibold text-teal-800 hover:underline">Política de privacidade</Link>.
+          </span>
+        </label>
       ) : null}
       {state.error ? (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">

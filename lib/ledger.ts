@@ -6,6 +6,7 @@ import { addPeriod, periodIndexOnOrAfter } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { createPendingFiscalDocument } from "./fiscal";
+import { claimIdempotency, fingerprintOf } from "./idempotency";
 import { recordPaymentEntry, recordReversalEntries } from "./financial-ledger";
 import { logError } from "./log";
 import { cents, type Cents } from "./money";
@@ -323,7 +324,7 @@ function salePlanColumns(plan: SalePlan) {
   };
 }
 
-export async function createSale(db: DB, organizationId: string, input: SaleInput, newClient?: ClientInput): Promise<string> {
+export async function createSale(db: DB, organizationId: string, input: SaleInput, newClient?: ClientInput, idempotencyKey?: string): Promise<string> {
   const plan = planSale(input);
   if (input.paidNow && input.mode !== "avista") throw new DomainError("Só venda à vista pode nascer recebida.");
   if (!newClient) await validateClient(db, organizationId, input.clientId);
@@ -331,9 +332,12 @@ export async function createSale(db: DB, organizationId: string, input: SaleInpu
   // Cliente novo, venda e recebimento entram juntos ou nenhum entra.
   return db.transaction(async (tx) => {
     const database = tx as DB;
+    const saleId = id();
+    // Replay (clique duplo, F5, retry) devolve a venda já criada, sem duplicar cliente nem cobrança.
+    const replay = await claimIdempotency(database, organizationId, "venda.criar", idempotencyKey, fingerprintOf({ input, newClient: newClient ?? null }), saleId);
+    if (replay) return replay;
     const clientId = newClient ? await insertClient(database, organizationId, newClient) : input.clientId;
     const saleInput = { ...input, clientId };
-    const saleId = id();
     const [code] = await nextCodes(database, organizationId, "VND", "sales");
     await database.insert(sales).values({
       id: saleId,
@@ -530,6 +534,7 @@ export type ChargeInput = {
   amountCents: Cents;
   dueOn: string;
   method: string;
+  idempotencyKey?: string;
 };
 
 export async function createCharge(db: DB, organizationId: string, input: ChargeInput) {
@@ -537,6 +542,10 @@ export async function createCharge(db: DB, organizationId: string, input: Charge
   if (!client) throw new DomainError("Cliente não encontrado.");
   return db.transaction(async (tx) => {
     const database = tx as DB;
+    const chargeId = id();
+    const { idempotencyKey, ...content } = input;
+    const replay = await claimIdempotency(database, organizationId, "cobranca.criar", idempotencyKey, fingerprintOf(content), chargeId);
+    if (replay) return replay;
     const [code] = await nextCodes(database, organizationId, "COB", "charges");
     const row = chargeRow(organizationId, input.clientId, code, { saleId: null, contractId: null, recurrenceId: null }, input.method, {
       dueOn: input.dueOn,
@@ -545,8 +554,8 @@ export async function createCharge(db: DB, organizationId: string, input: Charge
       count: null,
       label: null,
     });
-    await database.insert(charges).values(row);
-    return row.id;
+    await database.insert(charges).values({ ...row, id: chargeId });
+    return chargeId;
   });
 }
 
