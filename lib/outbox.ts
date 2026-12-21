@@ -59,7 +59,7 @@ export async function enqueueOutbox(tx: DB, input: EnqueueOutboxInput): Promise<
 
 // Reserva os eventos vencidos marcando "processando" numa instrução só, com
 // skip locked: dois workers ao mesmo tempo nunca pegam o mesmo evento.
-async function claimDueOutbox(db: DB, now: Date, limit: number): Promise<OutboxEvent[]> {
+async function claimDueOutbox(db: DB, now: Date, limit: number, topics?: string[]): Promise<OutboxEvent[]> {
   const at = now.toISOString();
   return db
     .update(outboxEvents)
@@ -68,6 +68,7 @@ async function claimDueOutbox(db: DB, now: Date, limit: number): Promise<OutboxE
       sql`${outboxEvents.id} in (
         select id from outbox_events
         where status = 'pendente' and available_at <= ${at}
+          ${topics?.length ? sql`and topic in (${sql.join(topics.map((topic) => sql`${topic}`), sql`, `)})` : sql``}
         order by available_at, created_at
         limit ${limit}
         for update skip locked
@@ -83,11 +84,11 @@ export type OutboxReport = { claimed: number; done: number; retried: number; dea
 export async function processOutbox(
   db: DB,
   handlers: Record<string, OutboxHandler>,
-  options: { now?: Date; limit?: number; maxAttempts?: number } = {},
+  options: { now?: Date; limit?: number; maxAttempts?: number; topics?: string[] } = {},
 ): Promise<OutboxReport> {
   const now = options.now ?? new Date();
   const maxAttempts = options.maxAttempts ?? OUTBOX_MAX_ATTEMPTS;
-  const events = await claimDueOutbox(db, now, options.limit ?? 50);
+  const events = await claimDueOutbox(db, now, options.limit ?? 50, options.topics);
   const report: OutboxReport = { claimed: events.length, done: 0, retried: 0, dead: 0 };
   for (const event of events) {
     const at = now.toISOString();

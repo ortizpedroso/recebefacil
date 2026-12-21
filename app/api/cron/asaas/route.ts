@@ -2,6 +2,7 @@ import { reconcileAsaas } from "@/lib/asaas-settle";
 import { safeEqual } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { logWarning } from "@/lib/log";
+import { processPaymentEmails } from "@/lib/payment-email";
 import { sendQuoteMails } from "@/lib/quote-notify";
 import { cronSecret } from "@/lib/secret";
 import { discountedSubscriptionOrgs, settlePlanPrice } from "@/lib/subscription";
@@ -29,5 +30,12 @@ export async function POST(request: Request) {
   } catch (error) {
     logWarning("orcamento.email", error);
   }
-  return Response.json({ ...report, repriced, quoteMails });
+  // Confirmações de pagamento por e-mail próprio, consumindo o outbox.
+  let paymentEmails = { claimed: 0, done: 0, retried: 0, dead: 0, rounds: 0 };
+  try {
+    paymentEmails = await processPaymentEmails(db);
+  } catch (error) {
+    logWarning("pagamento.email", error);
+  }
+  return Response.json({ ...report, repriced, quoteMails, paymentEmails });
 }

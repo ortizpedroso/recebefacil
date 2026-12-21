@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createPasswordReset, createSession, createUser, resetEmailText, resetPassword, userFromToken, authenticate } from "./auth";
 import { decryptSecret } from "./crypto";
-import { emailView, EMAIL_NOT_CONFIGURED, saveEmailForm, sendEmail, type MailTransport } from "./mailer";
+import { emailView, EMAIL_ENV_INCOMPLETE, EMAIL_NOT_CONFIGURED, saveEmailForm, sendEmail, type MailTransport } from "./mailer";
 import { loadPlatformSettings } from "./platform-settings";
 import { testDatabase } from "./test-support";
 
@@ -14,8 +14,8 @@ function capture() {
   return {
     sent,
     seen,
-    transport: (row: { smtpHost: string; smtpPort: number }, password: string): MailTransport => {
-      seen.push({ host: row.smtpHost, port: row.smtpPort, password });
+    transport: (config: { host: string; port: number }, password: string): MailTransport => {
+      seen.push({ host: config.host, port: config.port, password });
       return { sendMail: async (message) => void sent.push(message) };
     },
   };
@@ -84,4 +84,34 @@ test("link de recuperação vence em uma hora e só o último pedido vale", asyn
   await assert.rejects(resetPassword(db, tokenOf(first!.link), "senha-nova-123", now), /expirou/);
   await assert.rejects(resetPassword(db, tokenOf(second!.link), "senha-nova-123", new Date("2026-12-03T13:01:00Z")), /expirou/);
   await resetPassword(db, tokenOf(second!.link), "senha-nova-123", new Date("2026-12-03T12:59:00Z"));
+});
+
+test("SMTP do ambiente tem precedência e não precisa de credencial no banco", async () => {
+  const db = await testDatabase();
+  const mail = capture();
+  await sendEmail(
+    db,
+    { to: "cliente@x.com", subject: "Oi", text: "Corpo" },
+    {
+      transport: mail.transport,
+      env: {
+        SMTP_HOST: "smtp.hostinger.com",
+        SMTP_PORT: "587",
+        SMTP_USER: "Nao-Responda@RecebeFacil.com.br",
+        SMTP_PASSWORD: "segredo-do-ambiente",
+        SMTP_FROM_NAME: "RecebeFácil",
+      },
+    },
+  );
+  assert.deepEqual(mail.seen, [{ host: "smtp.hostinger.com", port: 587, password: "segredo-do-ambiente" }]);
+  assert.equal(mail.sent[0].from, '"RecebeFácil" <nao-responda@recebefacil.com.br>');
+});
+
+test("ambiente SMTP parcial falha com motivo claro, sem cair para outra caixa", async () => {
+  const db = await testDatabase();
+  await saveEmailForm(db, hostinger, "dono");
+  await assert.rejects(
+    sendEmail(db, { to: "cliente@x.com", subject: "Oi", text: "Corpo" }, { env: { SMTP_HOST: "smtp.hostinger.com" } }),
+    new RegExp(EMAIL_ENV_INCOMPLETE.slice(0, 35)),
+  );
 });
