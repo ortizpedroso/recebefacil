@@ -43,13 +43,13 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
 const INVALID_LINK = "Este link de pagamento não é válido.";
 
 // Formulário de compra. O produto sai do token assinado: o corpo nunca informa qual produto nem qual empresa.
-export async function submitBuyerAction(token: string, raw: { nome?: unknown; whatsapp?: unknown; document?: unknown; installments?: unknown }): Promise<BuyerResult> {
+export async function submitBuyerAction(token: string, raw: { nome?: unknown; email?: unknown; whatsapp?: unknown; document?: unknown; installments?: unknown; bump?: unknown }): Promise<BuyerResult> {
   const catalogItemId = productIdOf(String(token));
   if (!catalogItemId) return { ok: false, error: INVALID_LINK };
   // O número de parcelas segue como veio (undefined = à vista): quem valida inteiro e máximo é o servidor, contra o produto.
   const installments = (raw?.installments ?? undefined) as number | undefined;
   try {
-    return await submitBuyerForm(await getDb(), { nome: text(raw?.nome), whatsapp: text(raw?.whatsapp), document: text(raw?.document), catalogItemId, installments }, { ip: await clientIp() });
+    return await submitBuyerForm(await getDb(), { nome: text(raw?.nome), email: text(raw?.email), whatsapp: text(raw?.whatsapp), document: text(raw?.document), catalogItemId, installments, bump: raw?.bump === true }, { ip: await clientIp() });
   } catch (error) {
     if (error instanceof DomainError) return { ok: false, error: error.message };
     console.error(error);

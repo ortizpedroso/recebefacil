@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { productLinkAction, saveCatalogAction, toggleCatalogAction } from "@/app/actions";
 import { CATEGORIES, categoryById, categoryIdOf, kindLabel, tracksStock, type CatalogKind, type CategoryId } from "@/lib/labels";
+import { quoteFees } from "@/lib/fees";
 import { maskMoney } from "@/lib/masks";
 import { MAX_PHOTO_BYTES } from "@/lib/photo-limits";
 import { copyText } from "./copy-button";
@@ -23,13 +24,18 @@ export type ProductData = {
   sku: string;
   stock: string;
   maxInstallments: number;
+  bumpItemId?: string;
+  digitalDeliveryUrl?: string;
+  digitalDeliveryText?: string;
   photoId: string | null;
 };
+
+export type BumpOption = { id: string; name: string; priceCents: number };
 
 // À vista (1) e "Até N parcelas" (2 a 12), o mesmo intervalo que o servidor aceita.
 const INSTALLMENT_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 1);
 
-export function ProductForm({ product, onDone }: { product?: ProductData; onDone: () => void }) {
+export function ProductForm({ product, bumpOptions = [], onDone }: { product?: ProductData; bumpOptions?: BumpOption[]; onDone: () => void }) {
   const router = useRouter();
   const [categoria, setCategoria] = useState<CategoryId>(product ? categoryIdOf(product.kind, product.category) : "produto");
   const kind = categoryById(categoria).kind;
@@ -38,6 +44,10 @@ export function ProductForm({ product, onDone }: { product?: ProductData; onDone
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const priceCents = Number(price.replace(/\D/g, "")) || 0;
+  const pixQuote = priceCents > 0 ? quoteFees({ grossCents: priceCents, method: "pix" }) : null;
+  const cardQuote = priceCents > 0 ? quoteFees({ grossCents: priceCents, method: "cartao" }) : null;
+  const reais = (value: number) => (value / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return (
     <form
       className="space-y-3"
@@ -113,6 +123,11 @@ export function ProductForm({ product, onDone }: { product?: ProductData; onDone
       <Field label="Descrição" hint="opcional">
         <textarea name="description" className={inputClass} rows={2} defaultValue={product?.description} placeholder="Ex.: Corte feminino com lavagem e secagem." />
       </Field>
+      {pixQuote && cardQuote ? (
+        <p className="rounded-lg bg-[#F4FBF7] px-3 py-2 text-sm text-[#0A5C44]">
+          Você recebe <strong>{reais(pixQuote.netCents)}</strong> no Pix, na hora · <strong>{reais(cardQuote.netCents)}</strong> no cartão à vista, em 32 dias. Taxa aberta, sem reserva escondida.
+        </p>
+      ) : null}
       <Field label="Parcelamento" hint="no link de venda">
         <select name="maxInstallments" className={inputClass} defaultValue={String(product?.maxInstallments ?? 1)}>
           {INSTALLMENT_OPTIONS.map((count) => (
@@ -122,6 +137,25 @@ export function ProductForm({ product, onDone }: { product?: ProductData; onDone
           ))}
         </select>
       </Field>
+      <details className="rounded-lg border border-slate-200">
+        <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-slate-700">Checkout: item extra e entrega digital</summary>
+        <div className="space-y-3 border-t border-slate-100 p-3">
+          <Field label="Item extra opcional" hint="aparece desmarcado no checkout, sem pegadinha">
+            <select name="bumpItemId" className={inputClass} defaultValue={product?.bumpItemId ?? ""}>
+              <option value="">Nenhum</option>
+              {bumpOptions.filter((option) => option.id !== product?.id).map((option) => (
+                <option key={option.id} value={option.id}>{option.name} · {reais(option.priceCents)}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Link de entrega" hint="PDF, curso ou mentoria; libera só depois de pagar">
+            <input name="digitalDeliveryUrl" className={inputClass} type="url" placeholder="https://..." defaultValue={product?.digitalDeliveryUrl} />
+          </Field>
+          <Field label="Instruções de entrega" hint="opcional">
+            <textarea name="digitalDeliveryText" className={inputClass} rows={2} maxLength={1000} defaultValue={product?.digitalDeliveryText} placeholder="Ex.: use o mesmo e-mail da compra para entrar." />
+          </Field>
+        </div>
+      </details>
       <details className="rounded-lg border border-slate-200">
         <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-slate-700">Mais opções (categoria, código, estoque)</summary>
         <div className="grid gap-3 border-t border-slate-100 p-3 sm:grid-cols-2">
@@ -150,7 +184,7 @@ export function ProductForm({ product, onDone }: { product?: ProductData; onDone
   );
 }
 
-export function NewProductButton({ first = false }: { first?: boolean }) {
+export function NewProductButton({ first = false, bumpOptions = [] }: { first?: boolean; bumpOptions?: BumpOption[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -158,13 +192,13 @@ export function NewProductButton({ first = false }: { first?: boolean }) {
         {first ? "Cadastrar o primeiro produto" : "+ Novo"}
       </button>
       <Modal open={open} onOpenChange={setOpen} title="Novo produto ou serviço" wide>
-        {open ? <ProductForm onDone={() => setOpen(false)} /> : null}
+        {open ? <ProductForm bumpOptions={bumpOptions} onDone={() => setOpen(false)} /> : null}
       </Modal>
     </>
   );
 }
 
-export function ProductMenu({ product, active }: { product: ProductData; active: boolean }) {
+export function ProductMenu({ product, active, bumpOptions = [] }: { product: ProductData; active: boolean; bumpOptions?: BumpOption[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   return (
@@ -200,7 +234,7 @@ export function ProductMenu({ product, active }: { product: ProductData; active:
         </MenuItem>
       </Menu>
       <Modal open={editing} onOpenChange={setEditing} title="Editar produto ou serviço" wide>
-        {editing ? <ProductForm product={product} onDone={() => setEditing(false)} /> : null}
+        {editing ? <ProductForm product={product} bumpOptions={bumpOptions} onDone={() => setEditing(false)} /> : null}
       </Modal>
     </>
   );

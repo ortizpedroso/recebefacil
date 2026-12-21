@@ -95,6 +95,10 @@ export const catalogItems = pgTable(
     stockQuantity: integer("stock_quantity"),
     // Parcelamento máximo no link de produto: 1 = à vista, 2 a 12 = "Até N parcelas".
     maxInstallments: integer("max_installments").notNull().default(1),
+    // Checkout v1: 1 order bump opcional por link e entrega digital simples liberada após o pagamento.
+    bumpItemId: text("bump_item_id").notNull().default(""),
+    digitalDeliveryUrl: text("digital_delivery_url").notNull().default(""),
+    digitalDeliveryText: text("digital_delivery_text").notNull().default(""),
     active: boolean("active").notNull(),
   },
   (table) => [index("catalog_org").on(table.organizationId)],

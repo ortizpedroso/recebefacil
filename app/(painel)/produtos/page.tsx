@@ -14,13 +14,14 @@ export default async function ProdutosPage() {
     photoIds(db, org.id),
   ]);
   const active = items.filter((item) => item.active).length;
+  const bumpOptions = items.filter((item) => item.active && item.kind !== "mensalidade").map((item) => ({ id: item.id, name: item.name, priceCents: item.priceCents }));
   return (
     <div className="space-y-4">
-      <Title hint={items.length === 0 ? "Nenhum item ainda." : `${active} ${active === 1 ? "item" : "itens"}${active < items.length ? `, ${items.length - active} inativo${items.length - active === 1 ? "" : "s"}` : ""}`} action={<NewProductButton />}>
+      <Title hint={items.length === 0 ? "Nenhum item ainda." : `${active} ${active === 1 ? "item" : "itens"}${active < items.length ? `, ${items.length - active} inativo${items.length - active === 1 ? "" : "s"}` : ""}`} action={<NewProductButton bumpOptions={bumpOptions} />}>
         Produtos e serviços
       </Title>
       {items.length === 0 ? (
-        <Empty title="Você ainda não cadastrou nada para vender" action={<NewProductButton first />}>
+        <Empty title="Você ainda não cadastrou nada para vender" action={<NewProductButton first bumpOptions={bumpOptions} />}>
           Cadastre o que você vende, com foto e preço. Clique no item para copiar o link e mandar para o comprador.
         </Empty>
       ) : (
@@ -46,6 +47,10 @@ export default async function ProdutosPage() {
                   hasStock: tracksStock(kind),
                   stockQuantity: item.stockQuantity,
                   canLink: item.active && kind !== "mensalidade",
+                  bumpItemId: item.bumpItemId,
+                  digitalDeliveryUrl: item.digitalDeliveryUrl,
+                  digitalDeliveryText: item.digitalDeliveryText,
+                  bumpOptions,
                 }}
               />
             );

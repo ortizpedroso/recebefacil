@@ -35,9 +35,11 @@ export type PayPage = {
   totalCents: number;
   // Preenchido só quando o lojista recebe pelo Asaas e a plataforma está pronta: a página então oferece Pix, boleto e cartão.
   online: { needsDocument: boolean } | null;
-  // Meios que a página oferece no pagamento online. Venda do link de produto não tem boleto.
+  // Meios que a página oferece no pagamento online: Pix, boleto e cartão, também no link de produto.
   payMethods: readonly PayMethod[];
   items: { description: string; quantity: number; unitCents: number; photoId: string | null }[];
+  // Entrega digital simples: só aparece depois do pagamento confirmado, nunca na cobrança aberta.
+  delivery: { description: string; url: string; text: string }[];
 };
 
 export function photoPath(photoId: string): string {
@@ -79,7 +81,8 @@ export function inStock(stockQuantity: number | null): boolean {
 export type ProductPage = {
   company: { name: string; phone: string; email: string; hasLogo: boolean };
   demo: boolean;
-  product: { name: string; description: string; priceCents: number; photoId: string | null; maxInstallments: number };
+  product: { name: string; description: string; priceCents: number; photoId: string | null; maxInstallments: number; hasDigitalDelivery: boolean };
+  bump: { id: string; name: string; description: string; priceCents: number } | null;
   // buy: formulário de compra. interest: formulário de interesse, sem pagamento.
   mode: "buy" | "interest";
   available: boolean;
@@ -94,10 +97,13 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   if (!org) return null;
   const [photo] = await db.select({ id: catalogImages.id }).from(catalogImages).where(and(eq(catalogImages.organizationId, org.id), eq(catalogImages.catalogItemId, item.id)));
   const mode = isRealEstate(item.category) ? "interest" : "buy";
+  const bumpItem = mode === "buy" && item.bumpItemId ? await findLinkProduct(db, item.bumpItemId, org.id) : null;
+  const bump = bumpItem && bumpItem.id !== item.id && inStock(bumpItem.stockQuantity) ? { id: bumpItem.id, name: bumpItem.name, description: bumpItem.description, priceCents: bumpItem.priceCents } : null;
   return {
     company: { name: org.tradeName, phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
-    product: { name: item.name, description: item.description, priceCents: item.priceCents, photoId: photo?.id ?? null, maxInstallments: item.maxInstallments },
+    product: { name: item.name, description: item.description, priceCents: item.priceCents, photoId: photo?.id ?? null, maxInstallments: item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
+    bump,
     mode,
     available: mode === "interest" || inStock(item.stockQuantity),
   };
@@ -127,11 +133,20 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
   const feeCents = fee.fineCents + fee.interestCents;
 
   let items: PayPage["items"] = [];
+  let delivery: PayPage["delivery"] = [];
   if (charge.saleId) {
     const rows = await db.select().from(saleItems).where(and(eq(saleItems.organizationId, org.id), eq(saleItems.saleId, charge.saleId)));
     const photos = await db.select({ id: catalogImages.id, itemId: catalogImages.catalogItemId }).from(catalogImages).where(eq(catalogImages.organizationId, org.id));
     const photoOf = new Map(photos.map((photo) => [photo.itemId, photo.id]));
     items = rows.map((row) => ({ description: row.description, quantity: row.quantity, unitCents: row.unitCents, photoId: row.catalogItemId ? photoOf.get(row.catalogItemId) ?? null : null }));
+    if (state === "paid") {
+      const catalog = await db.select().from(catalogItems).where(eq(catalogItems.organizationId, org.id));
+      const byId = new Map(catalog.map((item) => [item.id, item]));
+      delivery = rows.flatMap((row) => {
+        const item = row.catalogItemId ? byId.get(row.catalogItemId) : undefined;
+        return item && (item.digitalDeliveryUrl || item.digitalDeliveryText) ? [{ description: row.description, url: item.digitalDeliveryUrl, text: item.digitalDeliveryText }] : [];
+      });
+    }
   } else {
     const [contract] = charge.contractId ? await db.select().from(contracts).where(eq(contracts.id, charge.contractId)) : [];
     const [recurrence] = charge.recurrenceId ? await db.select().from(recurrences).where(eq(recurrences.id, charge.recurrenceId)) : [];
@@ -153,6 +168,7 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
     online,
     payMethods: payMethodsFor(isLink),
     items,
+    delivery,
   };
 }
 

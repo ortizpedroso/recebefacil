@@ -703,4 +703,7 @@ export const MIGRATION_STATEMENTS = [
   "create unique index if not exists outbox_events_org_topic_dedupe on outbox_events (organization_id, topic, dedupe_key)",
   "create index if not exists outbox_events_due on outbox_events (status, available_at)",
   "create index if not exists outbox_events_org_status on outbox_events (organization_id, status)",
+  "alter table catalog_items add column if not exists bump_item_id text not null default ''",
+  "alter table catalog_items add column if not exists digital_delivery_url text not null default ''",
+  "alter table catalog_items add column if not exists digital_delivery_text text not null default ''",
 ];
