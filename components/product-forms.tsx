@@ -16,9 +16,12 @@ function installmentLabel(totalCents: number, count: number): string {
 }
 
 // Compra pelo link: ao enviar, o servidor cria a cobrança e a página dela assume (Pix ou cartão, ou a chave Pix manual do lojista).
-export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, marginFixedCents }: { token: string; priceCents: number; maxInstallments?: number; marginBp?: number; marginFixedCents?: number }) {
+export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, marginFixedCents, bump }: { token: string; priceCents: number; maxInstallments?: number; marginBp?: number; marginFixedCents?: number; bump?: { name: string; description: string; priceCents: number } | null }) {
   const [installments, setInstallments] = useState(1);
   const [nome, setNome] = useState("");
+  const [email, setEmail] = useState("");
+  const [addBump, setAddBump] = useState(false);
+  const totalCents = priceCents + (addBump && bump ? bump.priceCents : 0);
   const [whatsapp, setWhatsapp] = useState("");
   const [document, setDocument] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +32,7 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
     setError("");
     setBusy(true);
     try {
-      const result = await submitBuyerAction(token, { nome, whatsapp, document, installments });
+      const result = await submitBuyerAction(token, { nome, email, whatsapp, document, installments, bump: addBump });
       if (result.ok) {
         window.location.assign(`/pagar/${result.chargeToken}`);
         return;
@@ -47,6 +50,9 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
       <Field label="Nome">
         <input className={inputClass} name="nome" autoComplete="name" required maxLength={120} value={nome} onChange={(event) => setNome(event.target.value)} />
       </Field>
+      <Field label="E-mail" hint="para confirmação e entrega">
+        <input className={inputClass} name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" />
+      </Field>
       <Field label="WhatsApp">
         <input className={inputClass} name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" required value={whatsapp} onChange={(event) => setWhatsapp(maskPhone(event.target.value))} placeholder="(00) 00000-0000" />
       </Field>
@@ -58,16 +64,28 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
           <select className={inputClass} name="installments" value={installments} onChange={(event) => setInstallments(Number(event.target.value))}>
             {Array.from({ length: Math.min(maxInstallments, priceCents) }, (_, index) => index + 1).map((count) => (
               <option key={count} value={count}>
-                {installmentLabel(priceCents + installmentSurchargeCents(priceCents, count, { marginBp, marginFixedCents }), count)}
+                {installmentLabel(totalCents + installmentSurchargeCents(totalCents, count, { marginBp, marginFixedCents }), count)}
               </option>
             ))}
           </select>
         </Field>
       ) : null}
+      {bump ? (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-[#0A5C44]/40 bg-[#F4FBF7] p-3">
+          <input type="checkbox" className="mt-1 h-5 w-5 accent-[#00C853]" checked={addBump} onChange={(event) => setAddBump(event.target.checked)} />
+          <span className="flex-1 text-sm">
+            <span className="block font-semibold text-slate-900">Adicionar {bump.name} por {money(bump.priceCents)}?</span>
+            {bump.description ? <span className="block text-slate-600">{bump.description}</span> : null}
+            <span className="block text-slate-500">Opcional, sem pegadinha. Se não quiser, é só não marcar.</span>
+          </span>
+        </label>
+      ) : null}
+      <p className="flex items-baseline justify-between text-sm text-slate-600"><span>Total</span><strong className="text-xl tabular-nums text-slate-900">{money(totalCents)}</strong></p>
       <FormError message={error} />
-      <button type="submit" disabled={busy} className={`${buttonClass} w-full py-3 text-base`}>
-        {busy ? "Enviando..." : "Continuar para o pagamento"}
+      <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white transition-colors hover:bg-[#00a846] disabled:opacity-60">
+        {busy ? "Enviando..." : `Continuar · ${money(totalCents)}`}
       </button>
+      <p className="text-center text-[13px] text-slate-500">Pix na hora · boleto em 1 dia útil · cartão em até {maxInstallments}x. Garantia de 7 dias com quem vende.</p>
     </form>
   );
 }

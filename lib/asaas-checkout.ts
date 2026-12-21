@@ -26,8 +26,8 @@ export function isPayMethod(value: unknown): value is PayMethod {
   return (PAY_METHODS as readonly unknown[]).includes(value);
 }
 
-// Venda do link de produto (sales.source = 'link') aceita só Pix e cartão. As cobranças comuns seguem com os três meios.
-export const LINK_PAY_METHODS: readonly PayMethod[] = ["pix", "cartao"];
+// Checkout v1: link de produto aceita Pix, boleto e cartão hospedado, na mesma cobrança e com o mesmo split.
+export const LINK_PAY_METHODS: readonly PayMethod[] = ["pix", "boleto", "cartao"];
 
 export function payMethodsFor(link: boolean): readonly PayMethod[] {
   return link ? LINK_PAY_METHODS : PAY_METHODS;
@@ -166,7 +166,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
   const [client] = await db.select().from(clients).where(and(eq(clients.organizationId, charge.organizationId), eq(clients.id, charge.clientId)));
   if (!org || !client) throw new DomainError("Cobrança não encontrada.");
   const link = await isLinkCharge(db, charge);
-  if (!payMethodsFor(link).includes(input.method)) throw new DomainError("Este link aceita só Pix ou cartão.");
+  if (!payMethodsFor(link).includes(input.method)) throw new DomainError("Forma de pagamento não aceita neste link.");
   const settings: PlatformSettingsRow = await loadPlatformSettings(db);
   if (!isIntegrated(org, settings) || !(await onlineAllowed(db, org, charge, now))) throw new DomainError("Este link não aceita pagamento pelo Asaas.");
   if (charge.status === "cancelada") throw new DomainError("Esta cobrança foi cancelada. Não é preciso pagar.");
@@ -187,7 +187,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
     if (!row || !isOpen(row)) return { kind: "paid" };
     // Pix é à vista: a venda parcelada do link, sem pagamento nem vínculo com o Asaas, cobra o total numa cobrança só.
     // A conversão da venda só acontece depois que o Asaas aceitou o Pix (ver abaixo), então uma falha dele não mutila a venda.
-    const avistaCents = link && input.method === "pix" && !row.asaasPaymentId ? await linkSaleAvistaTotal(db, org.id, row.id) : null;
+    const avistaCents = link && input.method !== "cartao" && !row.asaasPaymentId ? await linkSaleAvistaTotal(db, org.id, row.id) : null;
     const open = avistaCents ?? row.amountCents - row.paidCents;
     const late = link ? null : lateCharges(open, row.dueOn, today, org);
     const valueCents = open + (late ? late.fineCents + late.interestCents : 0);
@@ -224,7 +224,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
     if (avistaCents !== null) {
       let collapsed = false;
       try {
-        collapsed = await collapseLinkSaleToAvista(db, org.id, row.id);
+        collapsed = await collapseLinkSaleToAvista(db, org.id, row.id, input.method === "boleto" ? "Boleto" : "Pix");
       } catch (error) {
         await asaas.deletePayment(created.id).catch(() => undefined);
         throw error;

@@ -353,11 +353,14 @@ test("REQ-004: o checkout do link cria a cobrança no Asaas de R$ 100,00 com ext
     assert.equal(fake.callsTo("POST", /^\/payments$/).length, 0);
   });
 
-  await t.test("regra: boleto é recusado no link de produto e nada é criado no Asaas", async () => {
+  await t.test("regra: boleto é aceito no link de produto (checkout v1) com billingType BOLETO", async () => {
     const { chargeId } = await linkScenario(db, "org-req004-boleto", { stock: 1 });
     const fake = fakeAsaas();
-    await assert.rejects(() => startCheckout(db, { chargeId, method: "boleto" }, { fetch: fake.fetch, now: NOW }), (error) => error instanceof DomainError, "boleto não pode ser aceito numa venda de origem 'link'");
-    assert.equal(fake.callsTo("POST", /^\/payments$/).length, 0);
+    const view = await startCheckout(db, { chargeId, method: "boleto" }, { fetch: fake.fetch, now: NOW });
+    assert.equal(view.kind, "boleto");
+    const [created] = fake.callsTo("POST", /^\/payments$/);
+    assert.equal(created.body?.billingType, "BOLETO");
+    assert.equal(created.body?.externalReference, chargeId);
   });
 
   await t.test("regra: cartão no link de produto cria a cobrança com billingType CREDIT_CARD, não UNDEFINED", async () => {

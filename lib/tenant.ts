@@ -31,6 +31,9 @@ export type CatalogInput = {
   stockQuantity?: number | null;
   // Parcelamento máximo no link de produto: 1 (à vista) a 12. Omitido vale 1.
   maxInstallments?: number;
+  bumpItemId?: string;
+  digitalDeliveryUrl?: string;
+  digitalDeliveryText?: string;
 };
 
 export const MAX_LINK_INSTALLMENTS = 12;
@@ -43,6 +46,26 @@ function maxInstallmentsOf(input: CatalogInput): number {
   return value;
 }
 
+function checkoutFields(input: CatalogInput) {
+  const bumpItemId = (input.bumpItemId ?? "").trim();
+  const digitalDeliveryUrl = (input.digitalDeliveryUrl ?? "").trim();
+  const digitalDeliveryText = (input.digitalDeliveryText ?? "").trim();
+  if (digitalDeliveryUrl) {
+    let url: URL;
+    try { url = new URL(digitalDeliveryUrl); } catch { throw new DomainError("Informe um link de entrega válido, começando com https://"); }
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new DomainError("O link de entrega precisa começar com https://");
+  }
+  if (digitalDeliveryText.length > 1000) throw new DomainError("As instruções de entrega são longas demais.");
+  return { bumpItemId, digitalDeliveryUrl, digitalDeliveryText };
+}
+
+async function assertBump(db: DB, organizationId: string, bumpItemId: string, selfId?: string) {
+  if (!bumpItemId) return;
+  if (bumpItemId === selfId) throw new DomainError("O item extra não pode ser o próprio produto.");
+  const [bump] = await db.select().from(catalogItems).where(and(eq(catalogItems.organizationId, organizationId), eq(catalogItems.id, bumpItemId)));
+  if (!bump || !bump.active || bump.kind === "mensalidade") throw new DomainError("Escolha um item extra ativo da sua lista.");
+}
+
 // billing é só o espelho do tipo, para quem lê o banco direto.
 const billingOf = (kind: CatalogKind) => (kind === "mensalidade" ? "recorrente" : "pontual");
 
@@ -50,7 +73,9 @@ export async function insertCatalog(db: DB, organizationId: string, input: Catal
   const id = randomUUID();
   const maxInstallments = maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
-  await db.insert(catalogItems).values({ id, organizationId, ...input, maxInstallments, billing: billingOf(input.kind), stockQuantity, active: true });
+  const checkout = checkoutFields(input);
+  await assertBump(db, organizationId, checkout.bumpItemId, id);
+  await db.insert(catalogItems).values({ id, organizationId, ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity, active: true });
   return id;
 }
 
@@ -60,7 +85,11 @@ export async function updateCatalog(db: DB, organizationId: string, itemId: stri
   // Edição que não informa o parcelamento mantém o que o produto já tinha.
   const maxInstallments = input.maxInstallments === undefined ? row.maxInstallments : maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
-  await db.update(catalogItems).set({ ...input, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
+  const checkout = input.bumpItemId === undefined && input.digitalDeliveryUrl === undefined && input.digitalDeliveryText === undefined
+    ? { bumpItemId: row.bumpItemId, digitalDeliveryUrl: row.digitalDeliveryUrl, digitalDeliveryText: row.digitalDeliveryText }
+    : checkoutFields(input);
+  await assertBump(db, organizationId, checkout.bumpItemId, itemId);
+  await db.update(catalogItems).set({ ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
   if (stockQuantity !== null && stockQuantity !== row.stockQuantity) {
     await db.insert(stockMoves).values({ id: randomUUID(), organizationId, catalogItemId: itemId, saleId: null, quantity: stockQuantity - (row.stockQuantity ?? 0), reason: "ajuste", createdAt: new Date().toISOString() });
   }

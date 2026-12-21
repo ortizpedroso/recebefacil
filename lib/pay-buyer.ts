@@ -17,7 +17,7 @@ import { allowAttempt, FORM_LIMIT } from "./rate-limit";
 import { charges, clients, organizations } from "./schema";
 import { signToken } from "./secret";
 
-export type BuyerInput = { nome: string; whatsapp: string; document: string; catalogItemId: string; installments?: number };
+export type BuyerInput = { nome: string; email?: string; whatsapp: string; document: string; catalogItemId: string; installments?: number; bump?: boolean };
 export type BuyerResult = { ok: true; chargeToken: string } | { ok: false; error: string };
 
 const MAX_NAME = 120;
@@ -29,6 +29,8 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   if (ctx.ip && !(await allowAttempt(db, `form:${ctx.ip}`, FORM_LIMIT, now))) return { ok: false, error: "limite de envios atingido" };
 
   const nome = String(input.nome ?? "").trim();
+  const email = String(input.email ?? "").trim().toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "e-mail inválido" };
   const whatsapp = String(input.whatsapp ?? "").trim();
   const document = String(input.document ?? "").trim();
   const digits = onlyDigits(document);
@@ -50,6 +52,11 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
     throw error;
   }
   if (!inStock(product.stockQuantity)) return { ok: false, error: "estoque insuficiente" };
+  // Order bump: só o item que o lojista configurou neste produto, conferido aqui no servidor. Recusar é não marcar.
+  const bump = input.bump && product.bumpItemId ? await findLinkProduct(db, product.bumpItemId, product.organizationId) : null;
+  if (input.bump && (!bump || bump.id === product.id)) return { ok: false, error: "item extra indisponível" };
+  if (bump && !inStock(bump.stockQuantity)) return { ok: false, error: "estoque insuficiente" };
+  const baseCents = product.priceCents + (bump?.priceCents ?? 0);
   // Omitido vale à vista. O máximo vem do produto lido aqui, nunca do corpo.
   const installments = input.installments ?? 1;
   if (!Number.isInteger(installments) || installments < 1 || installments > product.maxInstallments) return { ok: false, error: "parcelamento inválido" };
@@ -57,7 +64,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   // Parcelar no cartão custa o acréscimo do Asaas: o total é o preço base mais ele, dividido em N cobranças. À vista não tem acréscimo.
   // O acréscimo equaliza o líquido já descontada a margem da plataforma, que vem da configuração (marginBp e marginFixedCents).
   const { marginBp, marginFixedCents } = await loadPlatformSettings(db);
-  const surcharge = installmentSurchargeCents(product.priceCents, installments, { marginBp, marginFixedCents });
+  const surcharge = installmentSurchargeCents(baseCents, installments, { marginBp, marginFixedCents });
 
   const today = todayIn(org.timezone, now);
   const saleId = await db.transaction(async (transaction) => {
@@ -78,7 +85,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
         kind,
         name: nome,
         document: digits ? maskDocument(document, kind) : "",
-        email: "",
+        email,
         phone: whatsapp,
         whatsapp,
         zip: "",
@@ -106,7 +113,10 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
       surchargeCents: cents(surcharge),
       makeContract: false,
       source: "link",
-      items: [{ catalogItemId: product.id, description: product.name, kind: product.kind === "servico" ? "servico" : "produto", quantity: 1, unitCents: cents(product.priceCents) }],
+      items: [
+        { catalogItemId: product.id, description: product.name, kind: product.kind === "servico" ? "servico" : "produto", quantity: 1, unitCents: cents(product.priceCents) },
+        ...(bump ? [{ catalogItemId: bump.id, description: bump.name, kind: bump.kind === "servico" ? "servico" as const : "produto" as const, quantity: 1, unitCents: cents(bump.priceCents) }] : []),
+      ],
     });
   });
   // O comprador segue com a 1ª cobrança, a que vence hoje.

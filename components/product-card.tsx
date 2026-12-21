@@ -6,7 +6,7 @@ import { productLinkAction } from "@/app/actions";
 import { type CatalogKind } from "@/lib/labels";
 import { copyText } from "./copy-button";
 import { FormError, Modal } from "./dialog";
-import { ProductMenu } from "./product-dialog";
+import { ProductMenu, type BumpOption } from "./product-dialog";
 import { toast } from "./toast";
 import { buttonClass, money, ProductPhoto } from "./ui";
 
@@ -26,6 +26,10 @@ export type ProductCardData = {
   hasStock: boolean;
   stockQuantity: number | null;
   canLink: boolean;
+  bumpItemId?: string;
+  digitalDeliveryUrl?: string;
+  digitalDeliveryText?: string;
+  bumpOptions?: BumpOption[];
 };
 
 export function ProductCard({ product }: { product: ProductCardData }) {
@@ -53,8 +57,9 @@ export function ProductCard({ product }: { product: ProductCardData }) {
         </button>
         <div className="absolute right-2 top-2">
           <ProductMenu
+            bumpOptions={product.bumpOptions}
             active={product.active}
-            product={{ id: product.id, name: product.name, kind: product.kind, description: product.description, price: centsText(product.priceCents), category: product.category, sku: product.sku, stock: product.stock, maxInstallments: product.maxInstallments, photoId: product.photoId }}
+            product={{ id: product.id, name: product.name, kind: product.kind, description: product.description, price: centsText(product.priceCents), category: product.category, sku: product.sku, stock: product.stock, maxInstallments: product.maxInstallments, bumpItemId: product.bumpItemId, digitalDeliveryUrl: product.digitalDeliveryUrl, digitalDeliveryText: product.digitalDeliveryText, photoId: product.photoId }}
           />
         </div>
         <div className="flex flex-col gap-0.5 px-3 py-2.5">

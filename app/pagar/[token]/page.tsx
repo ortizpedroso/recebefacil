@@ -30,13 +30,14 @@ function logoSrc(token: string, hasLogo: boolean): string | null {
 function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
   const { company, product } = page;
   return (
-    <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting="Olá!" demo={page.demo}>
+    <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting="Olá!" demo={page.demo} showFees={page.mode === "buy"}>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
         {product.photoId ? <ProductPhoto name={product.name} src={photoPath(product.photoId)} className="aspect-[4/3] w-full rounded-[10px] text-3xl" /> : null}
         <h2 className="text-lg font-bold text-slate-900">{product.name}</h2>
         {product.description ? <p className="whitespace-pre-line text-sm text-slate-600">{product.description}</p> : null}
         <p className="text-2xl font-bold tabular-nums text-slate-900">{money(product.priceCents)}</p>
+        <p className="text-sm text-slate-500">Vendido por {company.name} · garantia de 7 dias{product.hasDigitalDelivery ? " · acesso liberado após o pagamento" : ""}</p>
       </section>
 
       {!page.available ? (
@@ -44,7 +45,7 @@ function ProductView({ token, page, margin }: { token: string; page: ProductPage
       ) : page.mode === "interest" ? (
         <InterestForm token={token} />
       ) : (
-        <BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} />
+        <BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} />
       )}
 
     </PayFrame>
@@ -99,6 +100,18 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
 
       {page.state === "paid" ? (
         <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center text-sm font-semibold text-emerald-800">Este pagamento já foi recebido. Obrigado!</section>
+      ) : null}
+      {page.state === "paid" && page.delivery.length > 0 ? (
+        <section className="space-y-3 rounded-xl border border-[#0A5C44]/30 bg-[#F4FBF7] p-5 shadow-sm">
+          <h2 className="font-bold text-[#0A5C44]">Seu acesso</h2>
+          {page.delivery.map((item) => (
+            <div key={item.description} className="space-y-2">
+              <p className="text-sm font-semibold text-slate-900">{item.description}</p>
+              {item.text ? <p className="whitespace-pre-line text-sm text-slate-600">{item.text}</p> : null}
+              {item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white hover:bg-[#00a846]">Acessar agora</a> : null}
+            </div>
+          ))}
+        </section>
       ) : null}
       {page.state === "cancelled" ? (
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm text-slate-600">Esta cobrança foi cancelada. Não é preciso pagar.</section>

@@ -83,8 +83,8 @@ export function PayOnline({
   const busy = screen.kind === "loading";
   const options: { method: Method; label: string; hint: string; icon: typeof QrCode }[] = [
     { method: "pix", label: "Pix", hint: "Cai na hora", icon: QrCode },
-    { method: "boleto", label: "Boleto", hint: "Confirma em até 2 dias úteis", icon: Barcode },
-    { method: "cartao", label: "Cartão", hint: "Abre o site seguro do Asaas numa aba nova", icon: CreditCard },
+    { method: "boleto", label: "Boleto", hint: "Compensa em 1 dia útil após o pagamento", icon: Barcode },
+    { method: "cartao", label: "Cartão", hint: "Pagamento seguro numa aba nova; o cartão nunca passa por aqui", icon: CreditCard },
   ];
   return (
     <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
@@ -101,12 +101,12 @@ export function PayOnline({
             type="button"
             disabled={busy}
             onClick={() => choose(method)}
-            className="flex items-center gap-3 rounded-xl border-[1.5px] border-[#E2E8F0] px-4 py-3 text-left hover:border-teal-700 hover:bg-teal-50 disabled:cursor-wait disabled:opacity-60"
+            className={method === "pix" ? "flex items-center gap-3 rounded-xl bg-[#00C853] px-4 py-3 text-left text-white hover:bg-[#00a846] disabled:cursor-wait disabled:opacity-60" : "flex items-center gap-3 rounded-xl border-[1.5px] border-[#E2E8F0] px-4 py-3 text-left hover:border-[#0A5C44] hover:bg-[#F4FBF7] disabled:cursor-wait disabled:opacity-60"}
           >
-            <Icon className="h-5 w-5 shrink-0 text-teal-700" />
+            <Icon className={`h-5 w-5 shrink-0 ${method === "pix" ? "text-white" : "text-[#0A5C44]"}`} />
             <span>
-              <span className="block font-semibold text-slate-900">{screen.kind === "loading" && screen.method === method ? "Gerando..." : label}</span>
-              <span className="block text-[13px] text-slate-500">{hint}</span>
+              <span className={`block font-semibold ${method === "pix" ? "text-white" : "text-slate-900"}`}>{screen.kind === "loading" && screen.method === method ? "Gerando..." : method === "pix" ? `Pagar ${money(valueCents)} no Pix` : label}</span>
+              <span className={`block text-[13px] ${method === "pix" ? "text-white/85" : "text-slate-500"}`}>{hint}</span>
             </span>
           </button>
         ))}

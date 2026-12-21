@@ -215,7 +215,7 @@ async function baseTotalOf(db: DB, organizationId: string, sale: typeof sales.$i
 
 // Pix é sempre à vista: a venda parcelada do link, ainda sem recebimento nem vínculo com o Asaas, vira de 1 parcela com o total na 1ª cobrança.
 // As demais cobranças somem. Devolve false quando a venda não se encaixa (outra origem, já à vista, com pagamento, com Asaas ou cancelada).
-export async function collapseLinkSaleToAvista(db: DB, organizationId: string, chargeId: string): Promise<boolean> {
+export async function collapseLinkSaleToAvista(db: DB, organizationId: string, chargeId: string, methodLabel = "Pix"): Promise<boolean> {
   return db.transaction(async (tx) => {
     const database = tx as DB;
     const [charge] = await database.select().from(charges).where(and(eq(charges.organizationId, organizationId), eq(charges.id, chargeId)));
@@ -226,7 +226,7 @@ export async function collapseLinkSaleToAvista(db: DB, organizationId: string, c
     if (!first) return false;
     await deleteChargesOf(database, organizationId, rows.filter((row) => row.id !== first.id).map((row) => row.id));
     const baseCents = await baseTotalOf(database, organizationId, sale);
-    await database.update(charges).set({ amountCents: baseCents, label: "À vista", count: 1, method: "Pix" }).where(eq(charges.id, first.id));
+    await database.update(charges).set({ amountCents: baseCents, label: "À vista", count: 1, method: methodLabel }).where(eq(charges.id, first.id));
     await database.update(sales).set({ mode: "avista", installmentCount: 1, periodicity: null, totalCents: baseCents }).where(eq(sales.id, sale.id));
     return true;
   });
