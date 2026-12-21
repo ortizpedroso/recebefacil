@@ -129,6 +129,10 @@ Abrir a tela A receber também confere o Asaas em segundo plano, no máximo uma 
 
 Os lembretes são outra rotina, separada desta. O serviço `cron` da VPS (`deploy/cron.mjs`) chama `POST /api/cron/reminders` uma vez por dia, às 9h de Brasília (ou na hora de `REMINDER_HOUR_BRT`). Essa mesma rotina diária também envia por e-mail a retomada de orçamentos parados (até 3 retornos, nos dias 2, 5 e 9 depois do envio, dentro da validade). Ela não usa a API do WhatsApp nem a cota de mensagens.
 
+### Observabilidade e alertas
+
+`GET /api/health` responde só `{ ok: true }` (ou 503) para o monitor externo conferir app e banco, sem expor contagem nenhuma. O detalhe fica no cron horário autenticado: a resposta de `POST /api/cron/asaas` traz `health` com a fila (pendente, processando, concluído, morto, idade do pendente mais velho), a fila de mortos com motivo e os erros das últimas 24 horas por escopo. Fila de mortos, pendente esperando há mais de 1 hora e 10+ erros no mesmo escopo em 24 horas viram alerta em português simples no log estruturado e, se `ALERT_WEBHOOK_URL` estiver definida, num POST JSON para esse webhook. Segredo nunca vai em log nem em alerta: chave, token e senha são redigidos antes de gravar ou enviar.
+
 ### Segurança
 
 O webhook confere o token em tempo constante antes de ler o corpo, aceita até 512 KB, grava o evento junto com o efeito dele numa transação e responde 503 quando falha, para o Asaas reenviar. O corpo do evento nunca decide o que foi pago: a cobrança é lida de novo no Asaas. Mensagens de erro do Asaas passam por limpeza e nunca repetem a chave.

@@ -7,7 +7,11 @@ import { join } from "node:path";
 
 const root = mkdtempSync(join(tmpdir(), "recebefacil-tests-"));
 const files = process.argv.slice(2);
-const child = spawn(join("node_modules", ".bin", "tsx"), ["--test", ...(files.length ? files : ["lib/*.test.ts"])], {
+// Concorrência limitada de propósito: cada arquivo de teste sobe um PGlite
+// próprio (disco + memória). Sem teto, a suíte disputa recurso consigo mesma
+// e falha de forma intermitente conforme a máquina — mesmo commit verde num
+// run e vermelho no outro. Dois por vez é determinístico.
+const child = spawn(join("node_modules", ".bin", "tsx"), ["--test", "--test-concurrency=2", ...(files.length ? files : ["lib/*.test.ts"])], {
   stdio: "inherit",
   shell: true,
   env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
