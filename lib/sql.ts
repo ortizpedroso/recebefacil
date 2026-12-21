@@ -676,4 +676,14 @@ export const MIGRATION_STATEMENTS = [
 )`,
   "create unique index if not exists quote_followups_once on quote_followups (quote_id, revision, stage, channel)",
   "create index if not exists quote_followups_org on quote_followups (organization_id, sent_at)",
+  `create table if not exists idempotency_keys (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  scope text not null,
+  key text not null,
+  fingerprint text not null,
+  resource_id text not null,
+  created_at text not null
+)`,
+  "create unique index if not exists idempotency_keys_org_scope_key on idempotency_keys (organization_id, scope, key)",
 ];

@@ -87,6 +87,7 @@ export const saleSchema = z
     adjustYearlyBp: z.number().int().min(0).max(MAX_ADJUST_BP).default(0),
     method: methodField,
     paidNow: z.object({ method: methodField, paidOn: dateField }).optional(),
+    idempotencyKey: z.string().trim().min(8).max(100).optional(),
     items: z.array(saleItemSchema).min(1),
   })
   .refine((value) => Boolean(value.clientId) !== Boolean(value.newClient), "Escolha o cliente da venda.");
@@ -110,4 +111,5 @@ export const chargeSchema = z.object({
   amount: moneyField,
   dueOn: dateField,
   method: methodField,
+  idempotencyKey: z.string().trim().min(8).max(100).optional(),
 });

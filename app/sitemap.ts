@@ -4,8 +4,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const site = process.env.NEXT_PUBLIC_SITE_URL;
   if (!site) return [];
   const root = site.replace(/\/$/, "");
+  const lastModified = new Date();
   return [
-    { url: `${root}/`, changeFrequency: "monthly", priority: 1 },
-    { url: `${root}/planos`, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${root}/`, lastModified, changeFrequency: "monthly", priority: 1 },
+    { url: `${root}/planos`, lastModified, changeFrequency: "monthly", priority: 0.8 },
   ];
 }

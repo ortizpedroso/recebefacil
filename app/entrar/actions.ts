@@ -50,6 +50,7 @@ export async function signUpAction(_: AuthState, form: FormData): Promise<AuthSt
   const name = text(form, "nome");
   const ip = await clientIp();
   if (ip && !(await allowAttempt(await getDb(), `criar:ip:${ip}`, SIGN_UP_IP))) return { error: "Muitas contas criadas daqui. Espere uma hora e tente de novo.", email, name };
+  if (text(form, "aceite") !== "sim") return { error: "Aceite os Termos de uso e a Política de privacidade para criar a conta.", email, name };
   if (!ownerCodeOk(email, text(form, "codigo"))) return { error: "Este e-mail é reservado. Informe o código do dono da plataforma.", email, name };
   let user: User;
   try {

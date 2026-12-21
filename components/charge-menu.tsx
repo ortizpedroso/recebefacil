@@ -19,6 +19,8 @@ function ChargeForm({ clients, today, onDone }: { clients: { id: string; name: s
   const [method, setMethod] = useState<string>("Pix");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  // A chave nasce com o formulário aberto: clique duplo ou retry reenvia a mesma e não duplica a cobrança.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
   if (clients.length === 0) {
     return <p className="text-sm text-slate-600">Cadastre um cliente antes de criar uma cobrança.</p>;
   }
@@ -28,7 +30,7 @@ function ChargeForm({ clients, today, onDone }: { clients: { id: string; name: s
       onSubmit={async (event) => {
         event.preventDefault();
         setPending(true);
-        const result = await createChargeAction({ clientId, amount, dueOn, method });
+        const result = await createChargeAction({ clientId, amount, dueOn, method, idempotencyKey });
         setPending(false);
         if (!result.ok) {
           setError(result.error);

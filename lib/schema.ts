@@ -674,6 +674,22 @@ export const financialEntries = pgTable(
   ],
 );
 
+// Idempotência formal (fundação de confiança, spec v2): clique duplo, F5 e retry da mesma
+// operação devolvem o mesmo recurso; a mesma chave com outro conteúdo é recusada.
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    scope: text("scope").notNull(),
+    key: text("key").notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    resourceId: text("resource_id").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [uniqueIndex("idempotency_keys_org_scope_key").on(table.organizationId, table.scope, table.key)],
+);
+
 export type PlatformEntryKind = "mensalidade" | "margem";
 
 // O que entra na conta da plataforma: a mensalidade de um lojista, ou a margem de uma cobrança dele. Estorno é a mesma linha com os valores negativos.
