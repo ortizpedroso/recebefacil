@@ -690,6 +690,34 @@ export const idempotencyKeys = pgTable(
   (table) => [uniqueIndex("idempotency_keys_org_scope_key").on(table.organizationId, table.scope, table.key)],
 );
 
+export type OutboxStatus = "pendente" | "processando" | "concluido" | "morto";
+
+// Outbox transacional (fundação de confiança, spec v2): evento gravado na mesma transação
+// do fato (ex.: recebimento), processado depois com retry e espera crescente. Esgotadas as
+// tentativas, o evento fica "morto" e visível com o motivo — nunca some em silêncio.
+export const outboxEvents = pgTable(
+  "outbox_events",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    topic: text("topic").notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    payload: text("payload").notNull(),
+    status: text("status").$type<OutboxStatus>().notNull().default("pendente"),
+    attempts: integer("attempts").notNull().default(0),
+    availableAt: text("available_at").notNull(),
+    lastError: text("last_error").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    processedAt: text("processed_at"),
+  },
+  (table) => [
+    uniqueIndex("outbox_events_org_topic_dedupe").on(table.organizationId, table.topic, table.dedupeKey),
+    index("outbox_events_due").on(table.status, table.availableAt),
+    index("outbox_events_org_status").on(table.organizationId, table.status),
+  ],
+);
+
 export type PlatformEntryKind = "mensalidade" | "margem";
 
 // O que entra na conta da plataforma: a mensalidade de um lojista, ou a margem de uma cobrança dele. Estorno é a mesma linha com os valores negativos.
