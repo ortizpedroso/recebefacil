@@ -174,7 +174,7 @@ async function loadPaymentEmail(db: DB, event: OutboxEvent) {
   return { ...found, data, paymentId, chargeId };
 }
 
-async function openRecipientEvents(db: DB, event: OutboxEvent): Promise<void> {
+async function openRecipientEvents(db: DB, event: OutboxEvent, now?: Date): Promise<void> {
   const found = await loadPaymentEmail(db, event);
   if (!found) return;
   const payload = { paymentId: found.paymentId, chargeId: found.chargeId };
@@ -192,6 +192,8 @@ async function openRecipientEvents(db: DB, event: OutboxEvent): Promise<void> {
       topic: PAYMENT_BUYER_EMAIL_TOPIC,
       dedupeKey: found.paymentId,
       payload,
+      now,
+      availableAt: now,
     });
   }
   if (EMAIL_PATTERN.test(found.org.email.trim())) {
@@ -200,6 +202,8 @@ async function openRecipientEvents(db: DB, event: OutboxEvent): Promise<void> {
       topic: PAYMENT_MERCHANT_EMAIL_TOPIC,
       dedupeKey: found.paymentId,
       payload,
+      now,
+      availableAt: now,
     });
   }
 }
@@ -229,7 +233,7 @@ export async function processPaymentEmails(
 ): Promise<PaymentEmailReport> {
   const total: PaymentEmailReport = { claimed: 0, done: 0, retried: 0, dead: 0, rounds: 0 };
   const handlers = {
-    [PAYMENT_RECEIVED_TOPIC]: (event: OutboxEvent) => openRecipientEvents(db, event),
+    [PAYMENT_RECEIVED_TOPIC]: (event: OutboxEvent) => openRecipientEvents(db, event, deps.now),
     [PAYMENT_BUYER_EMAIL_TOPIC]: (event: OutboxEvent) => sendRecipientEmail(db, event, deps),
     [PAYMENT_MERCHANT_EMAIL_TOPIC]: (event: OutboxEvent) => sendRecipientEmail(db, event, deps),
   };

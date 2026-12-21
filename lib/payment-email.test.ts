@@ -110,13 +110,15 @@ test("falha para um destinatário tenta só ele de novo, sem duplicar o outro", 
       },
     }),
   };
-  const now = new Date("2026-12-21T12:00:00Z");
+  // Tempo relativo ao relógio real: o evento do pagamento nasce com availableAt
+  // de agora, então um horário fixo no passado deixaria de ser vencido.
+  const now = new Date(Date.now() + 60_000);
   const first = await processPaymentEmails(db, { mail, now });
   assert.equal(first.retried, 1);
   assert.deepEqual(sent, ["maria@cliente.com"]);
 
   merchantFails = false;
-  const second = await processPaymentEmails(db, { mail, now: new Date("2026-12-21T12:01:00Z") });
+  const second = await processPaymentEmails(db, { mail, now: new Date(now.getTime() + 60_000) });
   assert.equal(second.done, 1);
   assert.deepEqual(sent, ["maria@cliente.com", "contato@pinturas.com"]);
 });
