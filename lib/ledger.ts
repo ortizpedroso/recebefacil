@@ -9,6 +9,7 @@ import { createPendingFiscalDocument } from "./fiscal";
 import { claimIdempotency, fingerprintOf } from "./idempotency";
 import { recordPaymentEntry, recordReversalEntries } from "./financial-ledger";
 import { logError } from "./log";
+import { enqueueOutbox } from "./outbox";
 import { cents, type Cents } from "./money";
 import { planSale, type ItemInput, type SaleInput, type SalePlan } from "./plan";
 import { buildSchedule, scheduleTotal, type ScheduleRow } from "./schedule";
@@ -669,6 +670,22 @@ async function applyPayment(database: DB, organizationId: string, input: Payment
     method: input.method,
     installments: charge.count,
     idempotencyKey: input.idempotencyKey ?? null,
+  });
+  // O aviso do recebimento nasce na mesma transação do dinheiro (outbox): se ela
+  // confirma, o evento existe e será processado com retry; webhook duplicado não
+  // duplica porque o pagamento duplicado nem chega aqui e a chave é o pagamento.
+  await enqueueOutbox(database, {
+    organizationId,
+    topic: "pagamento.recebido",
+    dedupeKey: inserted.id,
+    payload: {
+      chargeId: charge.id,
+      paymentId: inserted.id,
+      amountCents: input.amountCents,
+      feeCents,
+      method: input.method,
+      paidOn: input.paidOn,
+    },
   });
   if (updated.saleId) {
     await refreshSale(database, organizationId, updated.saleId);

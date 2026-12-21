@@ -686,4 +686,21 @@ export const MIGRATION_STATEMENTS = [
   created_at text not null
 )`,
   "create unique index if not exists idempotency_keys_org_scope_key on idempotency_keys (organization_id, scope, key)",
+  `create table if not exists outbox_events (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  topic text not null,
+  dedupe_key text not null,
+  payload text not null,
+  status text not null default 'pendente' check (status in ('pendente', 'processando', 'concluido', 'morto')),
+  attempts integer not null default 0,
+  available_at text not null,
+  last_error text not null default '',
+  created_at text not null,
+  updated_at text not null,
+  processed_at text
+)`,
+  "create unique index if not exists outbox_events_org_topic_dedupe on outbox_events (organization_id, topic, dedupe_key)",
+  "create index if not exists outbox_events_due on outbox_events (status, available_at)",
+  "create index if not exists outbox_events_org_status on outbox_events (organization_id, status)",
 ];
