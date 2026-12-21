@@ -105,13 +105,13 @@ const METHODS: { value: PayMethod; label: string }[] = [
 ];
 
 // Simulador: quanto de cada venda chega na sua conta, com cada taxa numa linha.
-export function FeeSimulator({ marginBp, marginFixedCents }: { marginBp: number; marginFixedCents: number }) {
+export function FeeSimulator({ marginBp, marginFixedCents, anticipationMarginMonthlyBp }: { marginBp: number; marginFixedCents: number; anticipationMarginMonthlyBp?: number }) {
   const [amount, setAmount] = useState("1.000,00");
   const [method, setMethod] = useState<PayMethod>("pix");
   const [installments, setInstallments] = useState(1);
   const [anticipate, setAnticipate] = useState(false);
   const gross = centsOf(amount);
-  const quote = useMemo(() => (gross === null ? null : quoteFees({ grossCents: gross, method, installments, anticipate, marginBp, marginFixedCents })), [gross, method, installments, anticipate, marginBp, marginFixedCents]);
+  const quote = useMemo(() => (gross === null ? null : quoteFees({ grossCents: gross, method, installments, anticipate, marginBp, marginFixedCents, anticipationMarginMonthlyBp })), [gross, method, installments, anticipate, marginBp, marginFixedCents, anticipationMarginMonthlyBp]);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">

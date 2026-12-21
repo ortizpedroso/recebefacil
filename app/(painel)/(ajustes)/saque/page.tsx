@@ -3,7 +3,7 @@ import { Card, money, Table } from "@/components/ui";
 import { FeeSimulator, WithdrawForm } from "@/components/withdraw";
 import { canMember } from "@/lib/access";
 import { formatDateTimeBR, todayIn } from "@/lib/dates";
-import { ASAAS_FEES } from "@/lib/fees";
+import { ASAAS_FEES, PRICE_TABLE } from "@/lib/fees";
 import { formatPercentBp } from "@/lib/money";
 import { loadPlatformSettings } from "@/lib/platform-settings";
 import { activeCourtesy } from "@/lib/promotions";
@@ -23,13 +23,14 @@ export default async function SaquePage() {
   const wallet = org.asaasAccountId ? await loadWallet(db, { ...org, asaasAccountStatus: status }, settings) : null;
   const courtesy = Boolean(await activeCourtesy(db, org.id, todayIn(org.timezone)));
   const { marginBp, marginFixedCents } = courtesy ? { marginBp: 0, marginFixedCents: 0 } : settings;
+  const anticipationMarginBp = courtesy ? 0 : PRICE_TABLE.platform.anticipationMarginMonthlyBp;
   const rows: [string, string, string][] = [
-    ["Pix recebido", `${money(ASAAS_FEES.pixCents)} por cobrança`, "Na hora"],
-    ["Boleto pago", `${money(ASAAS_FEES.boletoCents)} por boleto`, `${ASAAS_FEES.boletoSettlementDays} dia útil depois do pagamento`],
-    ...ASAAS_FEES.card.map((tier): [string, string, string] => [tier.label, `${money(tier.fixedCents)} + ${percent(tier.bp)} do valor`, `${ASAAS_FEES.cardSettlementDays} dias por parcela, ou antecipado`]),
-    ["Antecipação do cartão à vista", `${percent(ASAAS_FEES.anticipation.cashMonthlyBp)} ao mês`, "Opcional"],
-    ["Antecipação do cartão parcelado", `${percent(ASAAS_FEES.anticipation.installmentMonthlyBp)} ao mês por parcela antecipada`, "Opcional"],
-    ["Saque por Pix", `${ASAAS_FEES.withdrawal.pixFreePerMonth} grátis por mês, depois ${money(ASAAS_FEES.withdrawal.pixCents)} cada`, "Em minutos"],
+    ["Pix recebido", `${money(ASAAS_FEES.pixCents + marginFixedCents)} por cobrança`, "Na hora"],
+    ["Boleto pago", `${money(ASAAS_FEES.boletoCents + marginFixedCents)} por boleto`, `${ASAAS_FEES.boletoSettlementDays} dia útil depois do pagamento`],
+    ...ASAAS_FEES.card.map((tier): [string, string, string] => [tier.label, `${money(tier.fixedCents + marginFixedCents)} + ${percent(tier.bp + marginBp)} do valor`, `${ASAAS_FEES.cardSettlementDays} dias por parcela, ou antecipado`]),
+    ["Antecipação do cartão à vista", `${percent(ASAAS_FEES.anticipation.cashMonthlyBp + anticipationMarginBp)} ao mês (${percent(ASAAS_FEES.anticipation.cashMonthlyBp)} financeira + ${percent(anticipationMarginBp)} da plataforma)`, "Opcional, até 2 dias úteis"],
+    ["Antecipação do cartão parcelado", `${percent(ASAAS_FEES.anticipation.installmentMonthlyBp + anticipationMarginBp)} ao mês por parcela antecipada (${percent(ASAAS_FEES.anticipation.installmentMonthlyBp)} financeira + ${percent(anticipationMarginBp)} da plataforma)`, "Opcional, até 2 dias úteis"],
+    ["Saque por Pix", `Grátis, a partir de ${money(PRICE_TABLE.platform.withdrawalPixMinCents)}`, "Em minutos"],
   ];
 
   return (
@@ -75,8 +76,7 @@ export default async function SaquePage() {
             )}
             {wallet ? (
               <p className="text-[13px] text-slate-500">
-                Saques neste mês: {wallet.usedThisMonth}.{" "}
-                {wallet.nextFeeCents === 0 ? `O próximo é grátis (${ASAAS_FEES.withdrawal.pixFreePerMonth} por mês).` : `O próximo custa ${money(wallet.nextFeeCents)}.`}
+                Saques neste mês: {wallet.usedThisMonth}. Saque por Pix é grátis, sem limite mensal.
               </p>
             ) : null}
           </>
@@ -144,14 +144,14 @@ export default async function SaquePage() {
               </tr>
             ))}
             <tr>
-              <td className="px-3 py-2 font-medium text-slate-900">Margem da plataforma</td>
+              <td className="px-3 py-2 font-medium text-slate-900">Taxa da plataforma</td>
               <td className="px-3 py-2 text-slate-700">{courtesy ? "Nenhuma, sua empresa está em cortesia" : `${money(marginFixedCents)} por pagamento, mais ${percent(marginBp)} do valor no cartão, descontado automaticamente`}</td>
               <td className="px-3 py-2 text-slate-700">No momento do pagamento</td>
             </tr>
           </tbody>
         </Table>
         <p className="text-[13px] text-slate-500">
-          Valores de referência do Asaas. Eles mudam e podem ser negociados por conta: o que vale para você aparece no Asaas, e a tabela oficial está em{" "}
+          Tabela de preço versão {PRICE_TABLE.version}, vigente desde 20/12/2026. Valores de referência do Asaas. Eles mudam e podem ser negociados por conta: o que vale para você aparece no Asaas, e a tabela oficial está em{" "}
           <a href="https://www.asaas.com/precos-e-taxas" target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-700 hover:underline">
             asaas.com/precos-e-taxas
           </a>
@@ -164,7 +164,7 @@ export default async function SaquePage() {
           <h2 className="font-bold text-slate-900">Quanto chega na sua conta</h2>
           <p className="text-sm text-slate-500">Simule uma venda e veja cada taxa separada, inclusive a antecipação.</p>
         </div>
-        <FeeSimulator marginBp={marginBp} marginFixedCents={marginFixedCents} />
+        <FeeSimulator marginBp={marginBp} marginFixedCents={marginFixedCents} anticipationMarginMonthlyBp={anticipationMarginBp} />
       </Card>
     </div>
   );

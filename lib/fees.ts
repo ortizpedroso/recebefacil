@@ -1,29 +1,47 @@
 import { cents, formatBRL, type Cents } from "./money";
 
-// Valores de referência herdados do eventosbr (tabela pública do Asaas de jul/2026). Em nov/2026 o site mostrava
-// Pix e boleto a R$ 2,15 com promoção de R$ 1,08; cartão e antecipação não foram conferidos de novo.
-// Mudou lá, mude aqui: a tela Saque e taxas e o simulador leem só esta tabela.
-export const ASAAS_FEES = {
-  pixCents: 199,
-  boletoCents: 199,
-  card: [
-    { upTo: 1, label: "Cartão à vista", fixedCents: 49, bp: 299 },
-    { upTo: 6, label: "Cartão de 2 a 6 parcelas", fixedCents: 49, bp: 349 },
-    { upTo: 12, label: "Cartão de 7 a 12 parcelas", fixedCents: 49, bp: 399 },
-    { upTo: 21, label: "Cartão de 13 a 21 parcelas", fixedCents: 49, bp: 429 },
-  ],
-  anticipation: { cashMonthlyBp: 125, installmentMonthlyBp: 170 },
-  withdrawal: { pixFreePerMonth: 30, pixCents: 200 },
-  cardSettlementDays: 32,
-  boletoSettlementDays: 1,
+// Tabela de preço única e versionada (fundação de confiança, spec v2): simulador, checkout, extrato e tela de
+// taxas leem só daqui. Taxas do processador conferidas na conta PJ em 20/12/2026. Mudou o custo ou a margem,
+// crie uma versão nova com data de vigência; nunca edite uma versão já usada numa venda.
+export const PRICE_TABLE = {
+  version: "2026-12-20",
+  effectiveFrom: "2026-12-20",
+  processor: {
+    pixCents: 199,
+    boletoCents: 199,
+    card: [
+      { upTo: 1, label: "Cartão à vista", fixedCents: 49, bp: 299 },
+      { upTo: 6, label: "Cartão de 2 a 6 parcelas", fixedCents: 49, bp: 349 },
+      { upTo: 12, label: "Cartão de 7 a 12 parcelas", fixedCents: 49, bp: 399 },
+      { upTo: 21, label: "Cartão de 13 a 21 parcelas", fixedCents: 49, bp: 429 },
+    ],
+    anticipation: { cashMonthlyBp: 125, installmentMonthlyBp: 170 },
+    cardSettlementDays: 32,
+    boletoSettlementDays: 1,
+  },
+  platform: {
+    marginBp: 100,
+    marginFixedCents: 50,
+    anticipationMarginMonthlyBp: 50,
+    withdrawalPixCents: 0,
+    withdrawalPixMinCents: 100,
+  },
 } as const;
+
+// Compatibilidade: código existente lê as taxas do processador por este nome.
+export const ASAAS_FEES = PRICE_TABLE.processor;
 
 export type PayMethod = "pix" | "boleto" | "cartao";
 
 export type FeeQuote = {
+  priceTableVersion: string;
+  priceTableEffectiveFrom: string;
+  settlementDays: number;
   grossCents: number;
   asaasCents: number;
   anticipationCents: number;
+  anticipationFinancialCents: number;
+  anticipationPlatformCents: number;
   platformCents: number;
   netCents: number;
   lines: { label: string; cents: number }[];
@@ -31,8 +49,9 @@ export type FeeQuote = {
 
 // Margem da plataforma: soma R$ 0,50 onde o Asaas cobra valor fixo (Pix, boleto e a parte fixa do cartão) e 1 ponto
 // percentual onde ele cobra porcentagem (só o cartão). O dono configura os dois valores em Plataforma.
-export const DEFAULT_MARGIN_BP = 100;
-export const DEFAULT_MARGIN_FIXED_CENTS = 50;
+export const DEFAULT_MARGIN_BP = PRICE_TABLE.platform.marginBp;
+export const DEFAULT_MARGIN_FIXED_CENTS = PRICE_TABLE.platform.marginFixedCents;
+export const DEFAULT_ANTICIPATION_MARGIN_MONTHLY_BP = PRICE_TABLE.platform.anticipationMarginMonthlyBp;
 
 export type PlatformMargin = { marginBp: number; marginFixedCents: number };
 
@@ -56,40 +75,71 @@ export function cardTier(installments: number) {
 }
 
 // Antecipar a parcela n custa a taxa mensal por n meses; a média de 1..N dá (N+1)/2 meses.
+// A quebra é aberta: taxa financeira do processador + taxa da plataforma (+0,50 ponto ao mês), que financia o fundo.
+export function anticipationBreakdown(baseCents: number, installments: number, platformMonthlyBp: number = DEFAULT_ANTICIPATION_MARGIN_MONTHLY_BP) {
+  const monthsTimes2 = installments <= 1 ? 2 : installments + 1;
+  const financialBp = installments <= 1 ? ASAAS_FEES.anticipation.cashMonthlyBp : ASAAS_FEES.anticipation.installmentMonthlyBp;
+  const financialCents = Math.round((baseCents * financialBp * monthsTimes2) / 2 / 10_000);
+  const platformCents = Math.round((baseCents * platformMonthlyBp * monthsTimes2) / 2 / 10_000);
+  return { financialCents, platformCents, totalCents: financialCents + platformCents };
+}
+
+// Só a parte financeira, para quem já separa a margem da plataforma por fora.
 export function anticipationCents(baseCents: number, installments: number): number {
-  if (installments <= 1) return percentOf(baseCents, ASAAS_FEES.anticipation.cashMonthlyBp);
-  return Math.round((baseCents * ASAAS_FEES.anticipation.installmentMonthlyBp * (installments + 1)) / 2 / 10_000);
+  return anticipationBreakdown(baseCents, installments, 0).financialCents;
 }
 
 // Quanto do pagamento chega na subconta: o valor pago menos a taxa do Asaas e a margem da plataforma.
 // platformFeeBp é legado (a taxa percentual antiga) e é ignorado; quem manda é marginBp/marginFixedCents.
-export function quoteFees(input: { grossCents: Cents | number; method: PayMethod; installments?: number; anticipate?: boolean; platformFeeBp?: number; marginBp?: number; marginFixedCents?: number }): FeeQuote {
+export function quoteFees(input: { grossCents: Cents | number; method: PayMethod; installments?: number; anticipate?: boolean; platformFeeBp?: number; marginBp?: number; marginFixedCents?: number; anticipationMarginMonthlyBp?: number }): FeeQuote {
   const gross = Math.max(0, Math.round(input.grossCents));
   const installments = input.method === "cartao" ? Math.min(21, Math.max(1, Math.round(input.installments ?? 1))) : 1;
   const lines: FeeQuote["lines"] = [];
   let asaas = 0;
   if (input.method === "pix") {
     asaas = ASAAS_FEES.pixCents;
-    lines.push({ label: "Taxa do Asaas (Pix)", cents: asaas });
+    lines.push({ label: "Taxa de processamento (Pix)", cents: asaas });
   } else if (input.method === "boleto") {
     asaas = ASAAS_FEES.boletoCents;
-    lines.push({ label: "Taxa do Asaas (boleto)", cents: asaas });
+    lines.push({ label: "Taxa de processamento (boleto)", cents: asaas });
   } else {
     const tier = cardTier(installments);
     asaas = tier.fixedCents + percentOf(gross, tier.bp);
-    lines.push({ label: `Taxa do Asaas (${tier.label.toLowerCase()})`, cents: asaas });
+    lines.push({ label: `Taxa de processamento (${tier.label.toLowerCase()})`, cents: asaas });
   }
   asaas = Math.min(asaas, gross);
   lines[0] = { ...lines[0], cents: asaas };
-  const anticipation = input.method === "cartao" && input.anticipate ? anticipationCents(gross - asaas, installments) : 0;
-  if (anticipation > 0) lines.push({ label: "Antecipação do cartão (Asaas)", cents: anticipation });
   const platform = Math.max(0, Math.min(marginCents(gross, input.method, input), gross - asaas));
-  lines.push({ label: "Margem da plataforma", cents: platform });
+  lines.push({ label: "Taxa da plataforma", cents: platform });
+  // A antecipação incide sobre o líquido que o lojista receberia no prazo, e aparece discriminada.
+  const anticipationBase = Math.max(0, gross - asaas - platform);
+  const breakdown = input.method === "cartao" && input.anticipate
+    ? anticipationBreakdown(anticipationBase, installments, input.anticipationMarginMonthlyBp ?? DEFAULT_ANTICIPATION_MARGIN_MONTHLY_BP)
+    : { financialCents: 0, platformCents: 0, totalCents: 0 };
+  const anticipation = Math.min(breakdown.totalCents, anticipationBase);
+  const anticipationFinancial = Math.min(breakdown.financialCents, anticipation);
+  const anticipationPlatform = anticipation - anticipationFinancial;
+  if (anticipationFinancial > 0) lines.push({ label: "Antecipação: taxa financeira", cents: anticipationFinancial });
+  if (anticipationPlatform > 0) lines.push({ label: "Antecipação: taxa da plataforma", cents: anticipationPlatform });
   const net = Math.max(0, gross - asaas - anticipation - platform);
-  return { grossCents: gross, asaasCents: asaas, anticipationCents: anticipation, platformCents: platform, netCents: net, lines };
+  const settlementDays = input.method === "pix" ? 0 : input.method === "boleto" ? ASAAS_FEES.boletoSettlementDays : ASAAS_FEES.cardSettlementDays;
+  return {
+    priceTableVersion: PRICE_TABLE.version,
+    priceTableEffectiveFrom: PRICE_TABLE.effectiveFrom,
+    settlementDays,
+    grossCents: gross,
+    asaasCents: asaas,
+    anticipationCents: anticipation,
+    anticipationFinancialCents: anticipationFinancial,
+    anticipationPlatformCents: anticipationPlatform,
+    platformCents: platform,
+    netCents: net,
+    lines,
+  };
 }
 
-// O Asaas dá saques Pix grátis por mês; depois disso cada um custa a tarifa fixa.
-export function withdrawalFeeCents(withdrawalsThisMonth: number): number {
-  return withdrawalsThisMonth < ASAAS_FEES.withdrawal.pixFreePerMonth ? 0 : ASAAS_FEES.withdrawal.pixCents;
+// Saque por Pix é grátis, sem limite mensal da plataforma, a partir de R$ 1,00 (spec v2).
+// O parâmetro fica só para compatibilidade com quem já conta os saques do mês.
+export function withdrawalFeeCents(_withdrawalsThisMonth = 0): number {
+  return PRICE_TABLE.platform.withdrawalPixCents;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installmentSurchargeCents } from "./asaas-fees";
-import { anticipationCents, marginLabel, quoteFees, withdrawalFeeCents } from "./fees";
+import { anticipationBreakdown, anticipationCents, marginLabel, PRICE_TABLE, quoteFees, withdrawalFeeCents } from "./fees";
 
 const MARGIN = { marginBp: 100, marginFixedCents: 50 };
 
@@ -11,7 +11,7 @@ test("Pix de R$ 100 paga R$ 1,99 do Asaas e R$ 0,50 de margem da plataforma (R$ 
   assert.equal(quote.lines.length, 2);
   assert.deepEqual(
     quote.lines.map((line) => line.label),
-    ["Taxa do Asaas (Pix)", "Margem da plataforma"],
+    ["Taxa de processamento (Pix)", "Taxa da plataforma"],
   );
 });
 
@@ -43,14 +43,39 @@ test("a margem usa os valores configurados e ignora o platformFeeBp legado", () 
   assert.equal(zero.platformCents, 0);
 });
 
-test("cartão em 12x antecipado soma a antecipação de 1,70% ao mês pelo prazo médio", () => {
+test("cartão em 12x antecipado discrimina taxa financeira e taxa da plataforma", () => {
   const quote = quoteFees({ grossCents: 120_000, method: "cartao", installments: 12, anticipate: true, ...MARGIN });
   const asaas = 49 + Math.round((120_000 * 399) / 10_000);
+  const platform = 50 + 1_200;
+  const breakdown = anticipationBreakdown(120_000 - asaas - platform, 12);
   assert.equal(quote.asaasCents, asaas);
-  assert.equal(quote.anticipationCents, anticipationCents(120_000 - asaas, 12));
-  assert.equal(quote.platformCents, 50 + 1_200, "R$ 0,50 + 1% de R$ 1.200,00");
-  assert.equal(quote.netCents, 120_000 - asaas - quote.anticipationCents - 1_250);
-  assert.ok(quote.lines.some((line) => line.label.includes("Antecipação")));
+  assert.equal(quote.anticipationFinancialCents, breakdown.financialCents);
+  assert.equal(quote.anticipationPlatformCents, breakdown.platformCents);
+  assert.equal(quote.anticipationCents, breakdown.totalCents);
+  assert.equal(quote.platformCents, platform, "R$ 0,50 + 1% de R$ 1.200,00");
+  assert.equal(quote.netCents, 120_000 - asaas - quote.anticipationCents - platform);
+  assert.deepEqual(
+    quote.lines.filter((line) => line.label.startsWith("Antecipação")).map((line) => line.label),
+    ["Antecipação: taxa financeira", "Antecipação: taxa da plataforma"],
+  );
+});
+
+test("exemplo da spec: R$ 297 no cartão, líquido no prazo e antecipado discriminado", () => {
+  const quote = quoteFees({ grossCents: 29_700, method: "cartao", installments: 1, anticipate: true, ...MARGIN });
+  assert.equal(quote.netCents + quote.anticipationCents, 28_416);
+  assert.equal(quote.anticipationFinancialCents, 355);
+  assert.equal(quote.anticipationPlatformCents, 142);
+  assert.equal(quote.netCents, 27_919);
+});
+
+test("toda cotação carrega versão, vigência e prazo da tabela única", () => {
+  const pix = quoteFees({ grossCents: 10_000, method: "pix", ...MARGIN });
+  assert.equal(pix.priceTableVersion, PRICE_TABLE.version);
+  assert.equal(pix.priceTableEffectiveFrom, PRICE_TABLE.effectiveFrom);
+  assert.equal(pix.settlementDays, 0);
+  assert.equal(quoteFees({ grossCents: 10_000, method: "boleto", ...MARGIN }).settlementDays, 1);
+  assert.equal(quoteFees({ grossCents: 10_000, method: "cartao", ...MARGIN }).settlementDays, 32);
+  assert.ok(PRICE_TABLE.platform.withdrawalPixCents === 0 && PRICE_TABLE.platform.withdrawalPixMinCents === 100);
 });
 
 test("antecipar à vista custa 1,25% e parcelado usa (N+1)/2 meses", () => {
@@ -62,10 +87,10 @@ test("taxa nunca deixa o líquido negativo", () => {
   assert.equal(quoteFees({ grossCents: 100, method: "pix", ...MARGIN }).netCents, 0);
 });
 
-test("os 30 primeiros saques do mês são grátis", () => {
+test("saque por Pix é grátis sem limite mensal", () => {
   assert.equal(withdrawalFeeCents(0), 0);
-  assert.equal(withdrawalFeeCents(29), 0);
-  assert.equal(withdrawalFeeCents(30), 200);
+  assert.equal(withdrawalFeeCents(30), 0);
+  assert.equal(withdrawalFeeCents(1_000), 0);
 });
 
 test("em valores mínimos a margem e a taxa do Asaas são limitadas ao bruto e as linhas somam o bruto", () => {
