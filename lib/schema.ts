@@ -640,6 +640,40 @@ export const attempts = pgTable(
   (table) => [index("attempts_key_at").on(table.key, table.at)],
 );
 
+export type FinancialEntryKind = "recebimento" | "estorno";
+
+// Registro financeiro append-only (fundação de confiança, spec v2): cada recebimento vira um lançamento
+// com bruto, taxas, líquido e a data explícita em que o dinheiro fica disponível. Correção nunca edita
+// nem apaga a linha: é um lançamento de estorno, com valores negativos, apontando para o original.
+export const financialEntries = pgTable(
+  "financial_entries",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    chargeId: text("charge_id").notNull(),
+    paymentId: text("payment_id").notNull(),
+    kind: text("kind").$type<FinancialEntryKind>().notNull(),
+    method: text("method").notNull(),
+    grossCents: integer("gross_cents").notNull(),
+    processorFeeCents: integer("processor_fee_cents").notNull(),
+    platformFeeCents: integer("platform_fee_cents").notNull(),
+    netCents: integer("net_cents").notNull(),
+    occurredOn: text("occurred_on").notNull(),
+    availableOn: text("available_on").notNull(),
+    priceTableVersion: text("price_table_version").notNull(),
+    reason: text("reason").notNull(),
+    rule: text("rule").notNull(),
+    reversesEntryId: text("reverses_entry_id"),
+    sourceKey: text("source_key").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("financial_entries_org_source").on(table.organizationId, table.sourceKey),
+    index("financial_entries_org_available").on(table.organizationId, table.availableOn),
+    index("financial_entries_org_charge").on(table.organizationId, table.chargeId),
+  ],
+);
+
 export type PlatformEntryKind = "mensalidade" | "margem";
 
 // O que entra na conta da plataforma: a mensalidade de um lojista, ou a margem de uma cobrança dele. Estorno é a mesma linha com os valores negativos.

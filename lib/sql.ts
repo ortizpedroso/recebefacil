@@ -525,6 +525,29 @@ create table if not exists organization_logos (
 );
 create unique index if not exists platform_entries_payment on platform_entries (asaas_payment_id, reversal);
 create index if not exists platform_entries_occurred on platform_entries (occurred_on);
+create table if not exists financial_entries (
+  id text primary key,
+  organization_id text not null references organizations(id),
+  charge_id text not null,
+  payment_id text not null,
+  kind text not null check (kind in ('recebimento', 'estorno')),
+  method text not null,
+  gross_cents integer not null,
+  processor_fee_cents integer not null,
+  platform_fee_cents integer not null,
+  net_cents integer not null,
+  occurred_on text not null,
+  available_on text not null,
+  price_table_version text not null,
+  reason text not null,
+  rule text not null,
+  reverses_entry_id text,
+  source_key text not null,
+  created_at text not null
+);
+create unique index if not exists financial_entries_org_source on financial_entries (organization_id, source_key);
+create index if not exists financial_entries_org_available on financial_entries (organization_id, available_on);
+create index if not exists financial_entries_org_charge on financial_entries (organization_id, charge_id);
 create table if not exists whatsapp_accounts (
   organization_id text primary key references organizations(id),
   waba_id text not null,

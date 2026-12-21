@@ -6,6 +6,7 @@ import { addPeriod, periodIndexOnOrAfter } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { createPendingFiscalDocument } from "./fiscal";
+import { recordPaymentEntry, recordReversalEntries } from "./financial-ledger";
 import { logError } from "./log";
 import { cents, type Cents } from "./money";
 import { planSale, type ItemInput, type SaleInput, type SalePlan } from "./plan";
@@ -650,6 +651,16 @@ async function applyPayment(database: DB, organizationId: string, input: Payment
     throw new DomainError(fresh?.status === "cancelada" ? "Esta cobrança não aceita pagamento." : "O pagamento passa do saldo.");
   }
   await database.update(charges).set({ status: settleStatus(updated) }).where(eq(charges.id, updated.id));
+  await recordPaymentEntry(database, organizationId, {
+    chargeId: charge.id,
+    paymentId: inserted.id,
+    amountCents: input.amountCents,
+    lateFeeCents: feeCents,
+    paidOn: input.paidOn,
+    method: input.method,
+    installments: charge.count,
+    idempotencyKey: input.idempotencyKey ?? null,
+  });
   if (updated.saleId) {
     await refreshSale(database, organizationId, updated.saleId);
     await takeLinkStock(database, organizationId, updated.saleId);
@@ -669,6 +680,10 @@ export async function reverseCharge(db: DB, organizationId: string, chargeId: st
       .where(and(eq(charges.organizationId, organizationId), eq(charges.id, chargeId)))
       .for("update");
     if (!charge) throw new DomainError("Cobrança não encontrada.");
+    const reversing = await database
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.organizationId, organizationId), eq(payments.chargeId, chargeId), isNull(payments.reversedAt), paymentIds ? inArray(payments.id, paymentIds) : undefined));
     await database
       .update(payments)
       .set({ reversedAt: nowIso() })
@@ -682,6 +697,7 @@ export async function reverseCharge(db: DB, organizationId: string, chargeId: st
       .update(charges)
       .set({ paidCents, paidOn: standing?.lastPaidOn ?? null, status: settleStatus({ ...charge, paidCents }) })
       .where(eq(charges.id, chargeId));
+    await recordReversalEntries(database, organizationId, reversing.map((row) => row.id), nowIso().slice(0, 10));
     if (charge.saleId) await refreshSale(database, organizationId, charge.saleId);
   });
 }
