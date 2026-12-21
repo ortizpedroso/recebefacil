@@ -2,6 +2,7 @@ import { reconcileAsaas } from "@/lib/asaas-settle";
 import { safeEqual } from "@/lib/crypto";
 import { getDb } from "@/lib/db";
 import { logWarning } from "@/lib/log";
+import { healthReport, sendHealthAlerts } from "@/lib/observability";
 import { processPaymentEmails } from "@/lib/payment-email";
 import { sendQuoteMails } from "@/lib/quote-notify";
 import { cronSecret } from "@/lib/secret";
@@ -37,5 +38,14 @@ export async function POST(request: Request) {
   } catch (error) {
     logWarning("pagamento.email", error);
   }
-  return Response.json({ ...report, repriced, quoteMails, paymentEmails });
+  // Observabilidade: fila de mortos, pendente parado e erro repetido viram
+  // alerta para humano (log estruturado + webhook opcional), nunca silêncio.
+  let health = null;
+  try {
+    health = await healthReport(db);
+    await sendHealthAlerts(health);
+  } catch (error) {
+    logWarning("observabilidade", error);
+  }
+  return Response.json({ ...report, repriced, quoteMails, paymentEmails, health });
 }
