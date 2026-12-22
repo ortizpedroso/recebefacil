@@ -6,7 +6,9 @@ import { cents, formatBRL } from "./money";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { enqueueOutbox, processOutbox, type OutboxEvent, type OutboxReport } from "./outbox";
 import { EMAIL_PATTERN } from "./reminder-email";
-import { charges, clients, financialEntries, organizations, payments, quotes } from "./schema";
+import { charges, clients, financialEntries, organizations, payments, quotes, sales } from "./schema";
+import { decryptSecret } from "./crypto";
+import { signWebhook } from "./catalog-fatia2";
 
 // Confirmação de pagamento por e-mail próprio (spec v2): o evento
 // pagamento.recebido nasce na transação do dinheiro; este consumidor abre um
@@ -16,7 +18,8 @@ import { charges, clients, financialEntries, organizations, payments, quotes } f
 export const PAYMENT_RECEIVED_TOPIC = "pagamento.recebido";
 export const PAYMENT_BUYER_EMAIL_TOPIC = "email.pagamento.comprador";
 export const PAYMENT_MERCHANT_EMAIL_TOPIC = "email.pagamento.lojista";
-const TOPICS = [PAYMENT_RECEIVED_TOPIC, PAYMENT_BUYER_EMAIL_TOPIC, PAYMENT_MERCHANT_EMAIL_TOPIC];
+export const SALE_WEBHOOK_TOPIC = "webhook.venda.paga";
+const TOPICS = [PAYMENT_RECEIVED_TOPIC, PAYMENT_BUYER_EMAIL_TOPIC, PAYMENT_MERCHANT_EMAIL_TOPIC, SALE_WEBHOOK_TOPIC];
 
 type PaymentEmailData = {
   company: string;
@@ -196,6 +199,7 @@ async function openRecipientEvents(db: DB, event: OutboxEvent, now?: Date): Prom
       availableAt: now,
     });
   }
+  if (found.org.saleWebhookUrl) await enqueueOutbox(db, { organizationId: event.organizationId, topic: SALE_WEBHOOK_TOPIC, dedupeKey: found.paymentId, payload, now, availableAt: now });
   if (EMAIL_PATTERN.test(found.org.email.trim())) {
     await enqueueOutbox(db, {
       organizationId: event.organizationId,
@@ -222,6 +226,15 @@ async function sendRecipientEmail(db: DB, event: OutboxEvent, deps: { mail?: Mai
   await sendEmail(db, { to, ...merchantPaymentEmail(found.data) }, deps.mail);
 }
 
+async function sendSaleWebhook(db: DB, event: OutboxEvent, fetchFn: typeof fetch = fetch): Promise<void> {
+  const found = await loadPaymentEmail(db, event);
+  if (!found || !found.org.saleWebhookUrl) return;
+  const [sale] = found.charge.saleId ? await db.select().from(sales).where(and(eq(sales.organizationId, event.organizationId), eq(sales.id, found.charge.saleId))) : [];
+  const body = JSON.stringify({ event: "pagamento.confirmado", paymentId: found.paymentId, chargeId: found.chargeId, saleId: found.charge.saleId, amountCents: found.data.amountCents + found.data.feeCents, netCents: found.data.netCents, method: found.data.method, paidOn: found.data.paidOn, offerId: sale?.offerId ?? "", couponCode: sale?.couponCode ?? "", utm: sale ? JSON.parse(sale.utm || "{}") : {} });
+  const secret = found.org.saleWebhookSecretEnc ? decryptSecret(found.org.saleWebhookSecretEnc) : "";
+  const response = await fetchFn(found.org.saleWebhookUrl, { method: "POST", headers: { "content-type": "application/json", ...(secret ? { "x-recebefacil-signature": signWebhook(secret, body) } : {}) }, body });
+  if (!response.ok) throw new Error(`Webhook do lojista respondeu ${response.status}.`);
+}
 export type PaymentEmailReport = OutboxReport & { rounds: number };
 
 // Processa só os tópicos deste consumidor. Rodadas repetidas pegam os eventos
@@ -229,13 +242,14 @@ export type PaymentEmailReport = OutboxReport & { rounds: number };
 // espera e, no limite, aparece na fila de mortos com o motivo.
 export async function processPaymentEmails(
   db: DB,
-  deps: { now?: Date; mail?: MailDeps; limit?: number } = {},
+  deps: { now?: Date; mail?: MailDeps; limit?: number; fetch?: typeof fetch } = {},
 ): Promise<PaymentEmailReport> {
   const total: PaymentEmailReport = { claimed: 0, done: 0, retried: 0, dead: 0, rounds: 0 };
   const handlers = {
     [PAYMENT_RECEIVED_TOPIC]: (event: OutboxEvent) => openRecipientEvents(db, event, deps.now),
     [PAYMENT_BUYER_EMAIL_TOPIC]: (event: OutboxEvent) => sendRecipientEmail(db, event, deps),
     [PAYMENT_MERCHANT_EMAIL_TOPIC]: (event: OutboxEvent) => sendRecipientEmail(db, event, deps),
+    [SALE_WEBHOOK_TOPIC]: (event: OutboxEvent) => sendSaleWebhook(db, event, deps.fetch),
   };
   for (let round = 0; round < 3; round += 1) {
     const report = await processOutbox(db, handlers, { now: deps.now, limit: deps.limit, topics: TOPICS });

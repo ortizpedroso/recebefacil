@@ -11,7 +11,7 @@ import { lateCharges } from "./late";
 import { cents, formatBRL } from "./money";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
-import { catalogImages, catalogItems, charges, clients, contracts, organizations, quotes, recurrences, saleItems } from "./schema";
+import { catalogBumps, catalogImages, catalogItems, catalogOffers, charges, clients, contracts, organizations, quotes, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
 import { readShortCode, shortCode, type ShortTarget } from "./short-link";
 
@@ -55,7 +55,13 @@ export const PRODUCT_PREFIX = "produto:";
 
 export function productIdOf(token: string): string | null {
   const payload = verifyToken(token);
-  return payload?.startsWith(PRODUCT_PREFIX) ? payload.slice(PRODUCT_PREFIX.length) : null;
+  if (!payload?.startsWith(PRODUCT_PREFIX)) return null;
+  return payload.slice(PRODUCT_PREFIX.length).split(":oferta:")[0] || null;
+}
+export function offerIdOf(token: string): string | null {
+  const payload = verifyToken(token);
+  if (!payload?.startsWith(PRODUCT_PREFIX)) return null;
+  return payload.split(":oferta:")[1] || null;
 }
 
 // Imóvel não se paga pelo link: a página pede interesse e o vendedor fecha pelo fluxo normal.
@@ -83,6 +89,9 @@ export type ProductPage = {
   demo: boolean;
   product: { name: string; description: string; priceCents: number; anchorPriceCents: number | null; guaranteeDays: number; format: string; photoId: string | null; maxInstallments: number; hasDigitalDelivery: boolean };
   bump: { id: string; name: string; description: string; priceCents: number } | null;
+  bumps: { id: string; name: string; description: string; priceCents: number }[];
+  offer: { id: string; name: string } | null;
+  tracking: { metaPixelId: string; googleTagId: string; tiktokPixelId: string };
   // buy: formulário de compra. interest: formulário de interesse, sem pagamento.
   mode: "buy" | "interest";
   available: boolean;
@@ -97,13 +106,23 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   if (!org) return null;
   const [photo] = await db.select({ id: catalogImages.id }).from(catalogImages).where(and(eq(catalogImages.organizationId, org.id), eq(catalogImages.catalogItemId, item.id)));
   const mode = isRealEstate(item.category) ? "interest" : "buy";
-  const bumpItem = mode === "buy" && item.bumpItemId ? await findLinkProduct(db, item.bumpItemId, org.id) : null;
-  const bump = bumpItem && bumpItem.id !== item.id && inStock(bumpItem.stockQuantity) ? { id: bumpItem.id, name: bumpItem.name, description: bumpItem.description, priceCents: bumpItem.priceCents } : null;
+  const offerId = offerIdOf(token);
+  const [offerRow] = offerId ? await db.select().from(catalogOffers).where(and(eq(catalogOffers.id, offerId), eq(catalogOffers.organizationId, org.id), eq(catalogOffers.catalogItemId, item.id))) : [];
+  const offer = offerRow && offerRow.active ? offerRow : null;
+  if (offerId && !offer) return null;
+  const bumpRows = mode === "buy" ? await db.select().from(catalogBumps).where(and(eq(catalogBumps.organizationId, org.id), eq(catalogBumps.catalogItemId, item.id))) : [];
+  const bumpIds = [...new Set([...bumpRows.sort((a,b)=>a.sortOrder-b.sortOrder).map(r=>r.bumpItemId), ...(item.bumpItemId ? [item.bumpItemId] : [])])];
+  const bumps = [];
+  for (const id of bumpIds) { const b = await findLinkProduct(db, id, org.id); if (b && b.id !== item.id && inStock(b.stockQuantity)) bumps.push({ id: b.id, name: b.name, description: b.description, priceCents: b.priceCents }); }
+  const bump = bumps[0] ?? null;
   return {
     company: { name: org.tradeName, phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
-    product: { name: item.name, description: item.description, priceCents: item.priceCents, anchorPriceCents: item.anchorPriceCents, guaranteeDays: item.guaranteeDays, format: item.format, photoId: photo?.id ?? null, maxInstallments: item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
+    product: { name: offer ? `${item.name} — ${offer.name}` : item.name, description: item.description, priceCents: offer?.priceCents ?? item.priceCents, anchorPriceCents: offer?.anchorPriceCents ?? item.anchorPriceCents, guaranteeDays: item.guaranteeDays, format: item.format, photoId: photo?.id ?? null, maxInstallments: offer?.maxInstallments ?? item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
     bump,
+    bumps,
+    offer: offer ? { id: offer.id, name: offer.name } : null,
+    tracking: { metaPixelId: org.metaPixelId, googleTagId: org.googleTagId, tiktokPixelId: org.tiktokPixelId },
     mode,
     available: mode === "interest" || inStock(item.stockQuantity),
   };

@@ -33,7 +33,9 @@ import { createPromotion, endPromotion, parsePromotionForm } from "../lib/promot
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
-import { campaignRecipients, campaigns, catalogItems, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
+import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
+import { validPixelId, validWebhookUrl } from "../lib/catalog-fatia2";
+import { encryptSecret } from "../lib/crypto";
 import type { FollowupStage } from "../lib/quote";
 import { markReminderSent, STAGES, unmarkReminderSent } from "../lib/reminder";
 import { saveEmailForm, sendEmail } from "../lib/mailer";
@@ -151,6 +153,24 @@ export async function saveCatalogAction(formData: FormData) {
     if (existing) await updateCatalog(db, org.id, existing, input);
     else itemId = await insertCatalog(db, org.id, input);
     if (photo) await saveCatalogPhoto(db, org.id, itemId, photo);
+    // Fatia 2: bumps múltiplos, oferta, cupom, pixel/UTM e webhook do lojista.
+    const bumpIds = formData.getAll("bumpItemIds").map(String).filter(Boolean);
+    if (bumpIds.length) {
+      await db.delete(catalogBumps).where(and(eq(catalogBumps.organizationId, org.id), eq(catalogBumps.catalogItemId, itemId)));
+      for (const [i, bumpId] of [...new Set(bumpIds)].entries()) if (bumpId !== itemId) await db.insert(catalogBumps).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, bumpItemId: bumpId, sortOrder: i }).onConflictDoNothing();
+    }
+    const offerName = String(formData.get("offerName") ?? "").trim(); const offerPrice = String(formData.get("offerPrice") ?? "").trim();
+    if (offerName && offerPrice) await db.insert(catalogOffers).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, name: offerName.slice(0,80), priceCents: priceOf(offerPrice), anchorPriceCents: null, maxInstallments: maxInstallments ?? 1, active: true, createdAt: new Date().toISOString() });
+    const couponCode = String(formData.get("couponCode") ?? "").trim().toUpperCase(); const couponValue = Number(formData.get("couponValue") ?? 0);
+    if (couponCode && couponValue > 0) {
+      const kind = String(formData.get("couponKind") ?? "percentual") === "fixo" ? "fixo" : "percentual";
+      const value = kind === "percentual" ? Math.min(90, Math.round(couponValue)) : priceOf(String(couponValue));
+      await db.insert(catalogCoupons).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, code: couponCode.slice(0,40), kind, value, validFrom: String(formData.get("couponValidFrom") ?? ""), validUntil: String(formData.get("couponValidUntil") ?? ""), maxUses: Number(formData.get("couponMaxUses") ?? 0) || null, usedCount: 0, active: true, createdAt: new Date().toISOString() }).onConflictDoNothing();
+    }
+    const metaPixelId = String(formData.get("metaPixelId") ?? "").trim(); const googleTagId = String(formData.get("googleTagId") ?? "").trim(); const tiktokPixelId = String(formData.get("tiktokPixelId") ?? "").trim(); const saleWebhookUrl = String(formData.get("saleWebhookUrl") ?? "").trim(); const saleWebhookSecret = String(formData.get("saleWebhookSecret") ?? "").trim();
+    if (![metaPixelId, googleTagId, tiktokPixelId].every(validPixelId)) throw new DomainError("Confira os IDs de pixel.");
+    if (!validWebhookUrl(saleWebhookUrl)) throw new DomainError("Webhook precisa ser https.");
+    if (metaPixelId || googleTagId || tiktokPixelId || saleWebhookUrl || saleWebhookSecret) await db.update(organizations).set({ metaPixelId, googleTagId, tiktokPixelId, saleWebhookUrl, ...(saleWebhookSecret ? { saleWebhookSecretEnc: encryptSecret(saleWebhookSecret) } : {}) }).where(eq(organizations.id, org.id));
     revalidatePath("/produtos");
     return { ok: true as const, itemId };
   } catch (error) {

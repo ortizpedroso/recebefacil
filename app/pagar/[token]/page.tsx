@@ -27,7 +27,7 @@ function logoSrc(token: string, hasLogo: boolean): string | null {
 }
 
 // Link de produto: mostra o produto e o formulário. Cumprimenta de forma genérica, sem nome de cliente reaproveitado pelo documento.
-function ProductView({ token, page, margin }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number } }) {
+function ProductView({ token, page, margin, utm }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number }; utm?: Record<string,string> }) {
   const { company, product } = page;
   return (
     <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting="Olá!" demo={page.demo} showFees={page.mode === "buy"}>
@@ -46,20 +46,20 @@ function ProductView({ token, page, margin }: { token: string; page: ProductPage
       ) : page.mode === "interest" ? (
         <InterestForm token={token} />
       ) : (
-        <BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} />
+        <>{page.tracking.metaPixelId ? <script dangerouslySetInnerHTML={{__html:`window.__rfMetaPixel=${JSON.stringify(page.tracking.metaPixelId)}`}} /> : null}{page.tracking.googleTagId ? <script dangerouslySetInnerHTML={{__html:`window.__rfGoogleTag=${JSON.stringify(page.tracking.googleTagId)}`}} /> : null}{page.tracking.tiktokPixelId ? <script dangerouslySetInnerHTML={{__html:`window.__rfTiktokPixel=${JSON.stringify(page.tracking.tiktokPixelId)}`}} /> : null}<BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} bumps={page.bumps} utm={utm} /></>
       )}
 
     </PayFrame>
   );
 }
 
-export default async function PagarPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+export default async function PagarPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams?: Promise<Record<string,string|string[]|undefined>> }) {
+  const { token } = await params; const query = searchParams ? await searchParams : {}; const utm = Object.fromEntries(["utm_source","utm_medium","utm_campaign","utm_term","utm_content"].flatMap(k=>typeof query[k]==="string"?[[k,query[k] as string]]:[]));
   if (productIdOf(token) !== null) {
     const product = await loadProductPage(await getDb(), token);
     if (!product) notFound();
     const { marginBp, marginFixedCents } = await loadPlatformSettings(await getDb());
-    return <ProductView token={token} page={product} margin={{ marginBp, marginFixedCents }} />;
+    return <ProductView token={token} page={product} margin={{ marginBp, marginFixedCents }} utm={utm} />;
   }
   const page = await loadPayPage(await getDb(), token);
   if (!page) notFound();

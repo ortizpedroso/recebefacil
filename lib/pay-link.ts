@@ -78,3 +78,9 @@ export async function rowContext(session: Session): Promise<RowContext> {
     canUndo: canMember(session, "pagamentos.estornar"),
   };
 }
+
+export async function offerPayUrl(db: DB, organizationId: string, productId: string, offerId: string, origin: string): Promise<string> {
+  const product = await findLinkProduct(db, productId, organizationId);
+  if (!product) throw new DomainError("Produto não encontrado ou inativo.");
+  return `${origin}/pagar/${signToken(`${PRODUCT_PREFIX}${product.id}:oferta:${offerId}`)}`;
+}

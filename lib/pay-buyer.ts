@@ -14,10 +14,11 @@ import { cents } from "./money";
 import { findLinkProduct, inStock, isRealEstate } from "./pay-page";
 import { DEMO_READ_ONLY, PUBLIC_DEMO_KEY } from "./onboarding";
 import { allowAttempt, FORM_LIMIT } from "./rate-limit";
-import { charges, clients, organizations } from "./schema";
+import { catalogBumps, catalogCoupons, catalogOffers, charges, clients, organizations } from "./schema";
+import { couponDiscountCents, sanitizeUtm } from "./catalog-fatia2";
 import { signToken } from "./secret";
 
-export type BuyerInput = { nome: string; email?: string; whatsapp: string; document: string; catalogItemId: string; installments?: number; bump?: boolean };
+export type BuyerInput = { nome: string; email?: string; whatsapp: string; document: string; catalogItemId: string; installments?: number; bump?: boolean; bumpIds?: string[]; offerId?: string | null; couponCode?: string; utm?: unknown };
 export type BuyerResult = { ok: true; chargeToken: string } | { ok: false; error: string };
 
 const MAX_NAME = 120;
@@ -52,14 +53,35 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
     throw error;
   }
   if (!inStock(product.stockQuantity)) return { ok: false, error: "estoque insuficiente" };
-  // Order bump: só o item que o lojista configurou neste produto, conferido aqui no servidor. Recusar é não marcar.
-  const bump = input.bump && product.bumpItemId ? await findLinkProduct(db, product.bumpItemId, product.organizationId) : null;
-  if (input.bump && (!bump || bump.id === product.id)) return { ok: false, error: "item extra indisponível" };
-  if (bump && !inStock(bump.stockQuantity)) return { ok: false, error: "estoque insuficiente" };
-  const baseCents = product.priceCents + (bump?.priceCents ?? 0);
-  // Omitido vale à vista. O máximo vem do produto lido aqui, nunca do corpo.
+  const today0 = todayIn(org.timezone, now);
+  const [offerRow] = input.offerId ? await db.select().from(catalogOffers).where(and(eq(catalogOffers.id, input.offerId), eq(catalogOffers.organizationId, org.id), eq(catalogOffers.catalogItemId, product.id))) : [];
+  if (input.offerId && (!offerRow || !offerRow.active)) return { ok: false, error: "oferta indisponível" };
+  const priceCents = offerRow?.priceCents ?? product.priceCents;
+  const maxInstallments = offerRow?.maxInstallments ?? product.maxInstallments;
+  // Order bumps: só itens configurados pelo lojista neste produto, conferidos no servidor. Desmarcado é o padrão.
+  const configured = new Set((await db.select().from(catalogBumps).where(and(eq(catalogBumps.organizationId, org.id), eq(catalogBumps.catalogItemId, product.id)))).map(r=>r.bumpItemId));
+  if (product.bumpItemId) configured.add(product.bumpItemId);
+  const wanted = [...new Set([...(input.bumpIds ?? []), ...(input.bump && product.bumpItemId ? [product.bumpItemId] : [])])];
+  const bumps = [];
+  for (const id of wanted) {
+    if (!configured.has(id) || id === product.id) return { ok: false, error: "item extra indisponível" };
+    const b = await findLinkProduct(db, id, org.id);
+    if (!b) return { ok: false, error: "item extra indisponível" };
+    if (!inStock(b.stockQuantity)) return { ok: false, error: "estoque insuficiente" };
+    bumps.push(b);
+  }
+  const subtotal = priceCents + bumps.reduce((sum,b)=>sum+b.priceCents,0);
+  let discount = 0; let coupon = null;
+  const code = (input.couponCode ?? "").trim().toUpperCase();
+  if (code) {
+    [coupon] = await db.select().from(catalogCoupons).where(and(eq(catalogCoupons.organizationId, org.id), eq(catalogCoupons.catalogItemId, product.id), eq(catalogCoupons.code, code)));
+    const value = coupon ? couponDiscountCents(coupon, subtotal, today0) : null;
+    if (!coupon || value === null) return { ok: false, error: "cupom inválido ou vencido" };
+    discount = value;
+  }
+  const baseCents = subtotal - discount;
   const installments = input.installments ?? 1;
-  if (!Number.isInteger(installments) || installments < 1 || installments > product.maxInstallments) return { ok: false, error: "parcelamento inválido" };
+  if (!Number.isInteger(installments) || installments < 1 || installments > maxInstallments) return { ok: false, error: "parcelamento inválido" };
 
   // Parcelar no cartão custa o acréscimo do Asaas: o total é o preço base mais ele, dividido em N cobranças. À vista não tem acréscimo.
   // O acréscimo equaliza o líquido já descontada a margem da plataforma, que vem da configuração (marginBp e marginFixedCents).
@@ -97,10 +119,11 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
         complement: "",
         notes: "Cadastrado pelo link de produto.",
       }));
+    if (coupon) await tx.update(catalogCoupons).set({ usedCount: sql`${catalogCoupons.usedCount} + 1` }).where(eq(catalogCoupons.id, coupon.id));
     return createSale(tx, org.id, {
       clientId,
       soldOn: today,
-      discountCents: cents(0),
+      discountCents: cents(discount), offerId: offerRow?.id ?? "", couponCode: code, utm: JSON.stringify(sanitizeUtm(input.utm)),
       notes: "",
       mode: installments > 1 ? "parcelado" : "avista",
       entryCents: cents(0),
@@ -114,8 +137,8 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
       makeContract: false,
       source: "link",
       items: [
-        { catalogItemId: product.id, description: product.name, kind: product.kind === "servico" ? "servico" : "produto", quantity: 1, unitCents: cents(product.priceCents) },
-        ...(bump ? [{ catalogItemId: bump.id, description: bump.name, kind: bump.kind === "servico" ? "servico" as const : "produto" as const, quantity: 1, unitCents: cents(bump.priceCents) }] : []),
+        { catalogItemId: product.id, description: offerRow ? `${product.name} — ${offerRow.name}` : product.name, kind: product.kind === "servico" ? "servico" : "produto", quantity: 1, unitCents: cents(priceCents) },
+        ...bumps.map(b=>({ catalogItemId: b.id, description: b.name, kind: b.kind === "servico" ? "servico" as const : "produto" as const, quantity: 1, unitCents: cents(b.priceCents) })),
       ],
     });
   });
