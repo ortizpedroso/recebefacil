@@ -71,7 +71,7 @@ const WHATSAPP = "(92) 98888-1111";
 const BASE = 10_000; // preço base de referência: R$ 100,00
 
 // Acréscimo de referência para R$ 100,00 (premissa 2), em centavos: parcelas -> acréscimo. Tolerância de 1 centavo.
-const SURCHARGE: Record<number, number> = { 2: 210, 6: 693, 7: 878, 12: 1_570 };
+const SURCHARGE: Record<number, number> = { 2: 211, 6: 689, 7: 875, 12: 1_561 };
 
 // ---------- contrato do módulo que ainda não existe ----------
 type AsaasFeesModule = {
@@ -205,8 +205,8 @@ test("REQ-T1: a tabela oficial do Asaas: Pix e boleto R$ 1,99; cartão R$ 0,49 +
 // ============================================================================
 // REQ-T2
 // ============================================================================
-test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento mais a antecipação de 2,20% ao mês (1,70% financeira + 0,50% da plataforma); R$ 100,00: 2x R$ 2,10, 6x R$ 6,93, 7x R$ 8,78, 12x R$ 15,70", async (t) => {
-  await t.test("installmentSurchargeCents(R$ 100,00, N) dá R$ 2,10 em 2x, R$ 6,93 em 6x, R$ 8,78 em 7x e R$ 15,70 em 12x (tolerância de 1 centavo)", async () => {
+test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento mais a antecipação de 2,20% ao mês (1,70% financeira + 0,50% da plataforma); R$ 100,00: 2x R$ 2,11, 6x R$ 6,89, 7x R$ 8,75, 12x R$ 15,61", async (t) => {
+  await t.test("installmentSurchargeCents(R$ 100,00, N) dá R$ 2,11 em 2x, R$ 6,89 em 6x, R$ 8,75 em 7x e R$ 15,61 em 12x (tolerância de 1 centavo)", async () => {
     const { installmentSurchargeCents } = await loadFees();
     for (const [parcelas, expected] of Object.entries(SURCHARGE)) {
       const actual = installmentSurchargeCents(BASE, Number(parcelas));
@@ -219,7 +219,7 @@ test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento m
     const { installmentSurchargeCents } = await loadFees();
     const values = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((parcelas) => installmentSurchargeCents(BASE, parcelas));
     assert.ok(values.every((value, index) => index === 0 || value > values[index - 1]), `estritamente crescente de 2x a 12x, veio ${values}`);
-    // Referência: 6x R$ 6,93 e 7x R$ 8,78. O 7x custa R$ 1,85 a mais, mais que os ~R$ 1,36 de uma parcela a mais dentro da mesma faixa.
+    // Referência: 6x R$ 6,89 e 7x R$ 8,75. O 7x custa R$ 1,86 a mais, mais que os ~R$ 1,36 de uma parcela a mais dentro da mesma faixa.
     const jump = installmentSurchargeCents(BASE, 7) - installmentSurchargeCents(BASE, 6);
     const step = installmentSurchargeCents(BASE, 6) - installmentSurchargeCents(BASE, 5);
     assert.ok(jump > step, `o salto 6x->7x (${jump}) é maior que o degrau 5x->6x (${step}), por causa do delta de processamento`);

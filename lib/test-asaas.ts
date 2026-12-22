@@ -323,7 +323,7 @@ export const VALID_CPF = "390.533.447-05";
 
 // Devolve o token do webhook, que só existe em texto puro neste momento.
 export async function configurePlatform(db: DB): Promise<string> {
-  await savePlatformSettings(db, { environment: "sandbox", apiKey: "test-key", webhookToken: null, feeBp: 150, marginBp: 100, marginFixedCents: 50, planGestaoCents: 4990, planIntegradoCents: 3990 }, "teste");
+  await savePlatformSettings(db, { environment: "sandbox", apiKey: "test-key", webhookToken: null, feeBp: 150, marginBp: 150, marginFixedCents: 100, planGestaoCents: 4990, planIntegradoCents: 3990 }, "teste");
   const token = await generateWebhookToken(db, "teste");
   await db.update(platformSettings).set({ asaasWalletId: PLATFORM_WALLET, asaasAccountName: "Plataforma" }).where(eq(platformSettings.id, "default"));
   return token;
