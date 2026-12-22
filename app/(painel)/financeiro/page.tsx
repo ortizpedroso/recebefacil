@@ -4,7 +4,7 @@ import { Card, Empty, Table, Title, buttonClass, money, secondaryButtonClass } f
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { PRICE_TABLE } from "@/lib/fees";
 import { listFinancialEntries } from "@/lib/financial-ledger";
-import { panelSummary, statementLines } from "@/lib/financial-panel";
+import { monthlyMinimumState, panelSummary, statementLines } from "@/lib/financial-panel";
 import { loadPlatformSettings } from "@/lib/platform-settings";
 import { activeCourtesy } from "@/lib/promotions";
 import { requireSession } from "@/lib/session";
@@ -26,6 +26,7 @@ export default async function FinanceiroPage() {
     activeCourtesy(db, org.id, today).then(Boolean),
   ]);
   const summary = panelSummary(entries, today);
+  const monthlyMinimum = monthlyMinimumState(entries, org.createdAt, today);
   const lines = statementLines(entries, today).slice(0, 100);
   const marginBp = courtesy ? 0 : settings.marginBp;
   const marginFixedCents = courtesy ? 0 : settings.marginFixedCents;
@@ -50,6 +51,16 @@ export default async function FinanceiroPage() {
           </div>
         ))}
       </div>
+
+      <Card className="space-y-2">
+        <h2 className="font-bold text-slate-900">Mínimo mensal abatível</h2>
+        <p className="text-sm text-slate-600">
+          {monthlyMinimum.inFreePeriod
+            ? `Você está nos primeiros ${PRICE_TABLE.platform.monthlyMinimumFreeDays} dias grátis, até ${formatDateBR(monthlyMinimum.freeUntilOn)}.`
+            : `Mínimo de ${money(monthlyMinimum.minimumCents)} neste mês. Taxas da plataforma já abatidas: ${money(monthlyMinimum.platformFeesThisMonthCents)}. ${monthlyMinimum.remainingCents > 0 ? `Faltam ${money(monthlyMinimum.remainingCents)} em taxas para zerar o mínimo.` : "Mínimo já coberto pelas suas vendas."}`}
+        </p>
+        <p className="text-[13px] text-slate-500">Quem vende o suficiente não paga nada a mais: o mínimo só completa a diferença.</p>
+      </Card>
 
       <Card className="space-y-3">
         <div>

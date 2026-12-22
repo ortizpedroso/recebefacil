@@ -12,8 +12,8 @@ export function couponDiscountCents(coupon: CouponRule, subtotalCents: number, t
   if (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) return null;
   if (subtotalCents <= 0) return null;
   const raw = coupon.kind === "percentual" ? Math.floor((subtotalCents * coupon.value) / 100) : coupon.value;
-  // Cupom nunca zera nem negativa a venda: sobra pelo menos R$ 1,00.
-  const discount = Math.min(raw, subtotalCents - 100);
+  // Cupom nunca derruba a venda abaixo da venda mínima de R$ 19,90.
+  const discount = Math.min(raw, subtotalCents - 1990);
   return discount > 0 ? discount : null;
 }
 

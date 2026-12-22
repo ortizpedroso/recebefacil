@@ -381,8 +381,8 @@ create table if not exists platform_settings (
   updated_by text not null default ''
 );
 insert into platform_settings (id) values ('default') on conflict (id) do nothing;
-alter table platform_settings add column if not exists margin_bp integer not null default 100 check (margin_bp between 0 and 1000);
-alter table platform_settings add column if not exists margin_fixed_cents integer not null default 50 check (margin_fixed_cents between 0 and 1000);
+alter table platform_settings add column if not exists margin_bp integer not null default 150 check (margin_bp between 0 and 1000);
+alter table platform_settings add column if not exists margin_fixed_cents integer not null default 100 check (margin_fixed_cents between 0 and 1000);
 create table if not exists asaas_webhook_events (
   id text primary key,
   event text not null,
@@ -778,4 +778,8 @@ export const MIGRATION_STATEMENTS = [
   "alter table sales add column if not exists parent_sale_id text not null default ''",
   `create table if not exists member_contents (id text primary key, organization_id text not null, catalog_item_id text not null, title text not null, url text not null default '', text text not null default '', sort_order integer not null default 0, active boolean not null default true, created_at text not null)`,
   "create index if not exists member_contents_item on member_contents (organization_id, catalog_item_id, sort_order)",
+  // Tabela de preço 2026-12-22: aplica a nova margem uma única vez, sem tocar vendas históricas
+  // nem sobrescrever ajuste posterior do dono a cada inicialização.
+  "alter table platform_settings add column if not exists price_table_applied_version text not null default ''",
+  "update platform_settings set margin_bp = 150, margin_fixed_cents = 100, price_table_applied_version = '2026-12-22' where price_table_applied_version <> '2026-12-22'",
 ];

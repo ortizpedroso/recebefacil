@@ -513,8 +513,9 @@ export const platformSettings = pgTable("platform_settings", {
   asaasWebhookTokenHint: text("asaas_webhook_token_hint").notNull().default(""),
   platformFeeBp: integer("platform_fee_bp").notNull().default(150),
   // Margem da plataforma sobre as taxas do Asaas: pontos-base onde o Asaas cobra percentual (cartão) e centavos onde cobra valor fixo.
-  marginBp: integer("margin_bp").notNull().default(100),
-  marginFixedCents: integer("margin_fixed_cents").notNull().default(50),
+  marginBp: integer("margin_bp").notNull().default(150),
+  marginFixedCents: integer("margin_fixed_cents").notNull().default(100),
+  priceTableAppliedVersion: text("price_table_applied_version").notNull().default(""),
   planGestaoCents: integer("plan_gestao_cents").notNull().default(4990),
   planIntegradoCents: integer("plan_integrado_cents").notNull().default(3990),
   // WhatsApp Cloud API da Meta (régua de cobrança). Token, segredo do app e token de verificação ficam cifrados.

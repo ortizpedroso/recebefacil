@@ -93,7 +93,7 @@ test("cortesia não paga margem: no mesmo Pix de R$ 100, o lojista recebe R$ 0,5
   const withMargin = await splitOf(paying.chargeId);
   const withoutMargin = await splitOf(courtesy.chargeId);
   assert.equal(withoutMargin, 10_000 - 199, "só a taxa do Asaas sai");
-  assert.equal(withoutMargin - withMargin, 50);
+  assert.equal(withoutMargin - withMargin, 100);
 });
 
 test("campanha: quem contrata no período paga com desconto nas mensalidades escolhidas e depois o preço cheio", async () => {

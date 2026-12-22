@@ -6,7 +6,7 @@ const base = { kind: "percentual", value: 10, validFrom: "", validUntil: "2026-1
 test("cupom percentual e fixo recalculados no servidor, sem zerar a venda", () => {
   assert.equal(couponDiscountCents(base, 10000, "2026-12-22"), 1000);
   assert.equal(couponDiscountCents({ ...base, kind: "fixo", value: 500 }, 10000, "2026-12-22"), 500);
-  assert.equal(couponDiscountCents({ ...base, value: 100 }, 10000, "2026-12-22"), 9900);
+  assert.equal(couponDiscountCents({ ...base, value: 100 }, 10000, "2026-12-22"), 8010, "cupom para na venda mínima de R$ 19,90");
 });
 test("cupom vencido, esgotado ou inativo é recusado", () => {
   assert.equal(couponDiscountCents(base, 10000, "2027-01-01"), null);

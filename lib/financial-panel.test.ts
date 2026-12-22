@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { panelSummary, statementLines } from "./financial-panel";
+import { monthlyMinimumState, panelSummary, statementLines } from "./financial-panel";
 import type { FinancialEntry } from "./financial-ledger";
 
 const entry = (partial: Partial<FinancialEntry>): FinancialEntry => ({
@@ -39,4 +39,15 @@ test("extrato ordena do mais recente e marca liberado x a liberar com taxas soma
   assert.equal(lines[0].released, false);
   assert.equal(lines[1].released, true);
   assert.equal(lines[0].feesCents, 249);
+});
+
+test("mínimo mensal é abatido das taxas do mês e os primeiros 30 dias são grátis", () => {
+  const entries = [entry({ platformFeeCents: 1000, occurredOn: "2026-12-10" }), entry({ id: "x", platformFeeCents: -200, occurredOn: "2026-12-11" }), entry({ id: "y", platformFeeCents: 5000, occurredOn: "2026-11-30" })];
+  assert.deepEqual(monthlyMinimumState(entries, "2026-11-01T00:00:00Z", "2026-12-22"), {
+    minimumCents: 2990, platformFeesThisMonthCents: 800, remainingCents: 2190, freeUntilOn: "2026-12-01", inFreePeriod: false,
+  });
+  const free = monthlyMinimumState([], "2026-12-10T00:00:00Z", "2026-12-22");
+  assert.equal(free.inFreePeriod, true);
+  assert.equal(free.remainingCents, 0);
+  assert.equal(monthlyMinimumState([entry({ platformFeeCents: 4000, occurredOn: "2026-12-02" })], "2026-01-01T00:00:00Z", "2026-12-22").remainingCents, 0);
 });

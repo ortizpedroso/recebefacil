@@ -1,4 +1,5 @@
 import { shiftDays } from "./dates";
+import { MONTHLY_MINIMUM_CENTS, MONTHLY_MINIMUM_FREE_DAYS } from "./fees";
 import type { FinancialEntry } from "./financial-ledger";
 
 // Painel financeiro (spec v2, fase 3): os três números do modo Simples e a previsão saem só do
@@ -45,4 +46,30 @@ export function statementLines(entries: FinancialEntry[], today: string) {
     released: entry.availableOn <= today,
     feesCents: entry.processorFeeCents + entry.platformFeeCents,
   }));
+}
+
+
+// Mínimo mensal abatível (decisão de 22/12/2026): R$ 29,90 por lojista ativo, 100% abatido das
+// taxas da plataforma do mês; primeiros 30 dias grátis. Aqui é cálculo e estado transparente —
+// nenhuma cobrança é inventada nesta fatia.
+export type MonthlyMinimumState = {
+  minimumCents: number;
+  platformFeesThisMonthCents: number;
+  remainingCents: number;
+  freeUntilOn: string;
+  inFreePeriod: boolean;
+};
+
+export function monthlyMinimumState(entries: Pick<FinancialEntry, "platformFeeCents" | "occurredOn">[], orgCreatedAt: string, today: string): MonthlyMinimumState {
+  const month = today.slice(0, 7);
+  const platformFeesThisMonthCents = Math.max(0, entries.filter((e) => e.occurredOn.startsWith(month)).reduce((s, e) => s + e.platformFeeCents, 0));
+  const freeUntilOn = shiftDays(orgCreatedAt.slice(0, 10), MONTHLY_MINIMUM_FREE_DAYS);
+  const inFreePeriod = today < freeUntilOn;
+  return {
+    minimumCents: MONTHLY_MINIMUM_CENTS,
+    platformFeesThisMonthCents,
+    remainingCents: inFreePeriod ? 0 : Math.max(0, MONTHLY_MINIMUM_CENTS - platformFeesThisMonthCents),
+    freeUntilOn,
+    inFreePeriod,
+  };
 }

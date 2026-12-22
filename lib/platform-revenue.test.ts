@@ -59,7 +59,7 @@ test("cobrança paga anota a margem com os valores do Asaas: taxa, repasse ao lo
     { kind: entry.kind, reversal: entry.reversal, organizationId: entry.organizationId, occurredOn: entry.occurredOn, gross: entry.grossCents, fee: entry.asaasFeeCents, merchant: entry.merchantCents, platform: entry.platformCents },
     { kind: "margem", reversal: false, organizationId: org, occurredOn: "2026-11-17", gross: 10_000, fee: 199, merchant: repasse, platform: 9801 - repasse },
   );
-  assert.equal(entry.platformCents, 50, "Pix de R$ 100: fica a margem fixa de R$ 0,50");
+  assert.equal(entry.platformCents, 100, "Pix de R$ 100: fica a margem fixa de R$ 1,00");
 });
 
 test("webhook repetido ou PAYMENT_CONFIRMED depois do RECEIVED não duplica a entrada", async () => {

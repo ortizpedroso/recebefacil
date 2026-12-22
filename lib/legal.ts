@@ -9,7 +9,7 @@ import { CONTACT_EMAIL as CONTACT } from "@/lib/contact";
 export const TERMS: LegalDocument = {
   title: "Termos de uso",
   hint: "As regras para usar o RecebeFácil.",
-  updatedOn: "18/11/2026",
+  updatedOn: "22/12/2026",
   sections: [
     {
       title: "1. Aceitação",
@@ -40,14 +40,14 @@ export const TERMS: LegalDocument = {
       paragraphs: [
         "O RecebeFácil organiza clientes, produtos, vendas à vista, parceladas e por mensalidade, contratos, recibos e a lista do que falta receber. O plano Gestão serve para quem recebe por conta própria e marca o recebimento à mão.",
         "No plano Integrado, o cliente final paga por Pix, boleto ou cartão pelo Asaas e a baixa é automática. O dinheiro cai na subconta do lojista. A plataforma não guarda saldo, não é banco e não é instituição de pagamento.",
-        "A nota emitida na plataforma é um documento interno do lojista e não é transmitida à Secretaria da Fazenda nesta versão.",
+        "A nota fiscal dos produtos ou serviços vendidos é emitida em nome do lojista para o comprador dele. O lojista pode ativar a emissão automática pela plataforma, com o custo de emissão informado antes da ativação, se houver, ou emitir pelo próprio sistema. A responsabilidade pela nota da venda é do lojista.",
       ],
     },
     {
       title: "5. Planos, taxas e pagamentos",
       paragraphs: [
         "O lojista paga a mensalidade do plano escolhido, cobrada pelo Asaas. Os primeiros 14 dias são grátis. Sem pagamento, a criação de vendas novas fica bloqueada, mas o acesso ao que já foi registrado continua.",
-        "Quem recebe pela plataforma paga as taxas do Asaas de cada cobrança, saque e antecipação, mais a taxa da plataforma sobre cada pagamento recebido. Todas as taxas aparecem na aba Saque e taxas antes de qualquer cobrança.",
+        "Quem recebe pela plataforma paga as taxas de processamento de cada cobrança, saque e antecipação, mais a taxa da plataforma sobre cada pagamento recebido, conforme a tabela de preço vigente publicada na página de transparência. A venda mínima é de R$ 19,90 e a parcela mínima é de R$ 10,00. Há mínimo mensal de R$ 29,90 por lojista ativo, 100% abatível das taxas do mês, com os primeiros 30 dias grátis.",
         "A abertura da subconta e cada saque dependem da análise e das regras do Asaas, que podem pedir documentos ou recusar a conta.",
       ],
     },

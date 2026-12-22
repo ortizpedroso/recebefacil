@@ -30,14 +30,14 @@ async function freshDb() {
   return db;
 }
 
-const base: PlatformSettingsInput = { environment: "sandbox", apiKey: "test-key-1234", webhookToken: null, feeBp: 150, marginBp: 100, marginFixedCents: 50, planGestaoCents: 4990, planIntegradoCents: 3990 };
+const base: PlatformSettingsInput = { environment: "sandbox", apiKey: "test-key-1234", webhookToken: null, feeBp: 150, marginBp: 150, marginFixedCents: 100, planGestaoCents: 4990, planIntegradoCents: 3990 };
 
-test("a plataforma nasce com taxa de 1,5%, margem de 1 ponto + R$ 0,50 e os planos de R$ 49,90 e R$ 39,90, sem nada configurado", async () => {
+test("a plataforma nasce com taxa de 1,5%, margem de 1,5 ponto + R$ 1,00 e os planos de R$ 49,90 e R$ 39,90, sem nada configurado", async () => {
   const db = await freshDb();
   const view = platformSettingsView(await loadPlatformSettings(db));
   assert.equal(view.feeBp, 150);
-  assert.equal(view.marginBp, 100);
-  assert.equal(view.marginFixedCents, 50);
+  assert.equal(view.marginBp, 150);
+  assert.equal(view.marginFixedCents, 100);
   assert.equal(view.planGestaoCents, 4990);
   assert.equal(view.planIntegradoCents, 3990);
   assert.equal(view.environment, "sandbox");
@@ -102,8 +102,9 @@ function platformSettingsRow() {
     asaasWebhookTokenEnc: "",
     asaasWebhookTokenHint: "",
     platformFeeBp: 150,
-    marginBp: 100,
-    marginFixedCents: 50,
+    marginBp: 150,
+    marginFixedCents: 100,
+    priceTableAppliedVersion: "2026-12-22",
     planGestaoCents: 4990,
     planIntegradoCents: 3990,
     whatsappAccessTokenEnc: "",
@@ -199,9 +200,9 @@ test("mudar de ambiente solta o que o ambiente anterior conhecia e preserva o qu
 });
 
 test("o formulário converte percentual e reais, e recusa o que não faz sentido", () => {
-  const ok = parsePlatformForm({ environment: "producao", apiKey: "", webhookToken: "", fee: "1,5", marginPercent: "1", marginFixed: "0,50", planGestao: "49,90", planIntegrado: "39,90" });
-  assert.deepEqual(ok, { environment: "producao", apiKey: null, webhookToken: null, feeBp: 150, marginBp: 100, marginFixedCents: 50, planGestaoCents: 4990, planIntegradoCents: 3990 });
-  const form = { environment: "sandbox", apiKey: "", webhookToken: "", fee: "1,5", marginPercent: "1", marginFixed: "0,50", planGestao: "49,90", planIntegrado: "39,90" };
+  const ok = parsePlatformForm({ environment: "producao", apiKey: "", webhookToken: "", fee: "1,5", marginPercent: "1,5", marginFixed: "1,00", planGestao: "49,90", planIntegrado: "39,90" });
+  assert.deepEqual(ok, { environment: "producao", apiKey: null, webhookToken: null, feeBp: 150, marginBp: 150, marginFixedCents: 100, planGestaoCents: 4990, planIntegradoCents: 3990 });
+  const form = { environment: "sandbox", apiKey: "", webhookToken: "", fee: "1,5", marginPercent: "1,5", marginFixed: "1,00", planGestao: "49,90", planIntegrado: "39,90" };
   assert.deepEqual(
     (({ marginBp, marginFixedCents }) => ({ marginBp, marginFixedCents }))(parsePlatformForm({ ...form, marginPercent: "2,5", marginFixed: "1,25" })),
     { marginBp: 250, marginFixedCents: 125 },

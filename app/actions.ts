@@ -35,6 +35,7 @@ import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, memberContents, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
 import { validPixelId, validWebhookUrl } from "../lib/catalog-fatia2";
+import { saleMinimumError } from "../lib/fees";
 import { encryptSecret } from "../lib/crypto";
 import type { FollowupStage } from "../lib/quote";
 import { markReminderSent, STAGES, unmarkReminderSent } from "../lib/reminder";
@@ -138,6 +139,8 @@ export async function saveCatalogAction(formData: FormData) {
   try {
     const { db, org } = await allow("catalogo.gravar");
     const priceCents = priceOf(parsed.data.price);
+    const minimumError = saleMinimumError(priceCents);
+    if (minimumError) throw new DomainError(minimumError);
     const file = formData.get("photo");
     // A foto é conferida antes de gravar o item, para uma foto ruim não deixar um item pela metade.
     const photo = file instanceof File && file.size > 0 ? parsePhoto(new Uint8Array(await file.arrayBuffer())) : null;
@@ -160,6 +163,7 @@ export async function saveCatalogAction(formData: FormData) {
       for (const [i, bumpId] of [...new Set(bumpIds)].entries()) if (bumpId !== itemId) await db.insert(catalogBumps).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, bumpItemId: bumpId, sortOrder: i }).onConflictDoNothing();
     }
     const offerName = String(formData.get("offerName") ?? "").trim(); const offerPrice = String(formData.get("offerPrice") ?? "").trim();
+    if (offerName && offerPrice && saleMinimumError(priceOf(offerPrice))) throw new DomainError("A oferta precisa respeitar a venda mínima de R$ 19,90.");
     if (offerName && offerPrice) await db.insert(catalogOffers).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, name: offerName.slice(0,80), priceCents: priceOf(offerPrice), anchorPriceCents: null, maxInstallments: maxInstallments ?? 1, active: true, createdAt: new Date().toISOString() });
     const couponCode = String(formData.get("couponCode") ?? "").trim().toUpperCase(); const couponValue = Number(formData.get("couponValue") ?? 0);
     if (couponCode && couponValue > 0) {

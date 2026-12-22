@@ -76,11 +76,11 @@ const WHATSAPP = "(92) 98888-1111";
 
 // SPEC ATUALIZADA (taxas do Asaas): quem parcela o cartão paga o acréscimo de installmentSurchargeCents. O total da venda parcelada deixa de ser
 // o preço base e passa a ser base + acréscimo; o Pix e o 1x continuam no preço base.
-// O acréscimo equaliza o líquido INCLUINDO a margem da plataforma (default 100 bp + R$ 0,50). Valores escritos à mão a partir da regra, não lidos do código:
+// O acréscimo equaliza o líquido INCLUINDO a margem da plataforma (default 150 bp + R$ 1,00). Valores escritos à mão a partir da regra, não lidos do código:
 // preço base (centavos) -> parcelas -> acréscimo (centavos). Sem a margem seriam R$ 100,00: 3x R$ 2,74; R$ 120,00: 3x R$ 3,29 e 12x R$ 14,55.
 const SURCHARGE: Record<number, Record<number, number>> = {
   10_000: { 3: 327 }, // R$ 100,00 em 3x: R$ 3,27
-  12_000: { 2: 255, 3: 394, 12: 1_887 }, // R$ 120,00: 2x R$ 2,55; 3x R$ 3,94; 12x R$ 18,87
+  12_000: { 2: 254, 3: 392, 12: 1_879 }, // R$ 120,00: 2x R$ 2,54; 3x R$ 3,92; 12x R$ 18,79
 };
 const surchargeOf = (base: number, count: number): number => (count === 1 ? 0 : (SURCHARGE[base]?.[count] ?? assert.fail(`sem valor de referência para R$ ${base / 100} em ${count}x`)));
 const totalWith = (base: number, count: number) => base + surchargeOf(base, count);

@@ -51,26 +51,26 @@ test("recebimento pelo processador lança bruto, taxas, líquido e data; estorno
   const [entry] = entries;
   assert.equal(entry.kind, "recebimento");
   assert.equal(entry.grossCents, 29_700);
-  assert.equal(entry.netCents, 28_416);
+  assert.equal(entry.netCents, 28_217);
   assert.equal(entry.grossCents - entry.processorFeeCents - entry.platformFeeCents, entry.netCents);
   assert.equal(entry.availableOn, "2027-01-21");
-  assert.equal(entry.priceTableVersion, "2026-12-20");
+  assert.equal(entry.priceTableVersion, "2026-12-22");
 
   const forecast = await receivablesForecast(db, org, "2026-12-20");
   assert.equal(forecast.availableNowCents, 0);
   assert.equal(forecast.next30Cents, 0);
-  assert.equal(forecast.next60Cents, 28_416);
-  assert.deepEqual(forecast.byDate, [{ availableOn: "2027-01-21", netCents: 28_416 }]);
+  assert.equal(forecast.next60Cents, 28_217);
+  assert.deepEqual(forecast.byDate, [{ availableOn: "2027-01-21", netCents: 28_217 }]);
 
   await reverseCharge(db, org, charge.id);
   const after = await listFinancialEntries(db, org);
   assert.equal(after.length, 2);
   const reversal = after.find((row) => row.kind === "estorno");
   assert.ok(reversal);
-  assert.equal(reversal.netCents, -28_416);
+  assert.equal(reversal.netCents, -28_217);
   assert.equal(reversal.reversesEntryId, entry.id);
   // Original intacto: correção é lançamento novo, nunca edição.
-  assert.equal(after.find((row) => row.id === entry.id)?.netCents, 28_416);
+  assert.equal(after.find((row) => row.id === entry.id)?.netCents, 28_217);
   const settled = await receivablesForecast(db, org, "2027-02-01");
   assert.equal(settled.availableNowCents, 0);
 });
