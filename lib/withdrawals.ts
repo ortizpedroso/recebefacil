@@ -6,7 +6,9 @@ import { DomainError } from "./errors";
 import { withdrawalFeeCents } from "./fees";
 import { cents, type Cents } from "./money";
 import type { PlatformSettingsRow } from "./platform-settings";
+import { assertCanWithdraw } from "./risk";
 import { organizations, withdrawals, type WithdrawalStatus } from "./schema";
+import { todayIn } from "./dates";
 import { subaccountClient } from "./subaccount";
 
 type Org = typeof organizations.$inferSelect;
@@ -108,6 +110,8 @@ export async function requestWithdrawal(
   const client = subaccountClient(org, settings, fetchImpl);
   if (!client) throw new DomainError("Abra sua conta de recebimento para sacar.");
   if (org.asaasAccountStatus !== "aprovada") throw new DomainError("O saque fica liberado quando o Asaas aprovar sua conta.");
+  // Travas de risco: dívida de estorno, limite de exposição e retenção declarada.
+  await assertCanWithdraw(db, org, input.amountCents, todayIn(org.timezone, now));
   if (input.amountCents <= 0) throw new DomainError("Informe o valor do saque.");
   const pix = inferPixKeyType(input.pixKey);
   const fee = withdrawalFeeCents(await countThisMonth(db, org.id, now));

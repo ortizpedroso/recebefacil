@@ -8,6 +8,8 @@ import { panelSummary, statementLines } from "@/lib/financial-panel";
 import { loadPlatformSettings } from "@/lib/platform-settings";
 import { activeCourtesy } from "@/lib/promotions";
 import { requireSession } from "@/lib/session";
+import { assessRisk, RISK_RULES } from "@/lib/risk";
+import { DefenseButton } from "@/components/defense-button";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ export default async function FinanceiroPage() {
   const session = await requireSession();
   const { db, org } = session;
   const today = todayIn(org.timezone);
+  const risk = await assessRisk(db, org, today);
   const [entries, settings, courtesy] = await Promise.all([
     listFinancialEntries(db, org.id, 500),
     loadPlatformSettings(db),
@@ -124,6 +127,62 @@ export default async function FinanceiroPage() {
             </tbody>
           </Table>
         )}
+      </Card>
+
+
+      <Card className="space-y-3">
+        <div>
+          <h2 className="font-bold text-slate-900">Risco, retenção e disputas</h2>
+          <p className="text-sm text-slate-500">
+            Sem reserva escondida: lojista estabelecido retém zero. Conta nova retém 10% do cartão por até {RISK_RULES.retentionDays} dias, declarado por venda com motivo e data.
+            O fundo de garantia sai da nossa margem (20% do markup + margem de antecipação), nunca do seu dinheiro.
+          </p>
+        </div>
+        {risk.cardPaused ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{risk.cardPauseReason}</p> : null}
+        {risk.debtCents > 0 ? (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Saldo negativo de estorno: {money(risk.debtCents)} a compensar. As próximas vendas abatem a dívida e o saque libera ao quitar.
+          </p>
+        ) : null}
+        {!risk.kycApproved ? <p className="text-sm text-slate-600">Cadastro em análise: você já recebe, mas o saque libera quando a análise aprovar.</p> : null}
+        <p className="text-sm tabular-nums text-slate-600">
+          Retido declarado agora: <strong>{money(risk.heldCents)}</strong> · Exposição na janela de contestação: {money(risk.exposureCents)} de {money(risk.exposureLimitCents)}
+        </p>
+        {risk.retentions.length > 0 ? (
+          <Table label="Retenções declaradas">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="px-3 py-2 font-semibold">Motivo</th><th className="px-3 py-2 text-right font-semibold">Valor</th><th className="px-3 py-2 font-semibold">Libera em</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {risk.retentions.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-3 py-2 text-slate-700">{row.reason}<span className="block text-xs text-slate-500">{row.rule}</span></td>
+                  <td className="px-3 py-2 text-right font-medium tabular-nums text-slate-900">{money(row.amountCents)}</td>
+                  <td className="px-3 py-2 tabular-nums text-slate-700">{formatDateBR(row.releaseOn)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <Empty>Nenhuma retenção ativa. {risk.newAccount ? "Conta nova: vendas de cartão retêm 10% declarados por até 30 dias." : "Conta estabelecida: retenção zero."}</Empty>
+        )}
+        {risk.disputes.length > 0 ? (
+          <Table label="Disputas de cartão">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="px-3 py-2 font-semibold">Chargeback</th><th className="px-3 py-2 text-right font-semibold">Valor</th><th className="px-3 py-2 font-semibold">Prazo de defesa</th><th className="px-3 py-2 font-semibold">Ação</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {risk.disputes.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-3 py-2 text-slate-700">Aberto em {formatDateBR(row.openedOn)} · {row.status === "aberta" ? "aguardando defesa" : row.status === "defesa_enviada" ? "defesa enviada" : row.status}</td>
+                  <td className="px-3 py-2 text-right font-medium tabular-nums text-slate-900">{money(row.amountCents)}</td>
+                  <td className="px-3 py-2 tabular-nums text-slate-700">{formatDateBR(row.deadlineOn)}</td>
+                  <td className="px-3 py-2">{row.status === "aberta" ? <DefenseButton disputeId={row.id} /> : <span className="text-sm text-slate-500">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : null}
       </Card>
 
       <Card className="space-y-3" >

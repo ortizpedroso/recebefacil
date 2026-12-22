@@ -16,6 +16,7 @@ import { maskDocument } from "./masks";
 import { cents } from "./money";
 import { isIntegrated, loadPlatformSettings, platformClientFor, type PlatformSettingsRow } from "./platform-settings";
 import { activeCourtesy } from "./promotions";
+import { assertCardAllowed } from "./risk";
 import { charges, clients, organizations, sales } from "./schema";
 import { isOpen } from "./status";
 
@@ -172,6 +173,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
   if (charge.status === "cancelada") throw new DomainError("Esta cobrança foi cancelada. Não é preciso pagar.");
   if (org.asaasWalletId.toLowerCase() === settings.asaasWalletId.toLowerCase()) throw new DomainError("A conta Asaas desta empresa é a mesma da plataforma. Conecte outra conta em Recebimentos.");
 
+  if (input.method === "cartao") await assertCardAllowed(db, org, todayIn(org.timezone, now));
   const document = await payerDocument(db, client, input.document);
   const asaas = platformClientFor(settings, deps.fetch);
   const today = todayIn(org.timezone, now);
