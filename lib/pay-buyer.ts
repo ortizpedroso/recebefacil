@@ -62,7 +62,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   const configured = new Set((await db.select().from(catalogBumps).where(and(eq(catalogBumps.organizationId, org.id), eq(catalogBumps.catalogItemId, product.id)))).map(r=>r.bumpItemId));
   if (product.bumpItemId) configured.add(product.bumpItemId);
   const wanted = [...new Set([...(input.bumpIds ?? []), ...(input.bump && product.bumpItemId ? [product.bumpItemId] : [])])];
-  const bumps = [];
+  const bumps: NonNullable<Awaited<ReturnType<typeof findLinkProduct>>>[] = [];
   for (const id of wanted) {
     if (!configured.has(id) || id === product.id) return { ok: false, error: "item extra indisponível" };
     const b = await findLinkProduct(db, id, org.id);
@@ -71,7 +71,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
     bumps.push(b);
   }
   const subtotal = priceCents + bumps.reduce((sum,b)=>sum+b.priceCents,0);
-  let discount = 0; let coupon = null;
+  let discount = 0; let coupon: typeof catalogCoupons.$inferSelect | null = null;
   const code = (input.couponCode ?? "").trim().toUpperCase();
   if (code) {
     [coupon] = await db.select().from(catalogCoupons).where(and(eq(catalogCoupons.organizationId, org.id), eq(catalogCoupons.catalogItemId, product.id), eq(catalogCoupons.code, code)));
