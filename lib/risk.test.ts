@@ -57,16 +57,16 @@ test("retenção declarada só para conta nova no cartão; estabelecido retém z
 });
 
 test("fundo recebe 20% do markup e a margem de antecipação inteira", async () => {
-  assert.equal(fundContributionCents(347), 69);
+  assert.equal(fundContributionCents(546), 109);
   const db = await testDatabase();
   const org = await addOrganization(db, "org-fundo");
   await orgRow(db, org, { createdAt: "2026-01-01T00:00:00.000Z", asaasAccountStatus: "aprovada" });
   await cardSale(db, org);
-  // Markup da venda de R$ 297 no cartão: 1% + R$ 0,50 = R$ 3,47; fundo fica com 20% = R$ 0,69.
-  assert.equal(await fundBalanceCents(db), 69);
+  // Markup da venda de R$ 297 no cartão: 1,5% + R$ 1,00 = R$ 5,46; fundo fica com 20% = R$ 1,09.
+  assert.equal(await fundBalanceCents(db), 109);
   await recordAnticipationFundContribution(db, org, { paymentId: "pay_ant", platformCents: 142, occurredOn: "2026-12-20" });
   await recordAnticipationFundContribution(db, org, { paymentId: "pay_ant", platformCents: 142, occurredOn: "2026-12-20" });
-  assert.equal(await fundBalanceCents(db), 211);
+  assert.equal(await fundBalanceCents(db), 251);
 });
 
 test("conta nova: retenção visível com data e expira sozinha", async () => {
