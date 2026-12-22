@@ -11,7 +11,7 @@ import { lateCharges } from "./late";
 import { cents, formatBRL } from "./money";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
-import { catalogBumps, catalogImages, catalogItems, catalogOffers, charges, clients, contracts, organizations, quotes, recurrences, saleItems } from "./schema";
+import { catalogBumps, catalogImages, catalogItems, catalogOffers, charges, clients, contracts, memberContents, organizations, quotes, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
 import { readShortCode, shortCode, type ShortTarget } from "./short-link";
 
@@ -40,6 +40,9 @@ export type PayPage = {
   items: { description: string; quantity: number; unitCents: number; photoId: string | null }[];
   // Entrega digital simples: só aparece depois do pagamento confirmado, nunca na cobrança aberta.
   delivery: { description: string; url: string; text: string; thankYouText: string; thankYouUrl: string }[];
+  members: { product: string; contents: { title: string; url: string; text: string }[] }[];
+  upsell: import("./post-purchase").PostPurchaseOffer | null;
+  downsell: import("./post-purchase").PostPurchaseOffer | null;
 };
 
 export function photoPath(photoId: string): string {
@@ -153,6 +156,7 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
 
   let items: PayPage["items"] = [];
   let delivery: PayPage["delivery"] = [];
+  let members: PayPage["members"] = [];
   if (charge.saleId) {
     const rows = await db.select().from(saleItems).where(and(eq(saleItems.organizationId, org.id), eq(saleItems.saleId, charge.saleId)));
     const photos = await db.select({ id: catalogImages.id, itemId: catalogImages.catalogItemId }).from(catalogImages).where(eq(catalogImages.organizationId, org.id));
@@ -161,6 +165,8 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
     if (state === "paid") {
       const catalog = await db.select().from(catalogItems).where(eq(catalogItems.organizationId, org.id));
       const byId = new Map(catalog.map((item) => [item.id, item]));
+      const { memberContentsForSale } = await import("./post-purchase");
+      members = await memberContentsForSale(db, org.id, charge.saleId);
       delivery = rows.flatMap((row) => {
         const item = row.catalogItemId ? byId.get(row.catalogItemId) : undefined;
         return item && (item.digitalDeliveryUrl || item.digitalDeliveryText || item.thankYouText || item.thankYouUrl) ? [{ description: row.description, url: item.digitalDeliveryUrl, text: item.digitalDeliveryText, thankYouText: item.thankYouText, thankYouUrl: item.thankYouUrl }] : [];
@@ -188,6 +194,9 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
     payMethods: payMethodsFor(isLink),
     items,
     delivery,
+    members,
+    upsell: state === "paid" ? await (await import("./post-purchase")).postPurchaseOffer(db, charge.id, "upsell") : null,
+    downsell: state === "paid" ? await (await import("./post-purchase")).postPurchaseOffer(db, charge.id, "downsell") : null,
   };
 }
 

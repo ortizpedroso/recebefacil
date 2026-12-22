@@ -773,4 +773,9 @@ export const MIGRATION_STATEMENTS = [
   "create unique index if not exists catalog_coupons_code on catalog_coupons (organization_id, catalog_item_id, code)",
   `create table if not exists catalog_bumps (id text primary key, organization_id text not null, catalog_item_id text not null, bump_item_id text not null, sort_order integer not null default 0)`,
   "create unique index if not exists catalog_bumps_pair on catalog_bumps (organization_id, catalog_item_id, bump_item_id)",
+  "alter table catalog_items add column if not exists upsell_item_id text not null default ''",
+  "alter table catalog_items add column if not exists downsell_item_id text not null default ''",
+  "alter table sales add column if not exists parent_sale_id text not null default ''",
+  `create table if not exists member_contents (id text primary key, organization_id text not null, catalog_item_id text not null, title text not null, url text not null default '', text text not null default '', sort_order integer not null default 0, active boolean not null default true, created_at text not null)`,
+  "create index if not exists member_contents_item on member_contents (organization_id, catalog_item_id, sort_order)",
 ];

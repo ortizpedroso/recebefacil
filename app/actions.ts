@@ -33,7 +33,7 @@ import { createPromotion, endPromotion, parsePromotionForm } from "../lib/promot
 import { catalogSchema, chargeSchema, clientSchema, dueSchema, paymentSchema, saleSchema, toClientInput } from "../lib/schemas";
 import type { z } from "zod";
 import type { DB } from "../lib/db";
-import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
+import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, memberContents, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
 import { validPixelId, validWebhookUrl } from "../lib/catalog-fatia2";
 import { encryptSecret } from "../lib/crypto";
 import type { FollowupStage } from "../lib/quote";
@@ -147,7 +147,7 @@ export async function saveCatalogAction(formData: FormData) {
     const maxInstallments = rawInstallments === null || rawInstallments === "" ? undefined : Number(rawInstallments);
     const rawAnchor = String(formData.get("anchorPrice") ?? "").trim();
     const rawGuarantee = String(formData.get("guaranteeDays") ?? "").trim();
-    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments, bumpItemId: String(formData.get("bumpItemId") ?? ""), digitalDeliveryUrl: String(formData.get("digitalDeliveryUrl") ?? ""), digitalDeliveryText: String(formData.get("digitalDeliveryText") ?? ""), format: String(formData.get("format") ?? ""), anchorPriceCents: rawAnchor ? priceOf(rawAnchor) : null, guaranteeDays: rawGuarantee === "" ? 7 : Number(rawGuarantee), thankYouText: String(formData.get("thankYouText") ?? ""), thankYouUrl: String(formData.get("thankYouUrl") ?? "") };
+    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments, bumpItemId: String(formData.get("bumpItemId") ?? ""), digitalDeliveryUrl: String(formData.get("digitalDeliveryUrl") ?? ""), digitalDeliveryText: String(formData.get("digitalDeliveryText") ?? ""), format: String(formData.get("format") ?? ""), anchorPriceCents: rawAnchor ? priceOf(rawAnchor) : null, guaranteeDays: rawGuarantee === "" ? 7 : Number(rawGuarantee), thankYouText: String(formData.get("thankYouText") ?? ""), thankYouUrl: String(formData.get("thankYouUrl") ?? ""), upsellItemId: String(formData.get("upsellItemId") ?? ""), downsellItemId: String(formData.get("downsellItemId") ?? "") };
     const existing = String(formData.get("id") || "");
     let itemId = existing;
     if (existing) await updateCatalog(db, org.id, existing, input);
@@ -171,6 +171,11 @@ export async function saveCatalogAction(formData: FormData) {
     if (![metaPixelId, googleTagId, tiktokPixelId].every(validPixelId)) throw new DomainError("Confira os IDs de pixel.");
     if (!validWebhookUrl(saleWebhookUrl)) throw new DomainError("Webhook precisa ser https.");
     if (metaPixelId || googleTagId || tiktokPixelId || saleWebhookUrl || saleWebhookSecret) await db.update(organizations).set({ metaPixelId, googleTagId, tiktokPixelId, saleWebhookUrl, ...(saleWebhookSecret ? { saleWebhookSecretEnc: encryptSecret(saleWebhookSecret) } : {}) }).where(eq(organizations.id, org.id));
+    const memberTitle = String(formData.get("memberTitle") ?? "").trim(); const memberUrl = String(formData.get("memberUrl") ?? "").trim(); const memberText = String(formData.get("memberText") ?? "").trim();
+    if (memberTitle && (memberUrl || memberText)) {
+      if (memberUrl && !memberUrl.startsWith("https://")) throw new DomainError("Link de membros precisa ser https.");
+      await db.insert(memberContents).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, title: memberTitle.slice(0,120), url: memberUrl, text: memberText.slice(0,1000), sortOrder: 0, active: true, createdAt: new Date().toISOString() });
+    }
     revalidatePath("/produtos");
     return { ok: true as const, itemId };
   } catch (error) {

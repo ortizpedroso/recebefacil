@@ -111,6 +111,8 @@ export const catalogItems = pgTable(
     guaranteeDays: integer("guarantee_days").notNull().default(7),
     thankYouText: text("thank_you_text").notNull().default(""),
     thankYouUrl: text("thank_you_url").notNull().default(""),
+    upsellItemId: text("upsell_item_id").notNull().default(""),
+    downsellItemId: text("downsell_item_id").notNull().default(""),
     active: boolean("active").notNull(),
   },
   (table) => [index("catalog_org").on(table.organizationId)],
@@ -161,6 +163,7 @@ export const sales = pgTable(
     offerId: text("offer_id").notNull().default(""),
     couponCode: text("coupon_code").notNull().default(""),
     utm: text("utm").notNull().default("{}"),
+    parentSaleId: text("parent_sale_id").notNull().default(""),
     createdAt: text("created_at").notNull(),
   },
   (table) => [
@@ -901,3 +904,9 @@ export const catalogCoupons = pgTable("catalog_coupons", {
 export const catalogBumps = pgTable("catalog_bumps", {
   id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(), bumpItemId: text("bump_item_id").notNull(), sortOrder: integer("sort_order").notNull().default(0),
 }, (t) => [uniqueIndex("catalog_bumps_pair").on(t.organizationId, t.catalogItemId, t.bumpItemId)]);
+
+export const memberContents = pgTable("member_contents", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(),
+  title: text("title").notNull(), url: text("url").notNull().default(""), text: text("text").notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0), active: boolean("active").notNull().default(true), createdAt: text("created_at").notNull(),
+}, (t) => [index("member_contents_item").on(t.organizationId, t.catalogItemId, t.sortOrder)]);
