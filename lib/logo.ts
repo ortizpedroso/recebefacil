@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
-import { MAX_PHOTO_BYTES } from "./photo-limits";
+import { MAX_LOGO_BYTES } from "./photo-limits";
 import { organizationLogos } from "./schema";
 
 // O PDF do recibo só embute JPG e PNG, então o logo não aceita WebP como a foto de produto.
@@ -117,7 +117,7 @@ export function isValidLogoBytes(bytes: Uint8Array, format: "jpg" | "png"): bool
 // O tipo vale pelo conteúdo do arquivo, não pelo que o navegador declarou. Arquivo truncado ou corrompido é recusado.
 export function parseLogo(bytes: Uint8Array): Logo {
   if (bytes.length === 0) throw new DomainError("O arquivo do logo está vazio.");
-  if (bytes.length > MAX_PHOTO_BYTES) throw new DomainError("O logo passa de 1 MB. Escolha uma imagem menor.");
+  if (bytes.length > MAX_LOGO_BYTES) throw new DomainError("O logo passa de 1 MB. Escolha uma imagem menor.");
   const found = SIGNATURES.find((signature) => signature.matches(bytes));
   if (!found || !isValidLogoBytes(bytes, found.format)) throw new DomainError("Use um logo em JPG ou PNG válido.");
   return { mime: found.mime, base64: Buffer.from(bytes).toString("base64") };

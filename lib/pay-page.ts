@@ -11,7 +11,7 @@ import { lateCharges } from "./late";
 import { cents, formatBRL } from "./money";
 import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
-import { catalogBumps, catalogImages, catalogItems, catalogOffers, charges, clients, contracts, memberContents, organizations, quotes, recurrences, saleItems } from "./schema";
+import { catalogBumps, catalogImages, catalogItems, catalogOffers, charges, clients, contracts, memberContents, organizations, payments, quotes, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
 import { readShortCode, shortCode, type ShortTarget } from "./short-link";
 
@@ -41,6 +41,8 @@ export type PayPage = {
   // Entrega digital simples: só aparece depois do pagamento confirmado, nunca na cobrança aberta.
   delivery: { description: string; url: string; text: string; thankYouText: string; thankYouUrl: string }[];
   members: { product: string; contents: { title: string; url: string; text: string }[] }[];
+  tracking: { metaPixelId: string; googleTagId: string; tiktokPixelId: string };
+  purchaseEventId: string;
   upsell: import("./post-purchase").PostPurchaseOffer | null;
   downsell: import("./post-purchase").PostPurchaseOffer | null;
 };
@@ -90,7 +92,7 @@ export function inStock(stockQuantity: number | null): boolean {
 export type ProductPage = {
   company: { name: string; phone: string; email: string; hasLogo: boolean };
   demo: boolean;
-  product: { name: string; description: string; priceCents: number; anchorPriceCents: number | null; guaranteeDays: number; format: string; photoId: string | null; maxInstallments: number; hasDigitalDelivery: boolean };
+  product: { id: string; name: string; description: string; priceCents: number; anchorPriceCents: number | null; guaranteeDays: number; format: string; photoId: string | null; photoIds: string[]; maxInstallments: number; hasDigitalDelivery: boolean };
   bump: { id: string; name: string; description: string; priceCents: number } | null;
   bumps: { id: string; name: string; description: string; priceCents: number }[];
   offer: { id: string; name: string } | null;
@@ -107,7 +109,8 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   if (!item) return null;
   const [org] = await db.select().from(organizations).where(eq(organizations.id, item.organizationId));
   if (!org) return null;
-  const [photo] = await db.select({ id: catalogImages.id }).from(catalogImages).where(and(eq(catalogImages.organizationId, org.id), eq(catalogImages.catalogItemId, item.id)));
+  const photos = (await db.select({ id: catalogImages.id, sortOrder: catalogImages.sortOrder }).from(catalogImages).where(and(eq(catalogImages.organizationId, org.id), eq(catalogImages.catalogItemId, item.id)))).sort((a,b)=>a.sortOrder-b.sortOrder);
+  const photo = photos[0];
   const mode = isRealEstate(item.category) ? "interest" : "buy";
   const offerId = offerIdOf(token);
   const [offerRow] = offerId ? await db.select().from(catalogOffers).where(and(eq(catalogOffers.id, offerId), eq(catalogOffers.organizationId, org.id), eq(catalogOffers.catalogItemId, item.id))) : [];
@@ -121,7 +124,7 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   return {
     company: { name: org.tradeName, phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
-    product: { name: offer ? `${item.name} — ${offer.name}` : item.name, description: item.description, priceCents: offer?.priceCents ?? item.priceCents, anchorPriceCents: offer?.anchorPriceCents ?? item.anchorPriceCents, guaranteeDays: item.guaranteeDays, format: item.format, photoId: photo?.id ?? null, maxInstallments: offer?.maxInstallments ?? item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
+    product: { id: item.id, name: offer ? `${item.name} — ${offer.name}` : item.name, description: item.description, priceCents: offer?.priceCents ?? item.priceCents, anchorPriceCents: offer?.anchorPriceCents ?? item.anchorPriceCents, guaranteeDays: item.guaranteeDays, format: item.format, photoId: photo?.id ?? null, photoIds: photos.map((p) => p.id), maxInstallments: offer?.maxInstallments ?? item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
     bump,
     bumps,
     offer: offer ? { id: offer.id, name: offer.name } : null,
@@ -195,6 +198,8 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
     items,
     delivery,
     members,
+    tracking: { metaPixelId: org.metaPixelId, googleTagId: org.googleTagId, tiktokPixelId: org.tiktokPixelId },
+    purchaseEventId: state === "paid" ? `purchase:${(await db.select({ id: payments.id }).from(payments).where(and(eq(payments.organizationId, org.id), eq(payments.chargeId, charge.id))))[0]?.id ?? charge.id}` : "",
     upsell: state === "paid" ? await (await import("./post-purchase")).postPurchaseOffer(db, charge.id, "upsell") : null,
     downsell: state === "paid" ? await (await import("./post-purchase")).postPurchaseOffer(db, charge.id, "downsell") : null,
   };

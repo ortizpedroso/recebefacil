@@ -36,6 +36,7 @@ export const organizations = pgTable(
     metaPixelId: text("meta_pixel_id").notNull().default(""),
     googleTagId: text("google_tag_id").notNull().default(""),
     tiktokPixelId: text("tiktok_pixel_id").notNull().default(""),
+    metaConversionsTokenEnc: text("meta_conversions_token_enc").notNull().default(""),
     saleWebhookUrl: text("sale_webhook_url").notNull().default(""),
     saleWebhookSecretEnc: text("sale_webhook_secret_enc").notNull().default(""),
     createdAt: text("created_at").notNull(),
@@ -125,10 +126,13 @@ export const catalogImages = pgTable(
     organizationId: text("organization_id").notNull(),
     catalogItemId: text("catalog_item_id").notNull(),
     mime: text("mime").notNull(),
-    bytes: text("bytes").notNull(),
+    bytes: text("bytes").notNull().default(""),
+    storageKey: text("storage_key").notNull().default(""),
+    sizeBytes: integer("size_bytes").notNull().default(0),
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
-  (table) => [uniqueIndex("catalog_images_item").on(table.catalogItemId)],
+  (table) => [index("catalog_images_item").on(table.organizationId, table.catalogItemId, table.sortOrder)],
 );
 
 // Logo da empresa, uma por empresa. Fica fora de organizations para a imagem não ser lida a cada requisição.
@@ -906,8 +910,34 @@ export const catalogBumps = pgTable("catalog_bumps", {
   id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(), bumpItemId: text("bump_item_id").notNull(), sortOrder: integer("sort_order").notNull().default(0),
 }, (t) => [uniqueIndex("catalog_bumps_pair").on(t.organizationId, t.catalogItemId, t.bumpItemId)]);
 
+export const memberModules = pgTable("member_modules", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(),
+  title: text("title").notNull(), sortOrder: integer("sort_order").notNull().default(0), active: boolean("active").notNull().default(true),
+  releaseAfterDays: integer("release_after_days").notNull().default(0), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull().default(""),
+}, (t) => [index("member_modules_item").on(t.organizationId, t.catalogItemId, t.sortOrder)]);
+
 export const memberContents = pgTable("member_contents", {
   id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(),
+  moduleId: text("module_id").notNull().default(""), kind: text("kind").notNull().default("link"),
   title: text("title").notNull(), url: text("url").notNull().default(""), text: text("text").notNull().default(""),
-  sortOrder: integer("sort_order").notNull().default(0), active: boolean("active").notNull().default(true), createdAt: text("created_at").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0), active: boolean("active").notNull().default(true),
+  releaseAfterDays: integer("release_after_days").notNull().default(0), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull().default(""),
 }, (t) => [index("member_contents_item").on(t.organizationId, t.catalogItemId, t.sortOrder)]);
+
+// Conta do comprador/aluno, separada da conta do lojista: mesmo e-mail pode comprar e vender sem misturar sessões.
+export const buyerUsers = pgTable("buyer_users", {
+  id: text("id").primaryKey(), email: text("email").notNull(), name: text("name").notNull().default(""),
+  passwordHash: text("password_hash").notNull().default(""), emailVerifiedAt: text("email_verified_at"), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("buyer_users_email").on(t.email)]);
+export const buyerSessions = pgTable("buyer_sessions", {
+  id: text("id").primaryKey(), buyerId: text("buyer_id").notNull(), tokenHash: text("token_hash").notNull(),
+  expiresAt: text("expires_at").notNull(), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("buyer_sessions_token").on(t.tokenHash), index("buyer_sessions_buyer").on(t.buyerId)]);
+export const buyerMagicLinks = pgTable("buyer_magic_links", {
+  id: text("id").primaryKey(), buyerId: text("buyer_id").notNull(), tokenHash: text("token_hash").notNull(),
+  expiresAt: text("expires_at").notNull(), usedAt: text("used_at"), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("buyer_magic_links_token").on(t.tokenHash)]);
+export const buyerProgress = pgTable("buyer_progress", {
+  id: text("id").primaryKey(), buyerId: text("buyer_id").notNull(), contentId: text("content_id").notNull(),
+  completedAt: text("completed_at").notNull(),
+}, (t) => [uniqueIndex("buyer_progress_once").on(t.buyerId, t.contentId)]);

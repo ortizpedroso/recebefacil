@@ -24,7 +24,8 @@ import { cents, parsePercentBp, parseReais } from "../lib/money";
 import { productPayUrl, requestOrigin } from "../lib/pay-link";
 import { createReceipt, deleteReceipt, duplicateReceipt, MAX_RECEIPT_TEXT, updateReceipt } from "../lib/recibo-avulso";
 import { parseLogo, removeLogo, saveLogo } from "../lib/logo";
-import { parsePhoto, saveCatalogPhoto } from "../lib/photos";
+import { parsePhoto, saveCatalogPhotos } from "../lib/photos";
+import { deleteMemberContent, deleteMemberModule, moveMemberContent, moveMemberModule, saveMemberContent, saveMemberModule } from "../lib/member-admin";
 import { isPlatformOwner } from "../lib/platform-owner";
 import { generateWebhookToken, parsePlatformForm, saveWhatsAppForm, savePlatformSettings, testPlatformConnection } from "../lib/platform-settings";
 import { requireSession, type Session } from "../lib/session";
@@ -141,9 +142,9 @@ export async function saveCatalogAction(formData: FormData) {
     const priceCents = priceOf(parsed.data.price);
     const minimumError = saleMinimumError(priceCents);
     if (minimumError) throw new DomainError(minimumError);
-    const file = formData.get("photo");
-    // A foto é conferida antes de gravar o item, para uma foto ruim não deixar um item pela metade.
-    const photo = file instanceof File && file.size > 0 ? parsePhoto(new Uint8Array(await file.arrayBuffer())) : null;
+    const files = [...formData.getAll("photos"), formData.get("photo")].filter((f): f is File => f instanceof File && f.size > 0);
+    // As imagens são conferidas antes de gravar o item, para uma imagem ruim não deixar um item pela metade.
+    const photos = await Promise.all(files.slice(0, 10).map(async (file) => parsePhoto(new Uint8Array(await file.arrayBuffer()))));
     const { stock, ...item } = parsed.data;
     // Campo ausente não mexe no parcelamento; o que vier é validado (inteiro de 1 a 12) em tenant.ts.
     const rawInstallments = formData.get("maxInstallments");
@@ -155,7 +156,7 @@ export async function saveCatalogAction(formData: FormData) {
     let itemId = existing;
     if (existing) await updateCatalog(db, org.id, existing, input);
     else itemId = await insertCatalog(db, org.id, input);
-    if (photo) await saveCatalogPhoto(db, org.id, itemId, photo);
+    if (photos.length) await saveCatalogPhotos(db, org.id, itemId, photos, { replace: true });
     // Fatia 2: bumps múltiplos, oferta, cupom, pixel/UTM e webhook do lojista.
     const bumpIds = formData.getAll("bumpItemIds").map(String).filter(Boolean);
     if (bumpIds.length) {
@@ -171,14 +172,13 @@ export async function saveCatalogAction(formData: FormData) {
       const value = kind === "percentual" ? Math.min(90, Math.round(couponValue)) : priceOf(String(couponValue));
       await db.insert(catalogCoupons).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, code: couponCode.slice(0,40), kind, value, validFrom: String(formData.get("couponValidFrom") ?? ""), validUntil: String(formData.get("couponValidUntil") ?? ""), maxUses: Number(formData.get("couponMaxUses") ?? 0) || null, usedCount: 0, active: true, createdAt: new Date().toISOString() }).onConflictDoNothing();
     }
-    const metaPixelId = String(formData.get("metaPixelId") ?? "").trim(); const googleTagId = String(formData.get("googleTagId") ?? "").trim(); const tiktokPixelId = String(formData.get("tiktokPixelId") ?? "").trim(); const saleWebhookUrl = String(formData.get("saleWebhookUrl") ?? "").trim(); const saleWebhookSecret = String(formData.get("saleWebhookSecret") ?? "").trim();
+    const metaPixelId = String(formData.get("metaPixelId") ?? "").trim(); const googleTagId = String(formData.get("googleTagId") ?? "").trim(); const tiktokPixelId = String(formData.get("tiktokPixelId") ?? "").trim(); const saleWebhookUrl = String(formData.get("saleWebhookUrl") ?? "").trim(); const saleWebhookSecret = String(formData.get("saleWebhookSecret") ?? "").trim(); const metaConversionsToken = String(formData.get("metaConversionsToken") ?? "").trim();
     if (![metaPixelId, googleTagId, tiktokPixelId].every(validPixelId)) throw new DomainError("Confira os IDs de pixel.");
     if (!validWebhookUrl(saleWebhookUrl)) throw new DomainError("Webhook precisa ser https.");
-    if (metaPixelId || googleTagId || tiktokPixelId || saleWebhookUrl || saleWebhookSecret) await db.update(organizations).set({ metaPixelId, googleTagId, tiktokPixelId, saleWebhookUrl, ...(saleWebhookSecret ? { saleWebhookSecretEnc: encryptSecret(saleWebhookSecret) } : {}) }).where(eq(organizations.id, org.id));
+    if (metaPixelId || googleTagId || tiktokPixelId || saleWebhookUrl || saleWebhookSecret || metaConversionsToken) await db.update(organizations).set({ metaPixelId, googleTagId, tiktokPixelId, saleWebhookUrl, ...(saleWebhookSecret ? { saleWebhookSecretEnc: encryptSecret(saleWebhookSecret) } : {}), ...(metaConversionsToken ? { metaConversionsTokenEnc: encryptSecret(metaConversionsToken) } : {}) }).where(eq(organizations.id, org.id));
     const memberTitle = String(formData.get("memberTitle") ?? "").trim(); const memberUrl = String(formData.get("memberUrl") ?? "").trim(); const memberText = String(formData.get("memberText") ?? "").trim();
     if (memberTitle && (memberUrl || memberText)) {
-      if (memberUrl && !memberUrl.startsWith("https://")) throw new DomainError("Link de membros precisa ser https.");
-      await db.insert(memberContents).values({ id: crypto.randomUUID(), organizationId: org.id, catalogItemId: itemId, title: memberTitle.slice(0,120), url: memberUrl, text: memberText.slice(0,1000), sortOrder: 0, active: true, createdAt: new Date().toISOString() });
+      await saveMemberContent(db, org.id, itemId, { title: memberTitle, kind: String(formData.get("memberKind") ?? "link"), url: memberUrl, text: memberText });
     }
     revalidatePath("/produtos");
     return { ok: true as const, itemId };
@@ -206,6 +206,39 @@ export async function toggleCatalogAction(id: string, active: boolean) {
   } catch (error) {
     return fail(error);
   }
+}
+
+export async function saveMemberModuleAction(itemId: string, formData: FormData) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    await saveMemberModule(db, org.id, itemId, { id: String(formData.get("id") ?? "") || undefined, title: String(formData.get("title") ?? ""), releaseAfterDays: Number(formData.get("releaseAfterDays") ?? 0), active: formData.get("active") !== "nao" });
+    revalidatePath(`/produtos/${itemId}/membros`);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+export async function saveMemberContentAction(itemId: string, formData: FormData) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    await saveMemberContent(db, org.id, itemId, { id: String(formData.get("id") ?? "") || undefined, moduleId: String(formData.get("moduleId") ?? ""), title: String(formData.get("title") ?? ""), kind: String(formData.get("kind") ?? "link"), url: String(formData.get("url") ?? ""), text: String(formData.get("text") ?? ""), releaseAfterDays: Number(formData.get("releaseAfterDays") ?? 0), active: formData.get("active") !== "nao" });
+    revalidatePath(`/produtos/${itemId}/membros`);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+export async function memberAdminMoveAction(itemId: string, kind: "module" | "content", id: string, direction: -1 | 1) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    if (kind === "module") await moveMemberModule(db, org.id, itemId, id, direction); else await moveMemberContent(db, org.id, itemId, id, direction);
+    revalidatePath(`/produtos/${itemId}/membros`);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+export async function memberAdminDeleteAction(itemId: string, kind: "module" | "content", id: string) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    if (kind === "module") await deleteMemberModule(db, org.id, itemId, id); else await deleteMemberContent(db, org.id, itemId, id);
+    revalidatePath(`/produtos/${itemId}/membros`);
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
 }
 
 function toSaleInput(data: z.infer<typeof saleSchema>): SaleInput {

@@ -42,6 +42,20 @@ export type BumpOption = { id: string; name: string; priceCents: number };
 // À vista (1) e "Até N parcelas" (2 a 12), o mesmo intervalo que o servidor aceita.
 const INSTALLMENT_OPTIONS = Array.from({ length: 12 }, (_, index) => index + 1);
 
+async function optimizeImage(file: File): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.type === "image/webp") return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+    return blob ? new File([blob], file.name.replace(/\.[^.]+$/, ".webp"), { type: "image/webp" }) : file;
+  } catch { return file; }
+}
+
 export function ProductForm({ product, bumpOptions = [], onDone }: { product?: ProductData; bumpOptions?: BumpOption[]; onDone: () => void }) {
   const router = useRouter();
   const [categoria, setCategoria] = useState<CategoryId>(product ? categoryIdOf(product.kind, product.category) : "produto");
@@ -64,6 +78,10 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
         setPending(true);
         const data = new FormData(event.currentTarget);
         if (product) data.set("id", product.id);
+        // Otimiza no navegador: no máximo 1920px, WebP quando o navegador sabe gerar.
+        const optimized = await Promise.all(data.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).map(optimizeImage));
+        data.delete("photos");
+        optimized.forEach((file) => data.append("photos", file));
         const result = await saveCatalogAction(data);
         setPending(false);
         if (!result.ok) {
@@ -91,19 +109,12 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
             accept="image/jpeg,image/png,image/webp"
             className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-800"
             onChange={(event) => {
-              const file = event.target.files?.[0];
+              const files = [...(event.target.files ?? [])];
               setError("");
-              if (!file) {
-                setPreview(null);
-                return;
-              }
-              if (file.size > MAX_PHOTO_BYTES) {
-                setError("A foto passa de 1 MB. Escolha uma foto menor.");
-                event.target.value = "";
-                setPreview(null);
-                return;
-              }
-              setPreview(URL.createObjectURL(file));
+              if (!files.length) { setPreview(null); return; }
+              if (files.length > 10) { setError("Escolha até 10 imagens por produto."); event.target.value = ""; setPreview(null); return; }
+              if (files.some((file) => file.size > MAX_PHOTO_BYTES)) { setError("Uma imagem passa de 10 MB. Escolha imagens menores."); event.target.value = ""; setPreview(null); return; }
+              setPreview(URL.createObjectURL(files[0]));
             }}
           />
         </Field>
@@ -181,7 +192,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
             <Field label="Desconto do cupom"><span className="flex gap-2"><select name="couponKind" className={inputClass}><option value="percentual">%</option><option value="fixo">R$</option></select><input name="couponValue" className={inputClass} inputMode="decimal" placeholder="10" /></span></Field>
             <Field label="Cupom válido até"><input name="couponValidUntil" type="date" className={inputClass} /></Field>
             <Field label="Limite de usos do cupom"><input name="couponMaxUses" type="number" min={1} className={inputClass} placeholder="sem limite" /></Field>
-            <Field label="Pixel Meta"><input name="metaPixelId" className={inputClass} /></Field>
+            <Field label="Pixel Meta"><input name="metaPixelId" className={inputClass} /></Field><Field label="Token Meta Conversions" hint="fica cifrado, não aparece de novo"><input name="metaConversionsToken" type="password" className={inputClass} autoComplete="new-password" /></Field>
             <Field label="Google Tag"><input name="googleTagId" className={inputClass} /></Field>
             <Field label="Pixel TikTok"><input name="tiktokPixelId" className={inputClass} /></Field>
             <Field label="Webhook de venda" hint="https, recebe pagamento confirmado assinado"><input name="saleWebhookUrl" type="url" className={inputClass} placeholder="https://..." /></Field>
@@ -203,7 +214,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
             <Field label="Downsell se recusar" hint="segunda oferta opcional">
               <select name="downsellItemId" className={inputClass} defaultValue={product?.downsellItemId ?? ""}><option value="">Nenhum</option>{bumpOptions.filter(o=>o.id!==product?.id).map(o=>(<option key={o.id} value={o.id}>{o.name} · {reais(o.priceCents)}</option>))}</select>
             </Field>
-            <Field label="Membros: título do conteúdo" hint="PDF/link, libera após pagar"><input name="memberTitle" className={inputClass} placeholder="Ex.: Módulo 1" /></Field>
+            <Field label="Membros: título do conteúdo" hint="vídeo/PDF/link, libera após pagar"><input name="memberTitle" className={inputClass} placeholder="Ex.: Aula 1" /></Field><Field label="Membros: tipo"><select name="memberKind" className={inputClass}><option value="video">Vídeo incorporado</option><option value="pdf">PDF</option><option value="link">Link</option><option value="texto">Texto</option></select></Field>
             <Field label="Membros: link do conteúdo"><input name="memberUrl" className={inputClass} type="url" placeholder="https://..." /></Field>
           </div>
           <Field label="Membros: texto do conteúdo" hint="opcional"><textarea name="memberText" className={inputClass} rows={2} maxLength={1000} /></Field>

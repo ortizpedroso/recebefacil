@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
 import { PayOnline } from "@/components/pay-online";
+import { PixelEvents } from "@/components/pixel-events";
 import { acceptPostPurchaseAction, payStatusAction, startPaymentAction } from "./actions";
 import { redirect } from "next/navigation";
 import { BuyerForm, InterestForm } from "@/components/product-forms";
@@ -34,7 +35,7 @@ function ProductView({ token, page, margin, utm }: { token: string; page: Produc
     <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting="Olá!" demo={page.demo} showFees={page.mode === "buy"}>
 
       <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
-        {product.photoId ? <ProductPhoto name={product.name} src={photoPath(product.photoId)} className="aspect-[4/3] w-full rounded-[10px] text-3xl" /> : null}
+        {product.photoIds.length ? <div className="space-y-2"><ProductPhoto name={product.name} src={photoPath(product.photoIds[0])} className="aspect-[4/3] w-full rounded-[10px] text-3xl" />{product.photoIds.length > 1 ? <div className="flex gap-2 overflow-x-auto pb-1">{product.photoIds.map((photoId) => <span key={photoId} className="h-16 w-20 shrink-0 overflow-hidden rounded-lg"><ProductPhoto name={product.name} src={photoPath(photoId)} className="h-16 w-20 text-sm" /></span>)}</div> : null}</div> : null}
         <h2 className="text-lg font-bold text-slate-900">{product.name}</h2>
         {product.description ? <p className="whitespace-pre-line text-sm text-slate-600">{product.description}</p> : null}
         {product.anchorPriceCents ? <p className="text-sm tabular-nums text-slate-400 line-through">{money(product.anchorPriceCents)}</p> : null}
@@ -47,7 +48,7 @@ function ProductView({ token, page, margin, utm }: { token: string; page: Produc
       ) : page.mode === "interest" ? (
         <InterestForm token={token} />
       ) : (
-        <>{page.tracking.metaPixelId ? <script dangerouslySetInnerHTML={{__html:`window.__rfMetaPixel=${JSON.stringify(page.tracking.metaPixelId)}`}} /> : null}{page.tracking.googleTagId ? <script dangerouslySetInnerHTML={{__html:`window.__rfGoogleTag=${JSON.stringify(page.tracking.googleTagId)}`}} /> : null}{page.tracking.tiktokPixelId ? <script dangerouslySetInnerHTML={{__html:`window.__rfTiktokPixel=${JSON.stringify(page.tracking.tiktokPixelId)}`}} /> : null}<BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} bumps={page.bumps} utm={utm} /></>
+        <><PixelEvents tracking={page.tracking} event="InitiateCheckout" valueCents={product.priceCents} eventId={`checkout:${product.id}${page.offer ? `:${page.offer.id}` : ""}`} /><BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} bumps={page.bumps} utm={utm} /></>
       )}
 
     </PayFrame>
@@ -115,7 +116,7 @@ export default async function PagarPage({ params, searchParams }: { params: Prom
       </section>
 
       {page.state === "paid" ? (
-        <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center text-sm font-semibold text-emerald-800">Este pagamento já foi recebido. Obrigado!</section>
+        <><PixelEvents tracking={page.tracking} event="Purchase" valueCents={page.totalCents} eventId={page.purchaseEventId} /><section className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center text-sm font-semibold text-emerald-800"><p>Este pagamento já foi recebido. Obrigado!</p><a href="/aluno/entrar" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#00C853] px-4 py-2 font-bold text-white">Entrar em Meus produtos</a></section></>
       ) : null}
       {page.state === "paid" && page.delivery.length > 0 ? (
         <section className="space-y-3 rounded-xl border border-[#0A5C44]/30 bg-[#F4FBF7] p-5 shadow-sm">

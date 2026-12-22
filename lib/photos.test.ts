@@ -25,8 +25,8 @@ test("recusa tipo estranho, mesmo com extensão de imagem", () => {
   assert.throws(() => parsePhoto(svg), /JPG, PNG ou WebP/);
 });
 
-test("recusa foto acima de 1 MB e arquivo vazio, aceitando o limite exato", () => {
+test("recusa imagem acima de 10 MB e arquivo vazio, aceitando o limite exato", () => {
   assert.equal(parsePhoto(jpeg(MAX_PHOTO_BYTES)).mime, "image/jpeg");
-  assert.throws(() => parsePhoto(jpeg(MAX_PHOTO_BYTES + 1)), /passa de 1 MB/);
+  assert.throws(() => parsePhoto(jpeg(MAX_PHOTO_BYTES + 1)), /passa de 10 MB/);
   assert.throws(() => parsePhoto(new Uint8Array()), /vazia/);
 });

@@ -13,7 +13,7 @@ import { signToken } from "./secret";
 // Aceite é explícito e cria NOVA venda/cobrança vinculada à original (split normal
 // do checkout); nada é cobrado sem o comprador confirmar o total na tela.
 export type PostPurchaseOffer = { stage: "upsell" | "downsell"; itemId: string; name: string; description: string; priceCents: number; guaranteeDays: number };
-export type MemberContent = { title: string; url: string; text: string };
+export type MemberContent = { title: string; url: string; text: string; kind: string };
 
 async function paidSale(db: DB, chargeId: string) {
   const [charge] = await db.select().from(charges).where(eq(charges.id, chargeId));
@@ -67,13 +67,18 @@ export async function acceptPostPurchase(db: DB, chargeId: string, stage: "upsel
 }
 
 // Membros simples: conteúdos (PDF/link/texto) do produto, só para quem pagou.
-export async function memberContentsForSale(db: DB, organizationId: string, saleId: string): Promise<{ product: string; contents: MemberContent[] }[]> {
+export async function memberContentsForSale(db: DB, organizationId: string, saleId: string, today = new Date().toISOString().slice(0, 10)): Promise<{ product: string; contents: MemberContent[] }[]> {
+  const [sale] = await db.select().from(sales).where(and(eq(sales.organizationId, organizationId), eq(sales.id, saleId)));
   const items = await db.select().from(saleItems).where(and(eq(saleItems.organizationId, organizationId), eq(saleItems.saleId, saleId)));
   const out: { product: string; contents: MemberContent[] }[] = [];
   for (const item of items) {
     if (!item.catalogItemId) continue;
     const rows = await db.select().from(memberContents).where(and(eq(memberContents.organizationId, organizationId), eq(memberContents.catalogItemId, item.catalogItemId), eq(memberContents.active, true)));
-    if (rows.length) out.push({ product: item.description, contents: rows.sort((a, b) => a.sortOrder - b.sortOrder).map((r) => ({ title: r.title, url: r.url, text: r.text })) });
+    const released = rows.filter((r) => {
+      const unlock = new Date(`${sale?.soldOn ?? today}T12:00:00Z`); unlock.setUTCDate(unlock.getUTCDate() + r.releaseAfterDays);
+      return unlock.toISOString().slice(0, 10) <= today;
+    });
+    if (released.length) out.push({ product: item.description, contents: released.sort((a, b) => a.sortOrder - b.sortOrder).map((r) => ({ title: r.title, url: r.url, text: r.text, kind: r.kind })) });
   }
   return out;
 }

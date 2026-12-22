@@ -9,6 +9,7 @@ import { EMAIL_PATTERN } from "./reminder-email";
 import { charges, clients, financialEntries, organizations, payments, quotes, sales } from "./schema";
 import { decryptSecret } from "./crypto";
 import { signWebhook } from "./catalog-fatia2";
+import { enqueueMetaPurchase, sendMetaPurchase, META_PURCHASE_TOPIC } from "./pixel";
 
 // Confirmação de pagamento por e-mail próprio (spec v2): o evento
 // pagamento.recebido nasce na transação do dinheiro; este consumidor abre um
@@ -19,7 +20,7 @@ export const PAYMENT_RECEIVED_TOPIC = "pagamento.recebido";
 export const PAYMENT_BUYER_EMAIL_TOPIC = "email.pagamento.comprador";
 export const PAYMENT_MERCHANT_EMAIL_TOPIC = "email.pagamento.lojista";
 export const SALE_WEBHOOK_TOPIC = "webhook.venda.paga";
-const TOPICS = [PAYMENT_RECEIVED_TOPIC, PAYMENT_BUYER_EMAIL_TOPIC, PAYMENT_MERCHANT_EMAIL_TOPIC, SALE_WEBHOOK_TOPIC];
+const TOPICS = [PAYMENT_RECEIVED_TOPIC, PAYMENT_BUYER_EMAIL_TOPIC, PAYMENT_MERCHANT_EMAIL_TOPIC, SALE_WEBHOOK_TOPIC, META_PURCHASE_TOPIC];
 
 type PaymentEmailData = {
   company: string;
@@ -200,6 +201,7 @@ async function openRecipientEvents(db: DB, event: OutboxEvent, now?: Date): Prom
     });
   }
   if (found.org.saleWebhookUrl) await enqueueOutbox(db, { organizationId: event.organizationId, topic: SALE_WEBHOOK_TOPIC, dedupeKey: found.paymentId, payload, now, availableAt: now });
+  await enqueueMetaPurchase(db, event.organizationId, found.paymentId, found.chargeId, now);
   if (EMAIL_PATTERN.test(found.org.email.trim())) {
     await enqueueOutbox(db, {
       organizationId: event.organizationId,
@@ -250,6 +252,7 @@ export async function processPaymentEmails(
     [PAYMENT_BUYER_EMAIL_TOPIC]: (event: OutboxEvent) => sendRecipientEmail(db, event, deps),
     [PAYMENT_MERCHANT_EMAIL_TOPIC]: (event: OutboxEvent) => sendRecipientEmail(db, event, deps),
     [SALE_WEBHOOK_TOPIC]: (event: OutboxEvent) => sendSaleWebhook(db, event, deps.fetch),
+    [META_PURCHASE_TOPIC]: (event: OutboxEvent) => sendMetaPurchase(db, event, deps.fetch, deps.now),
   };
   for (let round = 0; round < 3; round += 1) {
     const report = await processOutbox(db, handlers, { now: deps.now, limit: deps.limit, topics: TOPICS });
