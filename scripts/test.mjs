@@ -12,14 +12,20 @@ const files = process.argv.slice(2);
 // e falha de forma intermitente conforme a máquina — mesmo commit verde num
 // run e vermelho no outro. Dois por vez é determinístico.
 const child = spawn(join("node_modules", ".bin", "tsx"), ["--test", "--test-concurrency=2", ...(files.length ? files : ["lib/*.test.ts"])], {
-  stdio: "inherit",
+  stdio: ["inherit", "pipe", "pipe"],
   shell: true,
   env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root },
 });
 
+let output = "";
+for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { output += chunk; process.stdout.write(chunk); });
 const cleanup = () => rmSync(root, { recursive: true, force: true });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
 child.on("exit", (code, signal) => {
+  if (code) {
+    const lines = output.split("\n").filter((line) => /not ok|AssertionError|actual:|expected:|error:/.test(line)).slice(0, 25).join(" | ").slice(0, 1200);
+    console.log(`::error title=test::${lines}`);
+  }
   cleanup();
   process.exit(code ?? (signal ? 1 : 0));
 });
