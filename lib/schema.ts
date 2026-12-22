@@ -82,6 +82,7 @@ export const clients = pgTable(
     asaasCustomerId: text("asaas_customer_id"),
     // Quem pediu para não receber lembretes. A régua da fase 2 lê esta coluna.
     optOutReminders: boolean("opt_out_reminders").notNull().default(false),
+    optOutWhatsapp: boolean("opt_out_whatsapp").notNull().default(false),
     createdAt: text("created_at").notNull(),
   },
   (table) => [index("clients_org_name").on(table.organizationId, table.name)],
@@ -941,3 +942,50 @@ export const buyerProgress = pgTable("buyer_progress", {
   id: text("id").primaryKey(), buyerId: text("buyer_id").notNull(), contentId: text("content_id").notNull(),
   completedAt: text("completed_at").notNull(),
 }, (t) => [uniqueIndex("buyer_progress_once").on(t.buyerId, t.contentId)]);
+
+
+// Fatia 4b: créditos pré-pagos de WhatsApp. Lote guarda validade; ledger append-only
+// registra crédito, reserva, consumo só na entrega, liberação em falha e expiração.
+export type WhatsAppCreditKind = "marketing" | "utilidade" | "atendimento";
+export type WhatsAppCreditEntryKind = "credito" | "reserva" | "consumo" | "liberacao" | "expiracao" | "aviso_expiracao";
+export const whatsappSettings = pgTable("whatsapp_settings", {
+  organizationId: text("organization_id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  recoveryEnabled: boolean("recovery_enabled").notNull().default(false),
+  senderMode: text("sender_mode").$type<"plataforma" | "lojista">().notNull().default("plataforma"),
+  templateMarketing: text("template_marketing").notNull().default(""),
+  templateUtility: text("template_utility").notNull().default(""),
+  templateService: text("template_service").notNull().default(""),
+  templateLanguage: text("template_language").notNull().default("pt_BR"),
+  dailyCap: integer("daily_cap").notNull().default(200),
+  automationActiveUntil: text("automation_active_until").notNull().default(""),
+  updatedAt: text("updated_at").notNull().default(""),
+});
+export const whatsappCreditLots = pgTable("whatsapp_credit_lots", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(),
+  kind: text("kind").$type<WhatsAppCreditKind>().notNull(), source: text("source").notNull(),
+  quantity: integer("quantity").notNull(), expiresAt: text("expires_at").notNull(),
+  sourceKey: text("source_key").notNull(), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("whatsapp_lots_org_source").on(t.organizationId, t.sourceKey), index("whatsapp_lots_org_kind_expiry").on(t.organizationId, t.kind, t.expiresAt)]);
+export const whatsappCreditEntries = pgTable("whatsapp_credit_entries", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), lotId: text("lot_id").notNull(),
+  kind: text("kind").$type<WhatsAppCreditKind>().notNull(), entryKind: text("entry_kind").$type<WhatsAppCreditEntryKind>().notNull(),
+  quantity: integer("quantity").notNull(), messageId: text("message_id").notNull().default(""),
+  reason: text("reason").notNull().default(""), sourceKey: text("source_key").notNull(), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("whatsapp_entries_org_source").on(t.organizationId, t.sourceKey), index("whatsapp_entries_org_lot").on(t.organizationId, t.lotId), index("whatsapp_entries_message").on(t.messageId)]);
+export const whatsappCreditOrders = pgTable("whatsapp_credit_orders", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), packageCode: text("package_code").notNull(),
+  kind: text("kind").$type<WhatsAppCreditKind>().notNull(), quantity: integer("quantity").notNull(), amountCents: integer("amount_cents").notNull(),
+  status: text("status").$type<"pendente" | "pago" | "cancelado">().notNull().default("pendente"),
+  paymentRef: text("payment_ref").notNull().default(""), createdAt: text("created_at").notNull(), paidAt: text("paid_at"),
+}, (t) => [index("whatsapp_orders_org").on(t.organizationId, t.createdAt)]);
+export const whatsappMessages = pgTable("whatsapp_messages", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), clientId: text("client_id").notNull().default(""),
+  chargeId: text("charge_id").notNull().default(""), saleId: text("sale_id").notNull().default(""),
+  kind: text("kind").$type<WhatsAppCreditKind>().notNull(), purpose: text("purpose").notNull(), templateName: text("template_name").notNull().default(""),
+  toPhone: text("to_phone").notNull(), parameters: text("parameters").notNull().default("[]"),
+  status: text("status").notNull().default("pendente"), providerMessageId: text("provider_message_id").notNull().default(""),
+  creditLotId: text("credit_lot_id").notNull().default(""), reservationCycle: integer("reservation_cycle").notNull().default(0),
+  attempts: integer("attempts").notNull().default(0), error: text("error").notNull().default(""), dedupeKey: text("dedupe_key").notNull(),
+  createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(), deliveredAt: text("delivered_at"), readAt: text("read_at"),
+}, (t) => [uniqueIndex("whatsapp_messages_org_dedupe").on(t.organizationId, t.dedupeKey), index("whatsapp_messages_provider").on(t.providerMessageId), index("whatsapp_messages_org_status").on(t.organizationId, t.status, t.createdAt)]);

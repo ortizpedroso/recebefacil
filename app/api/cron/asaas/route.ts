@@ -5,6 +5,7 @@ import { logWarning } from "@/lib/log";
 import { healthReport, sendHealthAlerts } from "@/lib/observability";
 import { processPaymentEmails } from "@/lib/payment-email";
 import { processCartRecovery } from "@/lib/cart-recovery";
+import { maintainWhatsAppCredits } from "@/lib/whatsapp-credits";
 import { sendQuoteMails } from "@/lib/quote-notify";
 import { cronSecret } from "@/lib/secret";
 import { discountedSubscriptionOrgs, settlePlanPrice } from "@/lib/subscription";
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
   }
   let cartRecovery = { claimed: 0, done: 0, retried: 0, dead: 0 };
   try { cartRecovery = await processCartRecovery(db); } catch (error) { logWarning("carrinho.recuperacao", error); }
+  let whatsappCredits = { expired: 0, warnings: 0 };
+  try { whatsappCredits = await maintainWhatsAppCredits(db); } catch (error) { logWarning("whatsapp.creditos", error); }
   // Observabilidade: fila de mortos, pendente parado e erro repetido viram
   // alerta para humano (log estruturado + webhook opcional), nunca silêncio.
   let health = null;
@@ -50,5 +53,5 @@ export async function POST(request: Request) {
   } catch (error) {
     logWarning("observabilidade", error);
   }
-  return Response.json({ ...report, repriced, quoteMails, paymentEmails, cartRecovery, health });
+  return Response.json({ ...report, repriced, quoteMails, paymentEmails, cartRecovery, whatsappCredits, health });
 }
