@@ -256,14 +256,14 @@ test("REQ-T3: à vista (1 parcela) não tem acréscimo; Pix não tem acréscimo"
     }
   });
 
-  await t.test("Pix numa compra de R$ 100,00 escolhida em 12x: a venda parcelada tem o acréscimo, mas o Pix cobra R$ 100,00 (sem acréscimo) e a venda colapsa à vista de R$ 100,00", async () => {
+  await t.test("Pix numa compra de R$ 100,00 escolhida em 10x: a venda parcelada tem o acréscimo, mas o Pix cobra R$ 100,00 (sem acréscimo) e a venda colapsa à vista de R$ 100,00", async () => {
     const db = await platformDatabase();
     const org = await integratedOrg(db, "org-t3-pix");
     const product = await productOf(db, org);
-    const { chargeId, sale: parceled } = await buy(db, product, 12);
-    // Pré-condição: a compra em 12x carrega o acréscimo (R$ 15,70). Sem isso, "o Pix não paga acréscimo" não prova nada.
+    const { chargeId, sale: parceled } = await buy(db, product, 10);
+    // Pré-condição: a compra em 10x carrega o acréscimo (R$ 12,76). Sem isso, "o Pix não paga acréscimo" não prova nada.
     assert.equal(parceled.mode, "parcelado");
-    assert.ok(within(parceled.totalCents, BASE + SURCHARGE[12], 1), `pré-condição: o total de 12x é R$ 115,70 (±1 centavo), veio ${parceled.totalCents}`);
+    assert.ok(within(parceled.totalCents, BASE + BUY_SURCHARGE[10], 1), `pré-condição: o total de 10x é R$ 112,76 (±1 centavo), veio ${parceled.totalCents}`);
 
     const fake = fakeAsaas();
     const view = await startCheckout(db, { chargeId, method: "pix" }, { fetch: installmentAwareFetch(fake), now: NOW });
