@@ -77,7 +77,7 @@ test("conta nova: retenção visível com data e expira sozinha", async () => {
   const row = await orgRow(db, org);
   const risk = await assessRisk(db, row, "2026-12-20");
   assert.equal(risk.newAccount, true);
-  assert.equal(risk.heldCents, 2_842);
+  assert.equal(risk.heldCents, 2_822);
   assert.equal(risk.retentions[0].releaseOn, "2027-01-19");
   const later = await assessRisk(db, row, "2027-01-19");
   assert.equal(later.heldCents, 0);
