@@ -36,8 +36,9 @@ function ProductView({ token, page, margin }: { token: string; page: ProductPage
         {product.photoId ? <ProductPhoto name={product.name} src={photoPath(product.photoId)} className="aspect-[4/3] w-full rounded-[10px] text-3xl" /> : null}
         <h2 className="text-lg font-bold text-slate-900">{product.name}</h2>
         {product.description ? <p className="whitespace-pre-line text-sm text-slate-600">{product.description}</p> : null}
+        {product.anchorPriceCents ? <p className="text-sm tabular-nums text-slate-400 line-through">{money(product.anchorPriceCents)}</p> : null}
         <p className="text-2xl font-bold tabular-nums text-slate-900">{money(product.priceCents)}</p>
-        <p className="text-sm text-slate-500">Vendido por {company.name} · garantia de 7 dias{product.hasDigitalDelivery ? " · acesso liberado após o pagamento" : ""}</p>
+        <p className="text-sm text-slate-500">Vendido por {company.name}{product.guaranteeDays > 0 ? ` · garantia de ${product.guaranteeDays} dias` : ""}{product.hasDigitalDelivery ? " · acesso liberado após o pagamento" : ""}</p>
       </section>
 
       {!page.available ? (
@@ -107,7 +108,9 @@ export default async function PagarPage({ params }: { params: Promise<{ token: s
           {page.delivery.map((item) => (
             <div key={item.description} className="space-y-2">
               <p className="text-sm font-semibold text-slate-900">{item.description}</p>
+              {item.thankYouText ? <p className="whitespace-pre-line text-sm text-slate-600">{item.thankYouText}</p> : null}
               {item.text ? <p className="whitespace-pre-line text-sm text-slate-600">{item.text}</p> : null}
+              {item.thankYouUrl ? <a href={item.thankYouUrl} target="_blank" rel="noopener noreferrer" className="block text-sm font-semibold text-[#0A5C44] underline">Continuar</a> : null}
               {item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white hover:bg-[#00a846]">Acessar agora</a> : null}
             </div>
           ))}

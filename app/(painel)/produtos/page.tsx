@@ -50,6 +50,11 @@ export default async function ProdutosPage() {
                   bumpItemId: item.bumpItemId,
                   digitalDeliveryUrl: item.digitalDeliveryUrl,
                   digitalDeliveryText: item.digitalDeliveryText,
+                  format: item.format,
+                  anchorPrice: item.anchorPriceCents === null ? "" : (item.anchorPriceCents / 100).toFixed(2).replace(".", ","),
+                  guaranteeDays: item.guaranteeDays,
+                  thankYouText: item.thankYouText,
+                  thankYouUrl: item.thankYouUrl,
                   bumpOptions,
                 }}
               />
