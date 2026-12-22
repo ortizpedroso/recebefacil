@@ -8,7 +8,7 @@ import { copyText } from "./copy-button";
 import { FormError, Modal } from "./dialog";
 import { ProductMenu, type BumpOption } from "./product-dialog";
 import { toast } from "./toast";
-import { buttonClass, money, ProductPhoto } from "./ui";
+import { buttonClass, money, ProductPhoto, secondaryButtonClass } from "./ui";
 
 export type ProductCardData = {
   id: string;
@@ -130,6 +130,7 @@ function ProductView({ product, open, onOpenChange }: { product: ProductCardData
           <button type="button" className={buttonClass} onClick={view}>
             Ver página do comprador
           </button>
+          <a href={`/produtos/${product.id}/membros`} className={secondaryButtonClass}>Gerenciar membros</a>
         </div>
       </div>
     </Modal>
