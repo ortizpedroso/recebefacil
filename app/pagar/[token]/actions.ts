@@ -11,6 +11,7 @@ import { submitBuyerForm, type BuyerResult } from "@/lib/pay-buyer";
 import { findLinkProduct, offerIdOf, productIdOf } from "@/lib/pay-page";
 import { payState } from "@/lib/pay-status";
 import { verifyToken } from "@/lib/secret";
+import { acceptPostPurchase } from "@/lib/post-purchase";
 
 // Endereço público: quem conhece o link assinado pode gerar o pagamento daquela cobrança, e mais nada. Cartão nunca passa por aqui.
 export async function startPaymentAction(token: string, method: string, document: string): Promise<StartPaymentResult> {
@@ -70,4 +71,12 @@ export async function submitLeadAction(token: string, raw: { nome?: unknown; wha
     console.error(error);
     return { ok: false, error: "Não foi possível concluir agora. Tente de novo em instantes." };
   }
+}
+
+// Upsell/downsell 1 clique: aceite explícito cria nova cobrança vinculada; recusa é só link na tela.
+export async function acceptPostPurchaseAction(token: string, stage: string): Promise<{ ok: true; chargeToken: string } | { ok: false; error: string }> {
+  const chargeId = verifyToken(token);
+  if (!chargeId || (stage !== "upsell" && stage !== "downsell")) return { ok: false, error: INVALID_LINK };
+  try { return { ok: true, ...(await acceptPostPurchase(await getDb(), chargeId, stage)) }; }
+  catch (error) { if (error instanceof DomainError) return { ok: false, error: error.message }; console.error(error); return { ok: false, error: "Não foi possível concluir agora." }; }
 }

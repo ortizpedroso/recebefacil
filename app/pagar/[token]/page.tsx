@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
 import { PayOnline } from "@/components/pay-online";
-import { payStatusAction, startPaymentAction } from "./actions";
+import { acceptPostPurchaseAction, payStatusAction, startPaymentAction } from "./actions";
+import { redirect } from "next/navigation";
 import { BuyerForm, InterestForm } from "@/components/product-forms";
 import { PayFrame } from "@/components/pay-frame";
 import { buttonClass, ProductPhoto, secondaryButtonClass } from "@/components/ui";
@@ -50,6 +51,20 @@ function ProductView({ token, page, margin, utm }: { token: string; page: Produc
       )}
 
     </PayFrame>
+  );
+}
+
+function PostPurchase({ token, offer, stage }: { token: string; offer: NonNullable<import("@/lib/pay-page").PayPage["upsell"]>; stage: "upsell" | "downsell" }) {
+  async function accept() { "use server"; const r = await acceptPostPurchaseAction(token, stage); if (r.ok) redirect(`/pagar/${r.chargeToken}`); }
+  return (
+    <section className="space-y-3 rounded-xl border border-[#0A5C44]/30 bg-white p-5 shadow-sm">
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#0A5C44]">Oferta opcional, sem pegadinha</p>
+      <h2 className="font-bold text-slate-900">{offer.name}</h2>
+      {offer.description ? <p className="whitespace-pre-line text-sm text-slate-600">{offer.description}</p> : null}
+      <p className="text-sm text-slate-700">Total desta oferta: <strong className="tabular-nums">{money(offer.priceCents)}</strong>{offer.guaranteeDays > 0 ? ` · garantia de ${offer.guaranteeDays} dias` : ""}. É uma nova cobrança, separada da que você já pagou.</p>
+      <form action={accept}><button type="submit" className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white hover:bg-[#00a846]">Sim, quero por {money(offer.priceCents)}</button></form>
+      <a href={stage === "upsell" ? `/pagar/${token}?oferta=downsell` : `/pagar/${token}?oferta=nao`} className="block text-center text-sm font-semibold text-slate-500 underline">Não, obrigado</a>
+    </section>
   );
 }
 
@@ -116,6 +131,25 @@ export default async function PagarPage({ params, searchParams }: { params: Prom
           ))}
         </section>
       ) : null}
+      {page.state === "paid" && page.members.length > 0 ? (
+        <section className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-slate-900">Área de membros</h2>
+          {page.members.map((group) => (
+            <div key={group.product} className="space-y-2">
+              <p className="text-sm font-semibold text-slate-900">{group.product}</p>
+              {group.contents.map((content) => (
+                <div key={content.title} className="rounded-lg bg-slate-50 px-3 py-2">
+                  <p className="text-sm font-semibold text-slate-800">{content.title}</p>
+                  {content.text ? <p className="whitespace-pre-line text-sm text-slate-600">{content.text}</p> : null}
+                  {content.url ? <a href={content.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-[#0A5C44] underline">Abrir conteúdo</a> : null}
+                </div>
+              ))}
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {page.state === "paid" && query.oferta !== "nao" && query.oferta !== "downsell" && page.upsell ? <PostPurchase token={token} offer={page.upsell} stage="upsell" /> : null}
+      {page.state === "paid" && query.oferta === "downsell" && page.downsell ? <PostPurchase token={token} offer={page.downsell} stage="downsell" /> : null}
       {page.state === "cancelled" ? (
         <section className="rounded-xl border border-[#E2E8F0] bg-white p-5 text-center text-sm text-slate-600">Esta cobrança foi cancelada. Não é preciso pagar.</section>
       ) : null}

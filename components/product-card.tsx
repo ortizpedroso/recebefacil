@@ -34,6 +34,8 @@ export type ProductCardData = {
   guaranteeDays?: number;
   thankYouText?: string;
   thankYouUrl?: string;
+  upsellItemId?: string;
+  downsellItemId?: string;
   bumpOptions?: BumpOption[];
 };
 
@@ -64,7 +66,7 @@ export function ProductCard({ product }: { product: ProductCardData }) {
           <ProductMenu
             bumpOptions={product.bumpOptions}
             active={product.active}
-            product={{ id: product.id, name: product.name, kind: product.kind, description: product.description, price: centsText(product.priceCents), category: product.category, sku: product.sku, stock: product.stock, maxInstallments: product.maxInstallments, bumpItemId: product.bumpItemId, digitalDeliveryUrl: product.digitalDeliveryUrl, digitalDeliveryText: product.digitalDeliveryText, format: product.format, anchorPrice: product.anchorPrice, guaranteeDays: product.guaranteeDays, thankYouText: product.thankYouText, thankYouUrl: product.thankYouUrl, photoId: product.photoId }}
+            product={{ id: product.id, name: product.name, kind: product.kind, description: product.description, price: centsText(product.priceCents), category: product.category, sku: product.sku, stock: product.stock, maxInstallments: product.maxInstallments, bumpItemId: product.bumpItemId, digitalDeliveryUrl: product.digitalDeliveryUrl, digitalDeliveryText: product.digitalDeliveryText, format: product.format, anchorPrice: product.anchorPrice, guaranteeDays: product.guaranteeDays, thankYouText: product.thankYouText, thankYouUrl: product.thankYouUrl, upsellItemId: product.upsellItemId, downsellItemId: product.downsellItemId, photoId: product.photoId }}
           />
         </div>
         <div className="flex flex-col gap-0.5 px-3 py-2.5">

@@ -32,6 +32,8 @@ export type ProductData = {
   guaranteeDays?: number;
   thankYouText?: string;
   thankYouUrl?: string;
+  upsellItemId?: string;
+  downsellItemId?: string;
   photoId: string | null;
 };
 
@@ -194,6 +196,17 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           <Field label="Link da página de obrigado" hint="opcional">
             <input name="thankYouUrl" className={inputClass} type="url" placeholder="https://..." defaultValue={product?.thankYouUrl} />
           </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Upsell após pagamento" hint="oferta opcional, aceite claro">
+              <select name="upsellItemId" className={inputClass} defaultValue={product?.upsellItemId ?? ""}><option value="">Nenhum</option>{bumpOptions.filter(o=>o.id!==product?.id).map(o=>(<option key={o.id} value={o.id}>{o.name} · {reais(o.priceCents)}</option>))}</select>
+            </Field>
+            <Field label="Downsell se recusar" hint="segunda oferta opcional">
+              <select name="downsellItemId" className={inputClass} defaultValue={product?.downsellItemId ?? ""}><option value="">Nenhum</option>{bumpOptions.filter(o=>o.id!==product?.id).map(o=>(<option key={o.id} value={o.id}>{o.name} · {reais(o.priceCents)}</option>))}</select>
+            </Field>
+            <Field label="Membros: título do conteúdo" hint="PDF/link, libera após pagar"><input name="memberTitle" className={inputClass} placeholder="Ex.: Módulo 1" /></Field>
+            <Field label="Membros: link do conteúdo"><input name="memberUrl" className={inputClass} type="url" placeholder="https://..." /></Field>
+          </div>
+          <Field label="Membros: texto do conteúdo" hint="opcional"><textarea name="memberText" className={inputClass} rows={2} maxLength={1000} /></Field>
           <Field label="Instruções de entrega" hint="opcional">
             <textarea name="digitalDeliveryText" className={inputClass} rows={2} maxLength={1000} defaultValue={product?.digitalDeliveryText} placeholder="Ex.: use o mesmo e-mail da compra para entrar." />
           </Field>

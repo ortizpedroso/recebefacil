@@ -52,7 +52,7 @@ export default async function ProdutosPage() {
                   digitalDeliveryText: item.digitalDeliveryText,
                   format: item.format,
                   anchorPrice: item.anchorPriceCents === null ? "" : (item.anchorPriceCents / 100).toFixed(2).replace(".", ","),
-                  guaranteeDays: item.guaranteeDays,
+                  guaranteeDays: item.guaranteeDays, upsellItemId: item.upsellItemId, downsellItemId: item.downsellItemId,
                   thankYouText: item.thankYouText,
                   thankYouUrl: item.thankYouUrl,
                   bumpOptions,

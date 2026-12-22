@@ -39,6 +39,8 @@ export type CatalogInput = {
   guaranteeDays?: number;
   thankYouText?: string;
   thankYouUrl?: string;
+  upsellItemId?: string;
+  downsellItemId?: string;
 };
 
 export const MAX_LINK_INSTALLMENTS = 12;
@@ -75,7 +77,7 @@ function checkoutFields(input: CatalogInput) {
     try { url = new URL(thankYouUrl); } catch { throw new DomainError("Informe um link de obrigado válido, começando com https://"); }
     if (url.protocol !== "https:" && url.protocol !== "http:") throw new DomainError("O link de obrigado precisa começar com https://");
   }
-  return { bumpItemId, digitalDeliveryUrl, digitalDeliveryText, format, anchorPriceCents, guaranteeDays, thankYouText, thankYouUrl };
+  return { bumpItemId, digitalDeliveryUrl, digitalDeliveryText, format, anchorPriceCents, guaranteeDays, thankYouText, thankYouUrl, upsellItemId: (input.upsellItemId ?? "").trim(), downsellItemId: (input.downsellItemId ?? "").trim() };
 }
 
 async function assertBump(db: DB, organizationId: string, bumpItemId: string, selfId?: string) {
@@ -93,7 +95,7 @@ export async function insertCatalog(db: DB, organizationId: string, input: Catal
   const maxInstallments = maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
   const checkout = checkoutFields(input);
-  await assertBump(db, organizationId, checkout.bumpItemId, id);
+  await assertBump(db, organizationId, checkout.bumpItemId, id); await assertBump(db, organizationId, checkout.upsellItemId, id); await assertBump(db, organizationId, checkout.downsellItemId, id);
   await db.insert(catalogItems).values({ id, organizationId, ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity, active: true });
   return id;
 }
@@ -104,10 +106,10 @@ export async function updateCatalog(db: DB, organizationId: string, itemId: stri
   // Edição que não informa o parcelamento mantém o que o produto já tinha.
   const maxInstallments = input.maxInstallments === undefined ? row.maxInstallments : maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
-  const checkout = input.bumpItemId === undefined && input.digitalDeliveryUrl === undefined && input.digitalDeliveryText === undefined && input.format === undefined && input.anchorPriceCents === undefined && input.guaranteeDays === undefined && input.thankYouText === undefined && input.thankYouUrl === undefined
-    ? { bumpItemId: row.bumpItemId, digitalDeliveryUrl: row.digitalDeliveryUrl, digitalDeliveryText: row.digitalDeliveryText, format: row.format, anchorPriceCents: row.anchorPriceCents, guaranteeDays: row.guaranteeDays, thankYouText: row.thankYouText, thankYouUrl: row.thankYouUrl }
+  const checkout = input.bumpItemId === undefined && input.digitalDeliveryUrl === undefined && input.digitalDeliveryText === undefined && input.format === undefined && input.anchorPriceCents === undefined && input.guaranteeDays === undefined && input.thankYouText === undefined && input.thankYouUrl === undefined && input.upsellItemId === undefined && input.downsellItemId === undefined
+    ? { bumpItemId: row.bumpItemId, digitalDeliveryUrl: row.digitalDeliveryUrl, digitalDeliveryText: row.digitalDeliveryText, format: row.format, anchorPriceCents: row.anchorPriceCents, guaranteeDays: row.guaranteeDays, thankYouText: row.thankYouText, thankYouUrl: row.thankYouUrl, upsellItemId: row.upsellItemId, downsellItemId: row.downsellItemId }
     : checkoutFields({ ...input, format: input.format ?? row.format, anchorPriceCents: input.anchorPriceCents === undefined ? row.anchorPriceCents : input.anchorPriceCents, guaranteeDays: input.guaranteeDays ?? row.guaranteeDays, thankYouText: input.thankYouText ?? row.thankYouText, thankYouUrl: input.thankYouUrl ?? row.thankYouUrl });
-  await assertBump(db, organizationId, checkout.bumpItemId, itemId);
+  await assertBump(db, organizationId, checkout.bumpItemId, itemId); await assertBump(db, organizationId, checkout.upsellItemId, itemId); await assertBump(db, organizationId, checkout.downsellItemId, itemId);
   await db.update(catalogItems).set({ ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
   if (stockQuantity !== null && stockQuantity !== row.stockQuantity) {
     await db.insert(stockMoves).values({ id: randomUUID(), organizationId, catalogItemId: itemId, saleId: null, quantity: stockQuantity - (row.stockQuantity ?? 0), reason: "ajuste", createdAt: new Date().toISOString() });

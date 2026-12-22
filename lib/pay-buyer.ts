@@ -17,6 +17,7 @@ import { allowAttempt, FORM_LIMIT } from "./rate-limit";
 import { catalogBumps, catalogCoupons, catalogOffers, charges, clients, organizations } from "./schema";
 import { couponDiscountCents, sanitizeUtm } from "./catalog-fatia2";
 import { signToken } from "./secret";
+import { scheduleCartRecovery } from "./cart-recovery";
 
 export type BuyerInput = { nome: string; email?: string; whatsapp: string; document: string; catalogItemId: string; installments?: number; bump?: boolean; bumpIds?: string[]; offerId?: string | null; couponCode?: string; utm?: unknown };
 export type BuyerResult = { ok: true; chargeToken: string } | { ok: false; error: string };
@@ -146,5 +147,6 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   // O comprador segue com a 1ª cobrança, a que vence hoje.
   const [charge] = await db.select({ id: charges.id }).from(charges).where(and(eq(charges.organizationId, org.id), eq(charges.saleId, saleId), eq(charges.number, 1)));
   if (!charge) throw new DomainError("A cobrança não foi criada.");
+  if (email) await scheduleCartRecovery(db, { organizationId: org.id, chargeId: charge.id, saleId, now });
   return { ok: true, chargeToken: signToken(charge.id) };
 }
