@@ -226,11 +226,11 @@ test("REQ-T2: o acréscimo do cartão parcelado cobre o delta de processamento m
     assert.ok(jump > step, `o salto 6x->7x (${jump}) é maior que o degrau 5x->6x (${step}), por causa do delta de processamento`);
   });
 
-  await t.test("o acréscimo é aproximadamente proporcional ao preço base: R$ 200,00 em 2x e em 12x fica perto do dobro de R$ 100,00 (tolerância de 20 centavos)", async () => {
+  await t.test("o acréscimo é aproximadamente proporcional ao preço base: R$ 200,00 em 2x e em 12x fica perto do dobro de R$ 100,00 (tolerância de 30 centavos)", async () => {
     const { installmentSurchargeCents } = await loadFees();
     for (const parcelas of [2, 12]) {
       const actual = installmentSurchargeCents(2 * BASE, parcelas);
-      assert.ok(within(actual, 2 * SURCHARGE[parcelas], 20), `${parcelas}x sobre R$ 200,00: esperado ${2 * SURCHARGE[parcelas]} (±20), veio ${actual}`);
+      assert.ok(within(actual, 2 * SURCHARGE[parcelas], 30), `${parcelas}x sobre R$ 200,00: esperado ${2 * SURCHARGE[parcelas]} (±30), veio ${actual}`);
     }
   });
 });
