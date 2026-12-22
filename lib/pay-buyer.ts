@@ -61,6 +61,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   // Order bumps: só itens configurados pelo lojista neste produto, conferidos no servidor. Desmarcado é o padrão.
   const configured = new Set((await db.select().from(catalogBumps).where(and(eq(catalogBumps.organizationId, org.id), eq(catalogBumps.catalogItemId, product.id)))).map(r=>r.bumpItemId));
   if (product.bumpItemId) configured.add(product.bumpItemId);
+  if (input.bump && !product.bumpItemId) return { ok: false, error: "item extra indisponível" };
   const wanted = [...new Set([...(input.bumpIds ?? []), ...(input.bump && product.bumpItemId ? [product.bumpItemId] : [])])];
   const bumps: NonNullable<Awaited<ReturnType<typeof findLinkProduct>>>[] = [];
   for (const id of wanted) {
