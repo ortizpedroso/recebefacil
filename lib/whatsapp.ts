@@ -3,7 +3,8 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { decryptSecret, safeEqual, SecretUnreadableError } from "./crypto";
 import type { DB } from "./db";
 import { loadPlatformSettings, type PlatformSettingsRow } from "./platform-settings";
-import { reminderLog } from "./schema";
+import { clients, reminderLog, whatsappAccounts, whatsappMessages } from "./schema";
+import { consumeCredit, releaseCredit } from "./whatsapp-credits";
 
 export const GRAPH_VERSION = "v21.0";
 // Template pré-aprovado pela Meta, com um único parâmetro de corpo ({{1}}) que recebe o texto do lembrete.
@@ -60,8 +61,12 @@ export async function sendWhatsApp(db: DB, message: { to: string; body: string }
   return sendWhatsAppWith(credentials, message, deps);
 }
 
-// Envia o template do lembrete pelo número informado: o da plataforma ou o do próprio lojista. Nunca lança.
-export async function sendWhatsAppWith({ token, phoneNumberId }: WhatsAppCredentials, message: { to: string; body: string }, deps: { fetch: typeof fetch }): Promise<SendResult> {
+export async function sendWhatsAppWith(credentials: WhatsAppCredentials, message: { to: string; body: string }, deps: { fetch: typeof fetch }): Promise<SendResult> {
+  return sendWhatsAppTemplate(credentials, { to: message.to, template: TEMPLATE_NAME, language: TEMPLATE_LANGUAGE, parameters: [message.body] }, deps);
+}
+
+// Template configurável aprovado pela Meta, com parâmetros de corpo. Nunca lança.
+export async function sendWhatsAppTemplate({ token, phoneNumberId }: WhatsAppCredentials, message: { to: string; template: string; language: string; parameters: string[] }, deps: { fetch: typeof fetch }): Promise<SendResult> {
   try {
     const response = await deps.fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`, {
       method: "POST",
@@ -71,9 +76,9 @@ export async function sendWhatsAppWith({ token, phoneNumberId }: WhatsAppCredent
         to: whatsAppNumber(message.to),
         type: "template",
         template: {
-          name: TEMPLATE_NAME,
-          language: { code: TEMPLATE_LANGUAGE },
-          components: [{ type: "body", parameters: [{ type: "text", text: message.body }] }],
+          name: message.template,
+          language: { code: message.language },
+          components: message.parameters.length ? [{ type: "body", parameters: message.parameters.map((text) => ({ type: "text", text })) }] : [],
         },
       }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
@@ -92,7 +97,7 @@ export async function sendWhatsAppWith({ token, phoneNumberId }: WhatsAppCredent
 export async function verifyWhatsAppWebhook(request: Request, deps: { db: DB }): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const settings = await loadPlatformSettings(deps.db);
-  const expected = secretOf(settings.whatsappVerifyTokenEnc);
+  const expected = secretOf(settings.whatsappVerifyTokenEnc) ?? process.env.WHATSAPP_VERIFY_TOKEN ?? null;
   const challenge = params.get("hub.challenge");
   if (params.get("hub.mode") === "subscribe" && expected && challenge !== null && safeEqual(params.get("hub.verify_token") ?? "", expected)) {
     return new Response(challenge, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
@@ -101,7 +106,7 @@ export async function verifyWhatsAppWebhook(request: Request, deps: { db: DB }):
 }
 
 export function signatureMatches(settings: PlatformSettingsRow, rawBody: string, header: string | null): boolean {
-  const appSecret = secretOf(settings.whatsappAppSecretEnc);
+  const appSecret = secretOf(settings.whatsappAppSecretEnc) ?? process.env.WHATSAPP_APP_SECRET ?? null;
   if (!appSecret) return false;
   const expected = `sha256=${createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex")}`;
   return safeEqual(header ?? "", expected);
@@ -149,7 +154,7 @@ export async function handleWhatsAppWebhook(request: Request, deps: { db: DB; no
   const raw = await request.text();
   if (raw.length > MAX_WEBHOOK_BYTES) return Response.json({ error: "Corpo grande demais." }, { status: 413 });
   const settings = await loadPlatformSettings(deps.db);
-  const appSecret = settings.whatsappAppSecretEnc;
+  const appSecret = settings.whatsappAppSecretEnc || process.env.WHATSAPP_APP_SECRET || "";
   if (process.env.NODE_ENV === "production" && !appSecret) {
     return Response.json({ error: "Webhook não configurado." }, { status: 401 });
   }
@@ -162,7 +167,70 @@ export async function handleWhatsAppWebhook(request: Request, deps: { db: DB; no
   } catch {
     return Response.json({ error: "Corpo inválido." }, { status: 400 });
   }
-  for (const status of statusesOf(body)) await applyStatus(deps.db, status, deps.now);
+  for (const status of statusesOf(body)) {
+    await applyStatus(deps.db, status, deps.now);
+    await applyCreditStatus(deps.db, status, deps.now);
+  }
+  await applyInboundOptOut(deps.db, body, deps.now);
   // A Meta reenvia o webhook se a resposta não for 200, mesmo para mensagem que não conhecemos.
   return Response.json({ ok: true });
+}
+
+
+// Fatia 4b: status da Meta consome o crédito só na entrega/leitura; falha libera a reserva.
+async function applyCreditStatus(db: DB, status: MetaStatus, now: Date) {
+  if (typeof status.id !== "string" || typeof status.status !== "string") return;
+  const [message] = await db.select().from(whatsappMessages).where(eq(whatsappMessages.providerMessageId, status.id));
+  if (!message) return;
+  const at = now.toISOString();
+  if (status.status === "delivered" || status.status === "read") {
+    await consumeCredit(db, message.id, now);
+    await db.update(whatsappMessages).set({
+      status: status.status === "read" ? "lido" : "entregue",
+      deliveredAt: message.deliveredAt ?? at,
+      readAt: status.status === "read" ? at : message.readAt,
+      updatedAt: at,
+    }).where(eq(whatsappMessages.id, message.id));
+  } else if (status.status === "failed" && message.status === "enviado") {
+    const first = status.errors?.[0];
+    const reason = errorText(first?.message ?? first?.title ?? "A Meta não entregou a mensagem.");
+    await releaseCredit(db, message.id, reason, now);
+    await db.update(whatsappMessages).set({ status: "falhou", error: reason, updatedAt: at }).where(eq(whatsappMessages.id, message.id));
+  } else if (status.status === "sent" && message.status === "reservado") {
+    await db.update(whatsappMessages).set({ status: "enviado", updatedAt: at }).where(eq(whatsappMessages.id, message.id));
+  }
+}
+
+const OPT_OUT_WORDS = new Set(["parar", "pare", "sair", "cancelar", "stop", "descadastrar"]);
+
+// Resposta PARAR/SAIR do comprador desliga o WhatsApp daquele cliente no lojista dono do número.
+async function applyInboundOptOut(db: DB, body: unknown, now: Date) {
+  const entries = (body as { entry?: unknown } | null)?.entry;
+  if (!Array.isArray(entries)) return;
+  for (const entry of entries) {
+    const changes = (entry as { changes?: unknown } | null)?.changes;
+    if (!Array.isArray(changes)) continue;
+    for (const change of changes) {
+      const value = (change as { value?: { metadata?: { phone_number_id?: unknown }; messages?: { from?: unknown; text?: { body?: unknown } }[] } } | null)?.value;
+      const phoneNumberId = typeof value?.metadata?.phone_number_id === "string" ? value.metadata.phone_number_id : "";
+      for (const inbound of value?.messages ?? []) {
+        const text = typeof inbound.text?.body === "string" ? inbound.text.body.trim().toLowerCase() : "";
+        const from = typeof inbound.from === "string" ? inbound.from.replace(/\D/g, "") : "";
+        if (!OPT_OUT_WORDS.has(text) || !from) continue;
+        let organizationIds: string[] = [];
+        if (phoneNumberId) {
+          const accounts = await db.select().from(whatsappAccounts).where(eq(whatsappAccounts.phoneNumberId, phoneNumberId));
+          organizationIds = accounts.map((account) => account.organizationId);
+        }
+        const rows = await db.select().from(clients);
+        for (const client of rows) {
+          if (organizationIds.length && !organizationIds.includes(client.organizationId)) continue;
+          if (whatsAppNumber(client.whatsapp || client.phone) === from) {
+            await db.update(clients).set({ optOutWhatsapp: true }).where(eq(clients.id, client.id));
+          }
+        }
+        void now;
+      }
+    }
+  }
 }

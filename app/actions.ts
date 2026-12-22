@@ -36,6 +36,7 @@ import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, memberContents, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
 import { validPixelId, validWebhookUrl } from "../lib/catalog-fatia2";
+import { createCreditOrder, saveWhatsAppSettings } from "../lib/whatsapp-credits";
 import { saleMinimumError } from "../lib/fees";
 import { encryptSecret } from "../lib/crypto";
 import type { FollowupStage } from "../lib/quote";
@@ -1050,6 +1051,44 @@ export async function submitDefenseAction(disputeId: string) {
     await submitDefense(db, org.id, disputeId);
     revalidatePath("/financeiro");
     return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+
+export async function saveWhatsAppCreditsSettingsAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("mensagens.enviar");
+    const template = (name: string) => {
+      const value = String(formData.get(name) || "").trim().toLowerCase();
+      if (value && !/^[a-z0-9_]{1,80}$/.test(value)) throw new DomainError("Nome de template inválido: use letras minúsculas, números e _.");
+      return value;
+    };
+    await saveWhatsAppSettings(db, org.id, {
+      enabled: formData.get("enabled") === "on",
+      recoveryEnabled: formData.get("recoveryEnabled") === "on",
+      senderMode: formData.get("senderMode") === "lojista" ? "lojista" : "plataforma",
+      templateMarketing: template("templateMarketing"),
+      templateUtility: template("templateUtility"),
+      templateService: template("templateService"),
+      templateLanguage: String(formData.get("templateLanguage") || "pt_BR").trim() || "pt_BR",
+      dailyCap: Number(formData.get("dailyCap") || 200),
+    });
+    revalidatePath("/mensagens");
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Pedido nasce pendente, sem débito surpresa: crédito só entra após confirmação de pagamento.
+export async function buyWhatsAppCreditsAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("mensagens.enviar");
+    const order = await createCreditOrder(db, org.id, String(formData.get("packageCode") || ""));
+    revalidatePath("/mensagens");
+    return { ok: true as const, orderId: order.id };
   } catch (error) {
     return fail(error);
   }

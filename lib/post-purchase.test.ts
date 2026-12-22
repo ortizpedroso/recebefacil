@@ -35,7 +35,7 @@ test("recuperação agenda 30min/3h/24h/72h, para ao pagar e opt-out funciona", 
   const [charge] = await db.select().from(charges).where(eq(charges.saleId, saleId));
   const now = new Date("2026-12-22T12:00:00Z");
   await scheduleCartRecovery(db, { organizationId: org, chargeId: charge.id, saleId, now });
-  assert.equal((await db.select().from(outboxEvents)).length, 4);
+  assert.equal((await db.select().from(outboxEvents)).length, 6); // 4 e-mails + 2 WhatsApp
   await registerPayment(db, org, { chargeId: charge.id, amountCents: cents(1000), paidOn: "2026-12-22", method: "Pix", note: "" });
   let sent = 0;
   await processCartRecovery(db, { now: new Date(now.getTime() + 73 * 3600_000), origin: "https://loja.exemplo.com", mail: { send: async () => { sent += 1; } } as never });

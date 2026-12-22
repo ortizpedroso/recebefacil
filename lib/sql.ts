@@ -805,4 +805,21 @@ export const MIGRATION_STATEMENTS = [
   "create unique index if not exists buyer_magic_links_token on buyer_magic_links (token_hash)",
   `create table if not exists buyer_progress (id text primary key, buyer_id text not null, content_id text not null, completed_at text not null)`,
   "create unique index if not exists buyer_progress_once on buyer_progress (buyer_id, content_id)",
+
+  // Fatia 4b: créditos WhatsApp, pedidos, mensagens e opt-out específico.
+  "alter table clients add column if not exists opt_out_whatsapp boolean not null default false",
+  `create table if not exists whatsapp_settings (organization_id text primary key, enabled boolean not null default false, recovery_enabled boolean not null default false, sender_mode text not null default 'plataforma', template_marketing text not null default '', template_utility text not null default '', template_service text not null default '', template_language text not null default 'pt_BR', daily_cap integer not null default 200, automation_active_until text not null default '', updated_at text not null default '')`,
+  `create table if not exists whatsapp_credit_lots (id text primary key, organization_id text not null, kind text not null, source text not null, quantity integer not null, expires_at text not null, source_key text not null, created_at text not null)`,
+  "create unique index if not exists whatsapp_lots_org_source on whatsapp_credit_lots (organization_id, source_key)",
+  "create index if not exists whatsapp_lots_org_kind_expiry on whatsapp_credit_lots (organization_id, kind, expires_at)",
+  `create table if not exists whatsapp_credit_entries (id text primary key, organization_id text not null, lot_id text not null, kind text not null, entry_kind text not null, quantity integer not null, message_id text not null default '', reason text not null default '', source_key text not null, created_at text not null)`,
+  "create unique index if not exists whatsapp_entries_org_source on whatsapp_credit_entries (organization_id, source_key)",
+  "create index if not exists whatsapp_entries_org_lot on whatsapp_credit_entries (organization_id, lot_id)",
+  "create index if not exists whatsapp_entries_message on whatsapp_credit_entries (message_id)",
+  `create table if not exists whatsapp_credit_orders (id text primary key, organization_id text not null, package_code text not null, kind text not null, quantity integer not null, amount_cents integer not null, status text not null default 'pendente', payment_ref text not null default '', created_at text not null, paid_at text)`,
+  "create index if not exists whatsapp_orders_org on whatsapp_credit_orders (organization_id, created_at)",
+  `create table if not exists whatsapp_messages (id text primary key, organization_id text not null, client_id text not null default '', charge_id text not null default '', sale_id text not null default '', kind text not null, purpose text not null, template_name text not null default '', to_phone text not null, parameters text not null default '[]', status text not null default 'pendente', provider_message_id text not null default '', credit_lot_id text not null default '', reservation_cycle integer not null default 0, attempts integer not null default 0, error text not null default '', dedupe_key text not null, created_at text not null, updated_at text not null, delivered_at text, read_at text)`,
+  "create unique index if not exists whatsapp_messages_org_dedupe on whatsapp_messages (organization_id, dedupe_key)",
+  "create index if not exists whatsapp_messages_provider on whatsapp_messages (provider_message_id)",
+  "create index if not exists whatsapp_messages_org_status on whatsapp_messages (organization_id, status, created_at)",
 ];
