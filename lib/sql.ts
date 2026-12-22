@@ -706,6 +706,11 @@ export const MIGRATION_STATEMENTS = [
   "alter table catalog_items add column if not exists bump_item_id text not null default ''",
   "alter table catalog_items add column if not exists digital_delivery_url text not null default ''",
   "alter table catalog_items add column if not exists digital_delivery_text text not null default ''",
+  "alter table catalog_items add column if not exists format text not null default ''",
+  "alter table catalog_items add column if not exists anchor_price_cents integer",
+  "alter table catalog_items add column if not exists guarantee_days integer not null default 7",
+  "alter table catalog_items add column if not exists thank_you_text text not null default ''",
+  "alter table catalog_items add column if not exists thank_you_url text not null default ''",
   `create table if not exists risk_retentions (
   id text primary key,
   organization_id text not null references organizations(id),

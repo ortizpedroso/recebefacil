@@ -27,6 +27,11 @@ export type ProductData = {
   bumpItemId?: string;
   digitalDeliveryUrl?: string;
   digitalDeliveryText?: string;
+  format?: string;
+  anchorPrice?: string;
+  guaranteeDays?: number;
+  thankYouText?: string;
+  thankYouUrl?: string;
   photoId: string | null;
 };
 
@@ -120,6 +125,22 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
       </Field>
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="category" value={category} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="Tipo">
+          <select name="format" className={inputClass} defaultValue={product?.format || (kind === "mensalidade" ? "assinatura" : kind === "servico" ? "servico" : "fisico")}>
+            <option value="fisico">Produto físico</option>
+            <option value="digital">Produto digital</option>
+            <option value="servico">Serviço</option>
+            <option value="assinatura">Assinatura</option>
+          </select>
+        </Field>
+        <Field label="Preço de referência" hint="de/por, opcional">
+          <input name="anchorPrice" className={inputClass} inputMode="numeric" placeholder="0,00" defaultValue={product?.anchorPrice} />
+        </Field>
+        <Field label="Garantia (dias)">
+          <input name="guaranteeDays" className={inputClass} inputMode="numeric" min={0} max={365} defaultValue={product?.guaranteeDays ?? 7} />
+        </Field>
+      </div>
       <Field label="Descrição" hint="opcional">
         <textarea name="description" className={inputClass} rows={2} defaultValue={product?.description} placeholder="Ex.: Corte feminino com lavagem e secagem." />
       </Field>
@@ -151,6 +172,12 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           <Field label="Link de entrega" hint="PDF, curso ou mentoria; libera só depois de pagar">
             <input name="digitalDeliveryUrl" className={inputClass} type="url" placeholder="https://..." defaultValue={product?.digitalDeliveryUrl} />
           </Field>
+          <Field label="Mensagem de obrigado" hint="aparece após o pagamento">
+            <textarea name="thankYouText" className={inputClass} rows={2} maxLength={1000} defaultValue={product?.thankYouText} placeholder="Ex.: obrigado pela compra! Seu acesso está abaixo." />
+          </Field>
+          <Field label="Link da página de obrigado" hint="opcional">
+            <input name="thankYouUrl" className={inputClass} type="url" placeholder="https://..." defaultValue={product?.thankYouUrl} />
+          </Field>
           <Field label="Instruções de entrega" hint="opcional">
             <textarea name="digitalDeliveryText" className={inputClass} rows={2} maxLength={1000} defaultValue={product?.digitalDeliveryText} placeholder="Ex.: use o mesmo e-mail da compra para entrar." />
           </Field>
@@ -171,6 +198,11 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           )}
         </div>
       </details>
+      <div className="rounded-xl border border-[#E2E8F0] bg-slate-50 p-3 text-sm">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Pré-visualização do checkout</p>
+        <p className="mt-1 font-bold text-slate-900">{product?.name || "Seu produto"}</p>
+        <p className="tabular-nums text-slate-600">{priceCents > 0 ? reais(priceCents) : "Preço a definir"} · Pix, boleto e cartão</p>
+      </div>
       <FormError message={error} />
       <div className="flex justify-end gap-2">
         <button type="button" className={secondaryButtonClass} onClick={onDone}>
@@ -226,11 +258,11 @@ export function ProductMenu({ product, active, bumpOptions = [] }: { product: Pr
               toast(result.error);
               return;
             }
-            toast(active ? "Produto inativado. Ele não aparece mais nas vendas." : "Produto reativado.");
+            toast(active ? "Produto pausado. Ele não aparece mais nas vendas." : "Produto reativado.");
             router.refresh();
           }}
         >
-          {active ? "Inativar" : "Reativar"}
+          {active ? "Pausar" : "Reativar"}
         </MenuItem>
       </Menu>
       <Modal open={editing} onOpenChange={setEditing} title="Editar produto ou serviço" wide>

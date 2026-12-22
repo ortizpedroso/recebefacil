@@ -34,6 +34,11 @@ export type CatalogInput = {
   bumpItemId?: string;
   digitalDeliveryUrl?: string;
   digitalDeliveryText?: string;
+  format?: string;
+  anchorPriceCents?: number | null;
+  guaranteeDays?: number;
+  thankYouText?: string;
+  thankYouUrl?: string;
 };
 
 export const MAX_LINK_INSTALLMENTS = 12;
@@ -56,7 +61,21 @@ function checkoutFields(input: CatalogInput) {
     if (url.protocol !== "https:" && url.protocol !== "http:") throw new DomainError("O link de entrega precisa começar com https://");
   }
   if (digitalDeliveryText.length > 1000) throw new DomainError("As instruções de entrega são longas demais.");
-  return { bumpItemId, digitalDeliveryUrl, digitalDeliveryText };
+  const format = (input.format ?? "").trim();
+  if (format && !["fisico", "digital", "servico", "assinatura"].includes(format)) throw new DomainError("Escolha o tipo do produto: físico, digital, serviço ou assinatura.");
+  const anchorPriceCents = input.anchorPriceCents ?? null;
+  if (anchorPriceCents !== null && (!Number.isInteger(anchorPriceCents) || anchorPriceCents <= input.priceCents)) throw new DomainError("O preço de referência precisa ser maior que o preço de venda.");
+  const guaranteeDays = input.guaranteeDays ?? 7;
+  if (!Number.isInteger(guaranteeDays) || guaranteeDays < 0 || guaranteeDays > 365) throw new DomainError("A garantia vai de 0 a 365 dias.");
+  const thankYouText = (input.thankYouText ?? "").trim();
+  const thankYouUrl = (input.thankYouUrl ?? "").trim();
+  if (thankYouText.length > 1000) throw new DomainError("A mensagem de obrigado é longa demais.");
+  if (thankYouUrl) {
+    let url: URL;
+    try { url = new URL(thankYouUrl); } catch { throw new DomainError("Informe um link de obrigado válido, começando com https://"); }
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new DomainError("O link de obrigado precisa começar com https://");
+  }
+  return { bumpItemId, digitalDeliveryUrl, digitalDeliveryText, format, anchorPriceCents, guaranteeDays, thankYouText, thankYouUrl };
 }
 
 async function assertBump(db: DB, organizationId: string, bumpItemId: string, selfId?: string) {
@@ -85,9 +104,9 @@ export async function updateCatalog(db: DB, organizationId: string, itemId: stri
   // Edição que não informa o parcelamento mantém o que o produto já tinha.
   const maxInstallments = input.maxInstallments === undefined ? row.maxInstallments : maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
-  const checkout = input.bumpItemId === undefined && input.digitalDeliveryUrl === undefined && input.digitalDeliveryText === undefined
-    ? { bumpItemId: row.bumpItemId, digitalDeliveryUrl: row.digitalDeliveryUrl, digitalDeliveryText: row.digitalDeliveryText }
-    : checkoutFields(input);
+  const checkout = input.bumpItemId === undefined && input.digitalDeliveryUrl === undefined && input.digitalDeliveryText === undefined && input.format === undefined && input.anchorPriceCents === undefined && input.guaranteeDays === undefined && input.thankYouText === undefined && input.thankYouUrl === undefined
+    ? { bumpItemId: row.bumpItemId, digitalDeliveryUrl: row.digitalDeliveryUrl, digitalDeliveryText: row.digitalDeliveryText, format: row.format, anchorPriceCents: row.anchorPriceCents, guaranteeDays: row.guaranteeDays, thankYouText: row.thankYouText, thankYouUrl: row.thankYouUrl }
+    : checkoutFields({ ...input, format: input.format ?? row.format, anchorPriceCents: input.anchorPriceCents === undefined ? row.anchorPriceCents : input.anchorPriceCents, guaranteeDays: input.guaranteeDays ?? row.guaranteeDays, thankYouText: input.thankYouText ?? row.thankYouText, thankYouUrl: input.thankYouUrl ?? row.thankYouUrl });
   await assertBump(db, organizationId, checkout.bumpItemId, itemId);
   await db.update(catalogItems).set({ ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
   if (stockQuantity !== null && stockQuantity !== row.stockQuantity) {

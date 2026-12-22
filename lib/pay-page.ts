@@ -39,7 +39,7 @@ export type PayPage = {
   payMethods: readonly PayMethod[];
   items: { description: string; quantity: number; unitCents: number; photoId: string | null }[];
   // Entrega digital simples: só aparece depois do pagamento confirmado, nunca na cobrança aberta.
-  delivery: { description: string; url: string; text: string }[];
+  delivery: { description: string; url: string; text: string; thankYouText: string; thankYouUrl: string }[];
 };
 
 export function photoPath(photoId: string): string {
@@ -81,7 +81,7 @@ export function inStock(stockQuantity: number | null): boolean {
 export type ProductPage = {
   company: { name: string; phone: string; email: string; hasLogo: boolean };
   demo: boolean;
-  product: { name: string; description: string; priceCents: number; photoId: string | null; maxInstallments: number; hasDigitalDelivery: boolean };
+  product: { name: string; description: string; priceCents: number; anchorPriceCents: number | null; guaranteeDays: number; format: string; photoId: string | null; maxInstallments: number; hasDigitalDelivery: boolean };
   bump: { id: string; name: string; description: string; priceCents: number } | null;
   // buy: formulário de compra. interest: formulário de interesse, sem pagamento.
   mode: "buy" | "interest";
@@ -102,7 +102,7 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   return {
     company: { name: org.tradeName, phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
-    product: { name: item.name, description: item.description, priceCents: item.priceCents, photoId: photo?.id ?? null, maxInstallments: item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
+    product: { name: item.name, description: item.description, priceCents: item.priceCents, anchorPriceCents: item.anchorPriceCents, guaranteeDays: item.guaranteeDays, format: item.format, photoId: photo?.id ?? null, maxInstallments: item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
     bump,
     mode,
     available: mode === "interest" || inStock(item.stockQuantity),
@@ -144,7 +144,7 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
       const byId = new Map(catalog.map((item) => [item.id, item]));
       delivery = rows.flatMap((row) => {
         const item = row.catalogItemId ? byId.get(row.catalogItemId) : undefined;
-        return item && (item.digitalDeliveryUrl || item.digitalDeliveryText) ? [{ description: row.description, url: item.digitalDeliveryUrl, text: item.digitalDeliveryText }] : [];
+        return item && (item.digitalDeliveryUrl || item.digitalDeliveryText || item.thankYouText || item.thankYouUrl) ? [{ description: row.description, url: item.digitalDeliveryUrl, text: item.digitalDeliveryText, thankYouText: item.thankYouText, thankYouUrl: item.thankYouUrl }] : [];
       });
     }
   } else {

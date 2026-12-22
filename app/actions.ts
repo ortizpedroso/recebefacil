@@ -143,7 +143,9 @@ export async function saveCatalogAction(formData: FormData) {
     // Campo ausente não mexe no parcelamento; o que vier é validado (inteiro de 1 a 12) em tenant.ts.
     const rawInstallments = formData.get("maxInstallments");
     const maxInstallments = rawInstallments === null || rawInstallments === "" ? undefined : Number(rawInstallments);
-    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments, bumpItemId: String(formData.get("bumpItemId") ?? ""), digitalDeliveryUrl: String(formData.get("digitalDeliveryUrl") ?? ""), digitalDeliveryText: String(formData.get("digitalDeliveryText") ?? "") };
+    const rawAnchor = String(formData.get("anchorPrice") ?? "").trim();
+    const rawGuarantee = String(formData.get("guaranteeDays") ?? "").trim();
+    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments, bumpItemId: String(formData.get("bumpItemId") ?? ""), digitalDeliveryUrl: String(formData.get("digitalDeliveryUrl") ?? ""), digitalDeliveryText: String(formData.get("digitalDeliveryText") ?? ""), format: String(formData.get("format") ?? ""), anchorPriceCents: rawAnchor ? priceOf(rawAnchor) : null, guaranteeDays: rawGuarantee === "" ? 7 : Number(rawGuarantee), thankYouText: String(formData.get("thankYouText") ?? ""), thankYouUrl: String(formData.get("thankYouUrl") ?? "") };
     const existing = String(formData.get("id") || "");
     let itemId = existing;
     if (existing) await updateCatalog(db, org.id, existing, input);

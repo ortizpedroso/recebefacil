@@ -99,6 +99,12 @@ export const catalogItems = pgTable(
     bumpItemId: text("bump_item_id").notNull().default(""),
     digitalDeliveryUrl: text("digital_delivery_url").notNull().default(""),
     digitalDeliveryText: text("digital_delivery_text").notNull().default(""),
+    // Fatia 1 cadastro grandes players: formato, preço âncora, garantia e obrigado personalizado.
+    format: text("format").notNull().default(""),
+    anchorPriceCents: integer("anchor_price_cents"),
+    guaranteeDays: integer("guarantee_days").notNull().default(7),
+    thankYouText: text("thank_you_text").notNull().default(""),
+    thankYouUrl: text("thank_you_url").notNull().default(""),
     active: boolean("active").notNull(),
   },
   (table) => [index("catalog_org").on(table.organizationId)],
