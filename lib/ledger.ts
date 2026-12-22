@@ -351,7 +351,7 @@ export async function createSale(db: DB, organizationId: string, input: SaleInpu
       notes: input.notes,
       mode: input.mode,
       status: "aguardando",
-      source: input.source ?? "manual",
+      source: input.source ?? "manual", offerId: input.offerId ?? "", couponCode: input.couponCode ?? "", utm: input.utm ?? "{}",
       ...salePlanColumns(plan),
       createdAt: nowIso(),
     });

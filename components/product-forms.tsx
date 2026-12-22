@@ -16,12 +16,14 @@ function installmentLabel(totalCents: number, count: number): string {
 }
 
 // Compra pelo link: ao enviar, o servidor cria a cobrança e a página dela assume (Pix ou cartão, ou a chave Pix manual do lojista).
-export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, marginFixedCents, bump }: { token: string; priceCents: number; maxInstallments?: number; marginBp?: number; marginFixedCents?: number; bump?: { name: string; description: string; priceCents: number } | null }) {
+export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, marginFixedCents, bump, bumps, utm }: { token: string; priceCents: number; maxInstallments?: number; marginBp?: number; marginFixedCents?: number; bump?: { id?: string; name: string; description: string; priceCents: number } | null; bumps?: { id: string; name: string; description: string; priceCents: number }[]; utm?: Record<string,string> }) {
   const [installments, setInstallments] = useState(1);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
-  const [addBump, setAddBump] = useState(false);
-  const totalCents = priceCents + (addBump && bump ? bump.priceCents : 0);
+  const allBumps = bumps?.length ? bumps : bump?.id ? [{...bump, id: bump.id}] : [];
+  const [selected, setSelected] = useState<string[]>([]);
+  const [couponCode, setCouponCode] = useState("");
+  const totalCents = priceCents + allBumps.filter(b=>selected.includes(b.id)).reduce((sum,b)=>sum+b.priceCents,0);
   const [whatsapp, setWhatsapp] = useState("");
   const [document, setDocument] = useState("");
   const [error, setError] = useState("");
@@ -32,7 +34,7 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
     setError("");
     setBusy(true);
     try {
-      const result = await submitBuyerAction(token, { nome, email, whatsapp, document, installments, bump: addBump });
+      const result = await submitBuyerAction(token, { nome, email, whatsapp, document, installments, bumpIds: selected, couponCode, utm });
       if (result.ok) {
         window.location.assign(`/pagar/${result.chargeToken}`);
         return;
@@ -70,16 +72,13 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
           </select>
         </Field>
       ) : null}
-      {bump ? (
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-[#0A5C44]/40 bg-[#F4FBF7] p-3">
-          <input type="checkbox" className="mt-1 h-5 w-5 accent-[#00C853]" checked={addBump} onChange={(event) => setAddBump(event.target.checked)} />
-          <span className="flex-1 text-sm">
-            <span className="block font-semibold text-slate-900">Adicionar {bump.name} por {money(bump.priceCents)}?</span>
-            {bump.description ? <span className="block text-slate-600">{bump.description}</span> : null}
-            <span className="block text-slate-500">Opcional, sem pegadinha. Se não quiser, é só não marcar.</span>
-          </span>
+      {allBumps.map((b) => (
+        <label key={b.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed border-[#0A5C44]/40 bg-[#F4FBF7] p-3">
+          <input type="checkbox" className="mt-1 h-5 w-5 accent-[#00C853]" checked={selected.includes(b.id)} onChange={(e)=>setSelected(e.target.checked?[...selected,b.id]:selected.filter(id=>id!==b.id))} />
+          <span className="flex-1 text-sm"><span className="block font-semibold text-slate-900">Adicionar {b.name} por {money(b.priceCents)}?</span>{b.description ? <span className="block text-slate-600">{b.description}</span> : null}<span className="block text-slate-500">Opcional, sem pegadinha.</span></span>
         </label>
-      ) : null}
+      ))}
+      <Field label="Cupom" hint="opcional, desconto conferido no servidor"><input className={inputClass} value={couponCode} onChange={e=>setCouponCode(e.target.value.toUpperCase())} placeholder="BEMVINDO10" /></Field>
       <p className="flex items-baseline justify-between text-sm text-slate-600"><span>Total</span><strong className="text-xl tabular-nums text-slate-900">{money(totalCents)}</strong></p>
       <FormError message={error} />
       <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white transition-colors hover:bg-[#00a846] disabled:opacity-60">

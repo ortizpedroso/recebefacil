@@ -169,6 +169,22 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
               ))}
             </select>
           </Field>
+          <Field label="Itens extras (vários)" hint="marque os que aparecem desmarcados no checkout">
+            <span className="space-y-1">{bumpOptions.filter(o=>o.id!==product?.id).map(o=>(<label key={o.id} className="flex gap-2 text-sm"><input type="checkbox" name="bumpItemIds" value={o.id} />{o.name} · {reais(o.priceCents)}</label>))}</span>
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nova oferta" hint="nome, ex.: Acesso anual"><input name="offerName" className={inputClass} /></Field>
+            <Field label="Preço da oferta"><input name="offerPrice" className={inputClass} inputMode="decimal" placeholder="197,00" /></Field>
+            <Field label="Cupom" hint="código, ex.: BEMVINDO10"><input name="couponCode" className={inputClass} /></Field>
+            <Field label="Desconto do cupom"><span className="flex gap-2"><select name="couponKind" className={inputClass}><option value="percentual">%</option><option value="fixo">R$</option></select><input name="couponValue" className={inputClass} inputMode="decimal" placeholder="10" /></span></Field>
+            <Field label="Cupom válido até"><input name="couponValidUntil" type="date" className={inputClass} /></Field>
+            <Field label="Limite de usos do cupom"><input name="couponMaxUses" type="number" min={1} className={inputClass} placeholder="sem limite" /></Field>
+            <Field label="Pixel Meta"><input name="metaPixelId" className={inputClass} /></Field>
+            <Field label="Google Tag"><input name="googleTagId" className={inputClass} /></Field>
+            <Field label="Pixel TikTok"><input name="tiktokPixelId" className={inputClass} /></Field>
+            <Field label="Webhook de venda" hint="https, recebe pagamento confirmado assinado"><input name="saleWebhookUrl" type="url" className={inputClass} placeholder="https://..." /></Field>
+            <Field label="Segredo do webhook" hint="fica cifrado, não aparece de novo"><input name="saleWebhookSecret" type="password" className={inputClass} autoComplete="new-password" /></Field>
+          </div>
           <Field label="Link de entrega" hint="PDF, curso ou mentoria; libera só depois de pagar">
             <input name="digitalDeliveryUrl" className={inputClass} type="url" placeholder="https://..." defaultValue={product?.digitalDeliveryUrl} />
           </Field>

@@ -33,6 +33,7 @@ export type SaleInput = {
   intervalDays?: number;
   // Acréscimo de parcelamento no cartão (venda de link): entra no total, sem ser item nem desconto.
   surchargeCents?: Cents;
+  offerId?: string; couponCode?: string; utm?: string;
 };
 
 export type SalePlan = {

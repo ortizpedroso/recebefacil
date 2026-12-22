@@ -32,6 +32,12 @@ export const organizations = pgTable(
     asaasAccountId: text("asaas_account_id").notNull().default(""),
     asaasAccountKeyEnc: text("asaas_account_key_enc").notNull().default(""),
     asaasAccountStatus: text("asaas_account_status").$type<SubaccountStatus>().notNull().default(""),
+    // Fatia 2: rastreamento e webhook de saída do lojista. IDs de pixel são públicos; segredo do webhook fica cifrado.
+    metaPixelId: text("meta_pixel_id").notNull().default(""),
+    googleTagId: text("google_tag_id").notNull().default(""),
+    tiktokPixelId: text("tiktok_pixel_id").notNull().default(""),
+    saleWebhookUrl: text("sale_webhook_url").notNull().default(""),
+    saleWebhookSecretEnc: text("sale_webhook_secret_enc").notNull().default(""),
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("organizations_viewer_key").on(table.viewerKey)],
@@ -151,6 +157,10 @@ export const sales = pgTable(
     entryCents: integer("entry_cents").notNull().default(0),
     // De onde a venda veio: lançada no painel (manual) ou pelo link de produto (link).
     source: text("source").$type<SaleSource>().notNull().default("manual"),
+    // Fatia 2: origem da venda pelo link (oferta, cupom e UTM), para relatório e webhook.
+    offerId: text("offer_id").notNull().default(""),
+    couponCode: text("coupon_code").notNull().default(""),
+    utm: text("utm").notNull().default("{}"),
     createdAt: text("created_at").notNull(),
   },
   (table) => [
@@ -874,3 +884,20 @@ export const disputes = pgTable(
     index("disputes_org_status").on(table.organizationId, table.status, table.openedOn),
   ],
 );
+
+
+// Fatia 2 cadastro grandes players: ofertas, cupons e vários bumps por produto.
+export const catalogOffers = pgTable("catalog_offers", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(),
+  name: text("name").notNull(), priceCents: integer("price_cents").notNull(), anchorPriceCents: integer("anchor_price_cents"),
+  maxInstallments: integer("max_installments").notNull().default(1), active: boolean("active").notNull().default(true), createdAt: text("created_at").notNull(),
+}, (t) => [index("catalog_offers_item").on(t.organizationId, t.catalogItemId)]);
+export const catalogCoupons = pgTable("catalog_coupons", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(),
+  code: text("code").notNull(), kind: text("kind").notNull(), value: integer("value").notNull(),
+  validFrom: text("valid_from").notNull().default(""), validUntil: text("valid_until").notNull().default(""),
+  maxUses: integer("max_uses"), usedCount: integer("used_count").notNull().default(0), active: boolean("active").notNull().default(true), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("catalog_coupons_code").on(t.organizationId, t.catalogItemId, t.code)]);
+export const catalogBumps = pgTable("catalog_bumps", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), catalogItemId: text("catalog_item_id").notNull(), bumpItemId: text("bump_item_id").notNull(), sortOrder: integer("sort_order").notNull().default(0),
+}, (t) => [uniqueIndex("catalog_bumps_pair").on(t.organizationId, t.catalogItemId, t.bumpItemId)]);
