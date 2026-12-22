@@ -8,6 +8,8 @@ import { allDone, onboardingSteps } from "@/lib/onboarding";
 import { rowContext } from "@/lib/pay-link";
 import { linkPayable } from "@/lib/pay-page";
 import { homeKpis, listReceivables } from "@/lib/receivables";
+import { listFinancialEntries } from "@/lib/financial-ledger";
+import { panelSummary } from "@/lib/financial-panel";
 import { catalogItems, sales } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { canMember } from "@/lib/access";
@@ -33,6 +35,7 @@ export default async function InicioPage() {
     db.select({ total: count() }).from(sales).where(eq(sales.organizationId, org.id)),
     linkPayable(db, org),
   ]);
+  const panel = panelSummary(await listFinancialEntries(db, org.id, 500), today);
   const canContact = canMember(session, "cobrancas.contatar");
   const canSellQuotes = canMember(session, "vendas.criar");
   const [queue, followups] = await Promise.all([canContact ? reminderQueue(db, org, today, context.origin) : [], canSellQuotes ? quoteFollowupQueue(db, org, today, context.origin) : []]);
@@ -82,6 +85,20 @@ export default async function InicioPage() {
       <ReminderQueue items={queue.map(({ chargeId, clientName, whatsapp, stage, label, message }) => ({ chargeId, clientName, whatsapp, stage, label, message }))} />
 
       <QuoteFollowupQueue items={followups.map(({ quoteId, code, clientName, whatsapp, stage, label, message, totalCents }) => ({ quoteId, code, clientName, whatsapp, stage, label, message, totalCents }))} />
+
+      <div className="grid gap-3 sm:grid-cols-3" aria-label="Seu dinheiro">
+        {[
+          { label: "Você tem", value: panel.availableNowCents, note: "Líquido já liberado" },
+          { label: "Vai receber", value: panel.futureCents, note: "Líquido com data certa" },
+          { label: "Ganhou este mês", value: panel.earnedThisMonthCents, note: "Líquido do mês" },
+        ].map((card) => (
+          <Link key={card.label} href="/financeiro" className="flex flex-col gap-1 rounded-xl border border-[#0A5C44]/30 bg-[#F4FBF7] p-4 shadow-sm hover:border-[#0A5C44]">
+            <span className="text-sm font-medium text-slate-600">{card.label}</span>
+            <strong className="text-2xl font-bold tabular-nums text-[#0A5C44] sm:text-[26px]">{money(card.value)}</strong>
+            <span className="text-[13px] text-slate-500">{card.note} · ver extrato e previsão</span>
+          </Link>
+        ))}
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         {cards.map((card) => (

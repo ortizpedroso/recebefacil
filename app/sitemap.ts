@@ -8,5 +8,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${root}/`, lastModified, changeFrequency: "monthly", priority: 1 },
     { url: `${root}/planos`, lastModified, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${root}/simulador`, lastModified, changeFrequency: "monthly", priority: 0.8 },
   ];
 }
