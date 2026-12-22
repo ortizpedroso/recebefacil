@@ -793,3 +793,78 @@ export const emailReminders = pgTable(
   },
   (table) => [uniqueIndex("email_reminders_charge_stage").on(table.chargeId, table.stage), index("email_reminders_org").on(table.organizationId, table.sentAt)],
 );
+
+export type RiskRetentionStatus = "ativa" | "liberada" | "consumida";
+export type FundEntryKind = "aporte_markup" | "aporte_antecipacao" | "uso_ponte" | "recomposicao";
+export type DisputeStatus = "aberta" | "defesa_enviada" | "ganha" | "perdida";
+
+// Risco e fundo (spec v2, seção 9): retenção declarada por venda, só para conta nova/risco.
+// Lojista estabelecido e limpo tem retenção zero. Cada retenção carrega valor, motivo, regra e data.
+export const riskRetentions = pgTable(
+  "risk_retentions",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    paymentId: text("payment_id").notNull(),
+    chargeId: text("charge_id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    percentBp: integer("percent_bp").notNull(),
+    status: text("status").$type<RiskRetentionStatus>().notNull().default("ativa"),
+    reason: text("reason").notNull(),
+    rule: text("rule").notNull(),
+    ruleVersion: text("rule_version").notNull(),
+    startsOn: text("starts_on").notNull(),
+    releaseOn: text("release_on").notNull(),
+    sourceKey: text("source_key").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("risk_retentions_org_source").on(table.organizationId, table.sourceKey),
+    index("risk_retentions_org_status").on(table.organizationId, table.status, table.releaseOn),
+  ],
+);
+
+// Fundo de garantia: margem nossa reservada (20% do markup + margem de antecipação), nunca
+// dinheiro do lojista retido. Append-only; uso como ponte é lançamento negativo, recomposição é positivo.
+export const guaranteeFundEntries = pgTable(
+  "guarantee_fund_entries",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    paymentId: text("payment_id").notNull(),
+    kind: text("kind").$type<FundEntryKind>().notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    occurredOn: text("occurred_on").notNull(),
+    reason: text("reason").notNull(),
+    sourceKey: text("source_key").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("guarantee_fund_org_source").on(table.organizationId, table.sourceKey),
+    index("guarantee_fund_occurred").on(table.occurredOn),
+  ],
+);
+
+// Chargeback/disputa: alerta, prazo e defesa em 1 clique com as evidências que a plataforma já tem.
+export const disputes = pgTable(
+  "disputes",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    paymentId: text("payment_id").notNull(),
+    chargeId: text("charge_id").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    status: text("status").$type<DisputeStatus>().notNull().default("aberta"),
+    openedOn: text("opened_on").notNull(),
+    deadlineOn: text("deadline_on").notNull(),
+    evidence: text("evidence").notNull().default("[]"),
+    defenseSentAt: text("defense_sent_at"),
+    sourceKey: text("source_key").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("disputes_org_source").on(table.organizationId, table.sourceKey),
+    index("disputes_org_status").on(table.organizationId, table.status, table.openedOn),
+  ],
+);

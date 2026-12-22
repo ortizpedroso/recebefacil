@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { DB } from "./db";
 import { shiftDays } from "./dates";
 import { PRICE_TABLE, quoteFees, type PayMethod } from "./fees";
-import { financialEntries } from "./schema";
+import { recordRiskOnReceipt } from "./risk";
+import { financialEntries, organizations } from "./schema";
 
 // Registro financeiro append-only (fundação de confiança, spec v2).
 // Cada recebimento vira um lançamento imutável: bruto, taxa do processador, taxa da plataforma,
@@ -59,7 +60,7 @@ export async function recordPaymentEntry(
   const grossCents = input.amountCents + input.lateFeeCents;
   const processorFeeCents = quote?.asaasCents ?? 0;
   const platformFeeCents = quote?.platformCents ?? 0;
-  await db
+  const [inserted] = await db
     .insert(financialEntries)
     .values({
       id: randomUUID(),
@@ -81,7 +82,23 @@ export async function recordPaymentEntry(
       sourceKey: `pagamento:${input.paymentId}`,
       createdAt: new Date().toISOString(),
     })
-    .onConflictDoNothing({ target: [financialEntries.organizationId, financialEntries.sourceKey] });
+    .onConflictDoNothing({ target: [financialEntries.organizationId, financialEntries.sourceKey] })
+    .returning({ id: financialEntries.id });
+  // Risco/fundo nascem com o recebimento: 20% do markup vai ao fundo e conta nova no cartão
+  // ganha retenção declarada por venda. Replay não duplica (só quando o lançamento é novo).
+  if (inserted && viaProcessor) {
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
+    if (org) {
+      await recordRiskOnReceipt(db, org, {
+        chargeId: input.chargeId,
+        paymentId: input.paymentId,
+        method: input.method,
+        netCents: grossCents - processorFeeCents - platformFeeCents,
+        platformFeeCents,
+        paidOn: input.paidOn,
+      });
+    }
+  }
 }
 
 // Estorno: um lançamento negativo por recebimento desfeito, nunca edição do original.

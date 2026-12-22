@@ -40,6 +40,7 @@ import { saveEmailForm, sendEmail } from "../lib/mailer";
 import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
+import { submitDefense } from "../lib/risk";
 import { issueFiscalDocument } from "../lib/fiscal";
 import { eraseLead } from "../lib/lead";
 import { eraseClient } from "../lib/privacy";
@@ -973,6 +974,18 @@ export async function duplicateQuoteAction(quoteId: string) {
     const id = await duplicateQuote(db, org.id, quoteId, todayIn(org.timezone));
     revalidatePath("/orcamentos");
     return { ok: true as const, id };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Defesa de chargeback em 1 clique: pacote de evidências montado do que a plataforma já tem.
+export async function submitDefenseAction(disputeId: string) {
+  try {
+    const { db, org } = await allow("saque.solicitar");
+    await submitDefense(db, org.id, disputeId);
+    revalidatePath("/financeiro");
+    return { ok: true as const };
   } catch (error) {
     return fail(error);
   }
