@@ -144,14 +144,14 @@ export function parsePlatformForm(raw: Record<string, unknown>): PlatformSetting
   try {
     marginBp = parsePercentBp(form.marginPercent);
   } catch {
-    throw new DomainError("Informe a margem percentual do cartão, por exemplo 1.");
+    throw new DomainError("Informe a margem percentual do cartão, por exemplo 1,5.");
   }
   if (marginBp > MAX_MARGIN_BP) throw new DomainError("A margem percentual vai de 0 a 10 pontos.");
   let marginFixedCents: number;
   try {
     marginFixedCents = parseReais(form.marginFixed);
   } catch {
-    throw new DomainError("Informe a margem fixa em reais, por exemplo 0,50.");
+    throw new DomainError("Informe a margem fixa em reais, por exemplo 1,00.");
   }
   if (marginFixedCents > MAX_MARGIN_FIXED_CENTS) throw new DomainError("A margem fixa vai de R$ 0,00 a R$ 10,00.");
   if (form.apiKey && form.apiKey.length < 6) throw new DomainError("A chave de API parece curta demais. Copie a chave inteira do Asaas.");

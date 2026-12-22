@@ -23,6 +23,9 @@ export default function SimuladorPage() {
     ["Pix recebido", `${money(ASAAS_FEES.pixCents + marginFixedCents)} por cobrança`, "Na hora"],
     ["Boleto pago", `${money(ASAAS_FEES.boletoCents + marginFixedCents)} por boleto`, `${ASAAS_FEES.boletoSettlementDays} dia útil depois do pagamento`],
     ...ASAAS_FEES.card.map((tier): [string, string, string] => [tier.label, `${money(tier.fixedCents + marginFixedCents)} + ${percent(tier.bp + marginBp)} do valor`, `${ASAAS_FEES.cardSettlementDays} dias por parcela, ou antecipado`]),
+    ["Débito", `${money(ASAAS_FEES.debit.fixedCents + PRICE_TABLE.platform.debitMarginFixedCents)} + ${percent(ASAAS_FEES.debit.bp + marginBp)} do valor`, `${ASAAS_FEES.debit.settlementDays} dia útil depois do pagamento`],
+    ["Venda mínima", money(PRICE_TABLE.platform.minSaleCents), `Parcela mínima de ${money(PRICE_TABLE.platform.minInstallmentCents)}`],
+    ["Mínimo mensal", `${money(PRICE_TABLE.platform.monthlyMinimumCents)}, 100% abatível das taxas do mês`, `Primeiros ${PRICE_TABLE.platform.monthlyMinimumFreeDays} dias grátis`],
     ["Antecipação do cartão à vista", `${percent(ASAAS_FEES.anticipation.cashMonthlyBp + anticipationMarginMonthlyBp)} ao mês (${percent(ASAAS_FEES.anticipation.cashMonthlyBp)} financeira + ${percent(anticipationMarginMonthlyBp)} da plataforma)`, "Opcional, até 2 dias úteis"],
     ["Antecipação do cartão parcelado", `${percent(ASAAS_FEES.anticipation.installmentMonthlyBp + anticipationMarginMonthlyBp)} ao mês por parcela (${percent(ASAAS_FEES.anticipation.installmentMonthlyBp)} financeira + ${percent(anticipationMarginMonthlyBp)} da plataforma)`, "Opcional, até 2 dias úteis"],
     ["Saque por Pix", `Grátis, a partir de ${money(PRICE_TABLE.platform.withdrawalPixMinCents)}`, "Em minutos"],
@@ -55,7 +58,7 @@ export default function SimuladorPage() {
             ))}
           </tbody>
         </Table>
-        <p className="text-sm text-slate-500">Sem mensalidade obrigatória no núcleo: você paga só quando vende. Sem reserva escondida sobre lojista estabelecido.</p>
+        <p className="text-sm text-slate-500">Mínimo mensal de {money(PRICE_TABLE.platform.monthlyMinimumCents)}, 100% abatível das taxas do mês: quem vende o suficiente não paga nada a mais. Primeiros {PRICE_TABLE.platform.monthlyMinimumFreeDays} dias grátis. Sem reserva escondida sobre lojista estabelecido.</p>
         <Link href="/criar-conta" className={buttonClass}>Criar conta grátis</Link>
       </Card>
     </main>

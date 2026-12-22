@@ -16,6 +16,7 @@ import { DEMO_READ_ONLY, PUBLIC_DEMO_KEY } from "./onboarding";
 import { allowAttempt, FORM_LIMIT } from "./rate-limit";
 import { catalogBumps, catalogCoupons, catalogOffers, charges, clients, organizations } from "./schema";
 import { couponDiscountCents, sanitizeUtm } from "./catalog-fatia2";
+import { MIN_INSTALLMENT_CENTS, saleMinimumError } from "./fees";
 import { signToken } from "./secret";
 import { scheduleCartRecovery } from "./cart-recovery";
 
@@ -82,8 +83,11 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
     discount = value;
   }
   const baseCents = subtotal - discount;
+  const minimumError = saleMinimumError(baseCents);
+  if (minimumError) return { ok: false, error: minimumError };
   const installments = input.installments ?? 1;
   if (!Number.isInteger(installments) || installments < 1 || installments > maxInstallments) return { ok: false, error: "parcelamento inválido" };
+  if (installments > 1 && Math.floor(baseCents / installments) < MIN_INSTALLMENT_CENTS) return { ok: false, error: "A parcela mínima é de R$ 10,00. Escolha menos parcelas." };
 
   // Parcelar no cartão custa o acréscimo do Asaas: o total é o preço base mais ele, dividido em N cobranças. À vista não tem acréscimo.
   // O acréscimo equaliza o líquido já descontada a margem da plataforma, que vem da configuração (marginBp e marginFixedCents).

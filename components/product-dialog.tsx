@@ -112,7 +112,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
         <Field label="Nome">
           <input name="name" className={inputClass} placeholder="Ex.: Corte feminino" defaultValue={product?.name} required autoComplete="off" />
         </Field>
-        <Field label="Preço">
+        <Field label="Preço" hint="venda mínima de R$ 19,90">
           <input name="price" className={inputClass} inputMode="numeric" placeholder="0,00" value={price} onChange={(event) => setPrice(maskMoney(event.target.value))} required />
         </Field>
       </div>
@@ -151,7 +151,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           Você recebe <strong>{reais(pixQuote.netCents)}</strong> no Pix, na hora · <strong>{reais(cardQuote.netCents)}</strong> no cartão à vista, em 32 dias. Taxa aberta, sem reserva escondida.
         </p>
       ) : null}
-      <Field label="Parcelamento" hint="no link de venda">
+      <Field label="Parcelamento" hint="no link de venda, parcela mínima de R$ 10,00">
         <select name="maxInstallments" className={inputClass} defaultValue={String(product?.maxInstallments ?? 1)}>
           {INSTALLMENT_OPTIONS.map((count) => (
             <option key={count} value={count}>

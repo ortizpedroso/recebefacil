@@ -17,7 +17,7 @@ export function PayFrame({ company, logoSrc, greeting, demo, showFees = true, ch
         {demo ? <p className="text-sm font-semibold text-red-700">Demonstração. Não faça nenhum pagamento.</p> : null}
       </header>
       {children}
-      <footer className="space-y-1 pt-2 text-center text-sm text-slate-600"><p>{contact || company.name}</p>{showFees ? <p className="text-[13px] text-slate-500">Taxa aberta para quem vende · sem reserva escondida</p> : null}</footer>
+      <footer className="space-y-1 pt-2 text-center text-sm text-slate-600"><p>{contact || company.name}</p>{showFees ? <p className="text-[13px] text-slate-500">Taxa aberta para quem vende · sem reserva escondida</p> : null}<p className="text-[13px] text-slate-500">A nota fiscal desta compra é emitida pelo lojista que vendeu o produto/serviço.</p></footer>
       <Toaster />
     </main>
   );

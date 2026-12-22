@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { submitBuyerAction, submitLeadAction } from "@/app/pagar/[token]/actions";
 import { installmentSurchargeCents } from "@/lib/asaas-fees";
+import { maxInstallmentsForMinimum } from "@/lib/fees";
 import { maskCpfOrCnpj, maskPhone } from "@/lib/masks";
 import { cents, splitBalance } from "@/lib/money";
 import { FormError } from "./dialog";
@@ -64,7 +65,7 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
       {maxInstallments > 1 ? (
         <Field label="Parcelas" hint="No cartão. Pix é sempre à vista">
           <select className={inputClass} name="installments" value={installments} onChange={(event) => setInstallments(Number(event.target.value))}>
-            {Array.from({ length: Math.min(maxInstallments, priceCents) }, (_, index) => index + 1).map((count) => (
+            {Array.from({ length: maxInstallmentsForMinimum(totalCents, maxInstallments) }, (_, index) => index + 1).map((count) => (
               <option key={count} value={count}>
                 {installmentLabel(totalCents + installmentSurchargeCents(totalCents, count, { marginBp, marginFixedCents }), count)}
               </option>
@@ -84,7 +85,8 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
       <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white transition-colors hover:bg-[#00a846] disabled:opacity-60">
         {busy ? "Enviando..." : `Continuar · ${money(totalCents)}`}
       </button>
-      <p className="text-center text-[13px] text-slate-500">Pix na hora · boleto em 1 dia útil · cartão em até {maxInstallments}x. Garantia de 7 dias com quem vende.</p>
+      <p className="text-center text-[13px] text-slate-500">Pix na hora · boleto em 1 dia útil · cartão em até {maxInstallmentsForMinimum(totalCents, maxInstallments)}x, parcela mínima de R$ 10,00.</p>
+      <p className="text-center text-[13px] text-slate-500">A nota fiscal desta compra é emitida pelo lojista que vendeu o produto/serviço.</p>
     </form>
   );
 }

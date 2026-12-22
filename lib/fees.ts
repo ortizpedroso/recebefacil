@@ -4,8 +4,8 @@ import { cents, formatBRL, type Cents } from "./money";
 // taxas leem só daqui. Taxas do processador conferidas na conta PJ em 20/12/2026. Mudou o custo ou a margem,
 // crie uma versão nova com data de vigência; nunca edite uma versão já usada numa venda.
 export const PRICE_TABLE = {
-  version: "2026-12-20",
-  effectiveFrom: "2026-12-20",
+  version: "2026-12-22",
+  effectiveFrom: "2026-12-22",
   processor: {
     pixCents: 199,
     boletoCents: 199,
@@ -15,23 +15,42 @@ export const PRICE_TABLE = {
       { upTo: 12, label: "Cartão de 7 a 12 parcelas", fixedCents: 49, bp: 399 },
       { upTo: 21, label: "Cartão de 13 a 21 parcelas", fixedCents: 49, bp: 429 },
     ],
+    debit: { fixedCents: 35, bp: 189, settlementDays: 1 },
     anticipation: { cashMonthlyBp: 125, installmentMonthlyBp: 170 },
     cardSettlementDays: 32,
     boletoSettlementDays: 1,
   },
   platform: {
-    marginBp: 100,
-    marginFixedCents: 50,
+    marginBp: 150,
+    marginFixedCents: 100,
+    debitMarginFixedCents: 99,
     anticipationMarginMonthlyBp: 50,
     withdrawalPixCents: 0,
     withdrawalPixMinCents: 100,
+    minSaleCents: 1990,
+    minInstallmentCents: 1000,
+    monthlyMinimumCents: 2990,
+    monthlyMinimumFreeDays: 30,
   },
 } as const;
 
 // Compatibilidade: código existente lê as taxas do processador por este nome.
 export const ASAAS_FEES = PRICE_TABLE.processor;
 
-export type PayMethod = "pix" | "boleto" | "cartao";
+export type PayMethod = "pix" | "boleto" | "cartao" | "debito";
+
+export const MIN_SALE_CENTS = PRICE_TABLE.platform.minSaleCents;
+export const MIN_INSTALLMENT_CENTS = PRICE_TABLE.platform.minInstallmentCents;
+export const MONTHLY_MINIMUM_CENTS = PRICE_TABLE.platform.monthlyMinimumCents;
+export const MONTHLY_MINIMUM_FREE_DAYS = PRICE_TABLE.platform.monthlyMinimumFreeDays;
+
+export function saleMinimumError(totalCents: number): string | null {
+  return totalCents >= MIN_SALE_CENTS ? null : "A venda mínima é de R$ 19,90.";
+}
+
+export function maxInstallmentsForMinimum(totalCents: number, configuredMax: number): number {
+  return Math.max(1, Math.min(configuredMax, Math.floor(totalCents / MIN_INSTALLMENT_CENTS) || 1));
+}
 
 export type FeeQuote = {
   priceTableVersion: string;
@@ -47,8 +66,8 @@ export type FeeQuote = {
   lines: { label: string; cents: number }[];
 };
 
-// Margem da plataforma: soma R$ 0,50 onde o Asaas cobra valor fixo (Pix, boleto e a parte fixa do cartão) e 1 ponto
-// percentual onde ele cobra porcentagem (só o cartão). O dono configura os dois valores em Plataforma.
+// Margem da plataforma (decisão de 22/12/2026): +R$ 1,00 onde o processador cobra valor fixo e +1,5 ponto
+// percentual onde ele cobra porcentagem. No débito a parte fixa é R$ 0,99, para fechar 3,39% + R$ 1,34.
 export const DEFAULT_MARGIN_BP = PRICE_TABLE.platform.marginBp;
 export const DEFAULT_MARGIN_FIXED_CENTS = PRICE_TABLE.platform.marginFixedCents;
 export const DEFAULT_ANTICIPATION_MARGIN_MONTHLY_BP = PRICE_TABLE.platform.anticipationMarginMonthlyBp;
@@ -67,7 +86,8 @@ const percentOf = (cents: number, bp: number) => Math.round((cents * bp) / 10_00
 export function marginCents(grossCents: number, method: PayMethod, margin: Partial<PlatformMargin> = {}): number {
   const fixed = margin.marginFixedCents ?? DEFAULT_MARGIN_FIXED_CENTS;
   const bp = margin.marginBp ?? DEFAULT_MARGIN_BP;
-  return fixed + (method === "cartao" ? percentOf(grossCents, bp) : 0);
+  const fixedCents = method === "debito" && margin.marginFixedCents === undefined ? PRICE_TABLE.platform.debitMarginFixedCents : fixed;
+  return fixedCents + (method === "cartao" || method === "debito" ? percentOf(grossCents, bp) : 0);
 }
 
 export function cardTier(installments: number) {
@@ -102,6 +122,9 @@ export function quoteFees(input: { grossCents: Cents | number; method: PayMethod
   } else if (input.method === "boleto") {
     asaas = ASAAS_FEES.boletoCents;
     lines.push({ label: "Taxa de processamento (boleto)", cents: asaas });
+  } else if (input.method === "debito") {
+    asaas = ASAAS_FEES.debit.fixedCents + percentOf(gross, ASAAS_FEES.debit.bp);
+    lines.push({ label: "Taxa de processamento (débito)", cents: asaas });
   } else {
     const tier = cardTier(installments);
     asaas = tier.fixedCents + percentOf(gross, tier.bp);
@@ -122,7 +145,7 @@ export function quoteFees(input: { grossCents: Cents | number; method: PayMethod
   if (anticipationFinancial > 0) lines.push({ label: "Antecipação: taxa financeira", cents: anticipationFinancial });
   if (anticipationPlatform > 0) lines.push({ label: "Antecipação: taxa da plataforma", cents: anticipationPlatform });
   const net = Math.max(0, gross - asaas - anticipation - platform);
-  const settlementDays = input.method === "pix" ? 0 : input.method === "boleto" ? ASAAS_FEES.boletoSettlementDays : ASAAS_FEES.cardSettlementDays;
+  const settlementDays = input.method === "pix" ? 0 : input.method === "boleto" ? ASAAS_FEES.boletoSettlementDays : input.method === "debito" ? ASAAS_FEES.debit.settlementDays : ASAAS_FEES.cardSettlementDays;
   return {
     priceTableVersion: PRICE_TABLE.version,
     priceTableEffectiveFrom: PRICE_TABLE.effectiveFrom,

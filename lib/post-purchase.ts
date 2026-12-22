@@ -3,6 +3,7 @@ import { todayIn } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { createSale } from "./ledger";
+import { MIN_SALE_CENTS } from "./fees";
 import { cents } from "./money";
 import { findLinkProduct, inStock } from "./pay-page";
 import { catalogItems, charges, memberContents, organizations, saleItems, sales } from "./schema";
@@ -40,7 +41,7 @@ export async function postPurchaseOffer(db: DB, chargeId: string, stage: "upsell
     }
     if (already) continue;
     const target = await findLinkProduct(db, targetId, found.charge.organizationId);
-    if (target && inStock(target.stockQuantity)) return { stage, itemId: target.id, name: target.name, description: target.description, priceCents: target.priceCents, guaranteeDays: target.guaranteeDays };
+    if (target && target.priceCents >= MIN_SALE_CENTS && inStock(target.stockQuantity)) return { stage, itemId: target.id, name: target.name, description: target.description, priceCents: target.priceCents, guaranteeDays: target.guaranteeDays };
   }
   return null;
 }

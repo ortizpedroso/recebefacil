@@ -9,7 +9,12 @@ export default async function FiscalPage() {
   const { documents, canAct, salesWithoutNota } = await loadFiscalScreen(session.db, session.org.id, session.role, session.permissions);
   return (
     <div className="space-y-4">
-      <Title hint="Documento interno da empresa. Esta versão não transmite a nota à SEFAZ.">Notas fiscais</Title>
+      <Title hint="A nota da sua venda, em seu nome, para o seu comprador.">Notas fiscais</Title>
+      <Card className="space-y-2 text-sm text-slate-700">
+        <p>A nota fiscal dos produtos ou serviços que você vende é emitida em seu nome para o seu comprador.</p>
+        <p>Se quiser, você pode ativar a emissão automática pela plataforma. Nesse momento, a plataforma emite a nota em seu nome a cada venda confirmada, com o custo de emissão informado antes da ativação, se houver.</p>
+        <p>Se preferir emitir pelo seu próprio sistema, é só não ativar. A responsabilidade pela nota da sua venda continua sendo sua.</p>
+      </Card>
       {canAct && salesWithoutNota.length > 0 ? (
         <Card>
           <p className="mb-2 font-medium">Emitir a partir da venda</p>
