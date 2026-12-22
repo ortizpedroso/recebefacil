@@ -38,13 +38,14 @@ export function assertStorageQuota(usedBytes: number, incomingBytes: number, quo
 
 // Galeria: até 10 imagens por produto. Com R2 configurado, o arquivo vai para
 // o R2 e o banco guarda só a chave; sem R2, fica no banco (dev/local).
-export async function saveCatalogPhotos(db: DB, organizationId: string, itemId: string, photos: Photo[], deps: { fetch?: typeof fetch; env?: Record<string, string | undefined>; now?: Date } = {}) {
+export async function saveCatalogPhotos(db: DB, organizationId: string, itemId: string, photos: Photo[], deps: { fetch?: typeof fetch; env?: Record<string, string | undefined>; now?: Date; replace?: boolean } = {}) {
   const [item] = await db.select().from(catalogItems).where(and(eq(catalogItems.organizationId, organizationId), eq(catalogItems.id, itemId)));
   if (!item) throw new DomainError("Item não encontrado.");
   const existing = await db.select().from(catalogImages).where(and(eq(catalogImages.organizationId, organizationId), eq(catalogImages.catalogItemId, itemId)));
-  if (existing.length + photos.length > MAX_PRODUCT_IMAGES) throw new DomainError(`Cada produto pode ter até ${MAX_PRODUCT_IMAGES} imagens.`);
-  assertStorageQuota(await storageUsageBytes(db, organizationId), photos.reduce((sum, p) => sum + p.bytes.length, 0));
+  if ((deps.replace ? 0 : existing.length) + photos.length > MAX_PRODUCT_IMAGES) throw new DomainError(`Cada produto pode ter até ${MAX_PRODUCT_IMAGES} imagens.`);
+  assertStorageQuota((await storageUsageBytes(db, organizationId)) - (deps.replace ? existing.reduce((sum, r) => sum + (r.sizeBytes || 0), 0) : 0), photos.reduce((sum, p) => sum + p.bytes.length, 0));
   const now = deps.now ?? new Date();
+  if (deps.replace) await db.delete(catalogImages).where(and(eq(catalogImages.organizationId, organizationId), eq(catalogImages.catalogItemId, itemId)));
   const ids: string[] = [];
   for (const [index, photo] of photos.entries()) {
     const id = randomUUID();
@@ -55,7 +56,7 @@ export async function saveCatalogPhotos(db: DB, organizationId: string, itemId: 
       bytes: storedInR2 ? "" : photo.base64,
       storageKey: storedInR2 ? key : "",
       sizeBytes: photo.bytes.length,
-      sortOrder: existing.length + index,
+      sortOrder: (deps.replace ? 0 : existing.length) + index,
       createdAt: now.toISOString(),
     });
     ids.push(id);
@@ -63,11 +64,9 @@ export async function saveCatalogPhotos(db: DB, organizationId: string, itemId: 
   return ids;
 }
 
-// Compatibilidade: foto única antiga vira a primeira da galeria, sem apagar as demais.
+// Compatibilidade: foto única antiga substitui a galeria, como antes.
 export async function saveCatalogPhoto(db: DB, organizationId: string, itemId: string, photo: Photo) {
-  const existing = await db.select().from(catalogImages).where(and(eq(catalogImages.organizationId, organizationId), eq(catalogImages.catalogItemId, itemId)));
-  if (existing.length >= MAX_PRODUCT_IMAGES) throw new DomainError(`Cada produto pode ter até ${MAX_PRODUCT_IMAGES} imagens.`);
-  return (await saveCatalogPhotos(db, organizationId, itemId, [photo]))[0];
+  return (await saveCatalogPhotos(db, organizationId, itemId, [photo], { replace: true }))[0];
 }
 
 export async function listCatalogPhotos(db: DB, organizationId: string, itemId: string) {

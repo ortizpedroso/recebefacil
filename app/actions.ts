@@ -156,7 +156,7 @@ export async function saveCatalogAction(formData: FormData) {
     let itemId = existing;
     if (existing) await updateCatalog(db, org.id, existing, input);
     else itemId = await insertCatalog(db, org.id, input);
-    if (photos.length) await saveCatalogPhotos(db, org.id, itemId, photos);
+    if (photos.length) await saveCatalogPhotos(db, org.id, itemId, photos, { replace: true });
     // Fatia 2: bumps múltiplos, oferta, cupom, pixel/UTM e webhook do lojista.
     const bumpIds = formData.getAll("bumpItemIds").map(String).filter(Boolean);
     if (bumpIds.length) {
