@@ -1,32 +1,36 @@
-// Roteiro do "Guia de Elaboração de Termo de Uso e Política de Privacidade" do Governo Digital (gov.br)
-// e dos arts. 7, 9, 18 e 41 da LGPD (Lei 13.709/2018). Mudou o texto, mude a data de vigência.
+// Contrato de adesão, termos e privacidade do RecebeFácil.
+// Ajustes jurídicos e de transparência de 23/12/2026: cada taxa mostra o que é, por que existe
+// e qual condição pode mudar prazo, saque ou liberação. Mudou o texto, mude a data de vigência.
 
 export type LegalSection = { title: string; paragraphs: string[]; items?: string[] };
 export type LegalDocument = { title: string; hint: string; updatedOn: string; sections: LegalSection[] };
 
 import { CONTACT_EMAIL as CONTACT } from "@/lib/contact";
+import { DISPUTE_OMISSION_POLICY, FEE_REASONS, PUBLIC_CLAIMS, SCOPE_POLICY, CANCELLATION_POLICY } from "@/lib/transparency";
 
 export const TERMS: LegalDocument = {
-  title: "Termos de uso",
-  hint: "As regras para usar o RecebeFácil.",
-  updatedOn: "22/12/2026",
+  title: "Termos de uso e contrato do lojista",
+  hint: "As regras para usar o RecebeFácil, com cada taxa e condição explicadas.",
+  updatedOn: "23/12/2026",
   sections: [
     {
-      title: "1. Aceitação",
+      title: "1. Aceitação e natureza do serviço",
       paragraphs: [
-        "Ao criar uma conta ou usar o RecebeFácil, você concorda com estes Termos de uso e com a Política de privacidade. Se não concordar, não use o serviço.",
-        "Quem aceita em nome de uma empresa declara que tem poderes para isso.",
+        "Ao criar uma conta ou usar o RecebeFácil, você concorda com estes Termos, com o contrato do lojista aqui descrito e com a Política de privacidade. Se não concordar, não use o serviço. Quem aceita em nome de uma empresa declara que tem poderes para isso.",
+        "O RecebeFácil é uma plataforma de tecnologia: licenciamento de software de checkout, gestão de vendas, área de membros, recuperação e automações, com intermediação tecnológica de recebíveis vinculada a parceiro financeiro regulado. O RecebeFácil não é banco, não é instituição de pagamento, não emite moeda eletrônica e não guarda saldo como instituição financeira.",
+        PUBLIC_CLAIMS.processor,
       ],
     },
     {
-      title: "2. Definições",
+      title: "2. Definições e papéis",
       paragraphs: [],
       items: [
-        "Plataforma: o RecebeFácil, software de gestão de vendas, cobranças e recebimentos.",
-        "Lojista: a empresa ou pessoa que contrata a plataforma para organizar as próprias vendas.",
-        "Cliente final: quem compra do lojista e recebe o link de pagamento.",
-        "Asaas: a instituição de pagamento parceira (Asaas Gestão Financeira S.A.), que processa Pix, boleto e cartão e mantém as contas de pagamento.",
-        "Subconta: a conta de pagamento do lojista aberta no Asaas pela plataforma.",
+        "Plataforma: o RecebeFácil, software e serviços acessórios de checkout, painel, membros, recuperação e automações.",
+        "Lojista/produtor: quem contrata a plataforma, vende com a própria marca e responde por produto, oferta, promessa comercial, entrega, suporte, garantia e nota fiscal ao comprador.",
+        "Comprador final: quem compra do lojista. Para o comprador, quem vende é o lojista identificado no checkout.",
+        "Asaas: instituição parceira que processa Pix, boleto e cartão, mantém subcontas, faz custódia/liquidação e aparece onde a regulação exigir identificação do prestador.",
+        "Subconta: conta de pagamento do lojista no parceiro, aberta ou conectada pela plataforma. A subconta é pessoal do lojista verificado e não pode ser cedida, alugada ou usada por terceiro não verificado.",
+        "Split: divisão automática de cada venda entre valor do lojista, taxa de processamento e taxa da plataforma, com lançamento separado no extrato.",
       ],
     },
     {
@@ -36,63 +40,114 @@ export const TERMS: LegalDocument = {
       ],
     },
     {
-      title: "4. O que o serviço faz",
+      title: "4. O que o serviço faz e o que não faz",
       paragraphs: [
-        "O RecebeFácil organiza clientes, produtos, vendas à vista, parceladas e por mensalidade, contratos, recibos e a lista do que falta receber. O plano Gestão serve para quem recebe por conta própria e marca o recebimento à mão.",
-        "No plano Integrado, o cliente final paga por Pix, boleto ou cartão pelo Asaas e a baixa é automática. O dinheiro cai na subconta do lojista. A plataforma não guarda saldo, não é banco e não é instituição de pagamento.",
-        "A nota fiscal dos produtos ou serviços vendidos é emitida em nome do lojista para o comprador dele. O lojista pode ativar a emissão automática pela plataforma, com o custo de emissão informado antes da ativação, se houver, ou emitir pelo próprio sistema. A responsabilidade pela nota da venda é do lojista.",
+        "O RecebeFácil organiza clientes, produtos, ofertas, vendas à vista, parceladas e por mensalidade, contratos, recibos, checkout, área de membros, recuperação de carrinho, pixel configurado pelo lojista e relatórios.",
+        "No recebimento integrado, o comprador paga por Pix, boleto ou cartão pelo parceiro e a baixa é automática. O dinheiro cai na subconta do lojista, já líquido das taxas exibidas. A plataforma não promete aprovação de conta, de transação ou de antecipação: análise de risco, KYC, antifraude e limites são do parceiro e das bandeiras.",
+        "A nota fiscal dos produtos ou serviços vendidos é emitida em nome do lojista para o comprador dele. O lojista pode ativar a emissão automática pela plataforma, com o custo de emissão informado antes da ativação, se houver, ou emitir pelo próprio sistema. A responsabilidade tributária pela nota da venda, pelos dados fiscais e pelo recolhimento é do lojista; a plataforma atua como facilitadora técnica quando a emissão automática está ativa.",
+        SCOPE_POLICY.paymentOnly,
+        SCOPE_POLICY.physical,
+        SCOPE_POLICY.digital,
+        "Separadamente, a RecebeFácil emite nota da própria receita somente sobre valores que recebe do lojista, como taxa da plataforma, mínimo mensal, pacote, créditos e serviços. A plataforma não emite nota sobre o valor cheio da venda do lojista.",
       ],
     },
     {
-      title: "5. Planos, taxas e pagamentos",
+      title: "5. Preço, taxas e por que cada cobrança existe",
       paragraphs: [
-        "O lojista paga a mensalidade do plano escolhido, cobrada pelo Asaas. Os primeiros 14 dias são grátis. Sem pagamento, a criação de vendas novas fica bloqueada, mas o acesso ao que já foi registrado continua.",
-        "Quem recebe pela plataforma paga as taxas de processamento de cada cobrança, saque e antecipação, mais a taxa da plataforma sobre cada pagamento recebido, conforme a tabela de preço vigente publicada na página de transparência. A venda mínima é de R$ 19,90 e a parcela mínima é de R$ 10,00. Há mínimo mensal de R$ 29,90 por lojista ativo, 100% abatível das taxas do mês, com os primeiros 30 dias grátis.",
-        "A abertura da subconta e cada saque dependem da análise e das regras do Asaas, que podem pedir documentos ou recusar a conta.",
+        "A tabela de preço vigente, com versão e data, fica publicada na página de transparência e é a mesma usada no simulador, no checkout do lojista e no extrato. Venda já feita nunca muda de preço depois. Se o parceiro alterar custo de processamento, bandeira, antecipação ou outro insumo, a plataforma pode publicar nova versão da tabela com aviso prévio na plataforma; a nova versão vale só para vendas futuras.",
+        "Preço vigente nesta versão: Pix e boleto R$ 2,99 por venda paga; cartão 4,49% + R$ 1,49 à vista, 4,99% + R$ 1,49 de 2 a 6 parcelas, 5,49% + R$ 1,49 de 7 a 12 parcelas e 5,79% + R$ 1,49 de 13 a 21 parcelas; débito 3,39% + R$ 1,34. A composição é custo do parceiro mais margem aberta da plataforma de +1,5 ponto percentual onde o parceiro cobra porcentagem e +R$ 1,00 onde cobra valor fixo, com ajuste do débito para fechar a tabela publicada.",
+        FEE_REASONS.processing,
+        FEE_REASONS.platform,
+        FEE_REASONS.anticipationFinancial + " " + FEE_REASONS.anticipationPlatform,
+        FEE_REASONS.monthlyMinimum + " O mínimo é de R$ 29,90 por lojista ativo, 100% abatível das taxas da plataforma do mês, com os primeiros 30 dias grátis. Lojista ativo é conta não cancelada, fora do período grátis e habilitada a vender ou receber pela plataforma na competência. Conta cancelada não recebe mínimo; se as taxas do mês cobrem o mínimo, não há fatura de diferença.",
+        FEE_REASONS.automation + " " + FEE_REASONS.whatsappCredits + " Créditos avulsos valem por 12 meses, com aviso de vencimento; sem saldo não envia. Pedido pendente não credita: o crédito só entra após confirmação do pagamento.",
+        "A venda mínima é de R$ 19,90 e a parcela mínima é de R$ 10,00, para a taxa fixa não consumir a venda nem gerar parcela inviável. Cupom e desconto não derrubam a venda abaixo do mínimo.",
+        "Mensalidade de plano, quando contratada, teste grátis e cortesia seguem a tela de assinatura. Sem pagamento do plano devido, a criação de vendas novas pode ficar bloqueada, mas o acesso ao que já foi registrado e a exportação continuam conforme estes termos.",
       ],
     },
     {
-      title: "6. Direitos de quem usa",
+      title: "6. Prazo, saque, KYC e limites do parceiro",
+      paragraphs: [
+        FEE_REASONS.settlement,
+        FEE_REASONS.withdrawal,
+        FEE_REASONS.kyc,
+        "A abertura da subconta, cada saque, limites de volume, período inicial de avaliação do parceiro e homologação dependem de análise e regras do Asaas, que pode pedir documentos, limitar subcontas ou valores no início, recusar conta ou pausar operação por risco, PLD/FT ou ordem de autoridade. A plataforma avisa o lojista quando uma trava dessas afetar venda, liberação ou saque, com o motivo que puder ser compartilhado.",
+        PUBLIC_CLAIMS.descriptor,
+      ],
+    },
+    {
+      title: "7. Retenção, fundo de garantia e travas de risco",
+      paragraphs: [
+        FEE_REASONS.retention,
+        "Lojista estabelecido tem retenção padrão zero. Exceções só com motivo concreto e registrado: indício de fraude, pico anômalo de chargeback, ordem judicial ou de autoridade, mudança brusca de ticket/categoria ou dívida de estorno. " + PUBLIC_CLAIMS.noArbitraryHold,
+        "O fundo de garantia interno é formado por parte da margem da plataforma e da margem de antecipação. Ele é reserva de risco e patrimônio da RecebeFácil, não conta vinculada do lojista nem direito creditório individual de lojista estabelecido. Ele serve como colchão de caixa; não transforma estorno do lojista em prejuízo da plataforma.",
+        "O cartão pode ser pausado automaticamente se o chargeback passar de 1% em 30 dias ou de 3 casos no mês. Pix e boleto seguem, salvo fraude, ilegalidade ou ordem contrária. O lojista pode se manifestar, enviar defesa e apresentar plano de saneamento para reativação.",
+      ],
+    },
+    {
+      title: "8. Estorno, reembolso, chargeback e dívida do lojista",
+      paragraphs: [
+        FEE_REASONS.chargeback,
+        "O lojista autoriza expressamente a compensação automática em recebíveis futuros, a retenção proporcional de saldo, o bloqueio de saque até quitar e, esgotado o saldo, a cobrança extrajudicial, protesto ou negativação quando cabíveis, sempre observados prazos e notificações legais.",
+        "A garantia, o arrependimento legal quando aplicável, a entrega e o suporte ao comprador são responsabilidade primária do lojista. O checkout deve mostrar identificação do lojista, contato, garantia configurada e a frase de nota fiscal ao comprador.",
+        SCOPE_POLICY.refundExecution,
+        SCOPE_POLICY.refundCosts,
+        SCOPE_POLICY.returnExample,
+        CANCELLATION_POLICY.merchantLoss,
+        CANCELLATION_POLICY.flow,
+        CANCELLATION_POLICY.costs,
+        CANCELLATION_POLICY.digitalPhysical,
+        CANCELLATION_POLICY.platformError,
+        CANCELLATION_POLICY.numericExample,
+        DISPUTE_OMISSION_POLICY.text + " A omissão repetida pode gerar registro de ocorrência, pausa de meio de pagamento ou suspensão da conta.",
+      ],
+    },
+    {
+      title: "9. Direitos de quem usa",
       paragraphs: [],
       items: [
-        "Usar o serviço contratado durante o período pago.",
-        "Ver, a qualquer momento, todas as taxas cobradas.",
-        "Exportar seus relatórios e pedir a exclusão da conta.",
-        "Ter seus dados pessoais tratados conforme a Política de privacidade.",
+        "Usar o serviço contratado durante o período pago ou de teste válido.",
+        "Ver antes da venda, no simulador e no extrato, cada taxa cobrada, o motivo dela, o líquido e a data prevista de liberação.",
+        "Exportar relatórios, pedidos, clientes e dados da própria operação em formato utilizável, respeitados dados de terceiros e prazos legais de retenção.",
+        "Pedir defesa em disputa, manifestação em pausa de risco e encerramento com agenda de liberação do saldo legítimo após a janela de contestação aplicável.",
+        "Ter dados pessoais tratados conforme a Política de privacidade.",
       ],
     },
     {
-      title: "7. Responsabilidades de quem usa",
+      title: "10. Responsabilidades do lojista",
       paragraphs: [],
       items: [
-        "Cadastrar dados verdadeiros e manter a conta segura.",
-        "Ter base legal para cadastrar os dados dos próprios clientes e cobrá-los. Para esses dados, o lojista é o controlador e a plataforma atua como operadora.",
-        "Não usar o serviço para vendas ilícitas, cobranças indevidas ou envio de mensagens não autorizadas.",
-        "Cumprir as obrigações fiscais da própria empresa.",
+        "Cadastrar dados verdadeiros, manter documentos e KYC atualizados, informar titularidade real e manter a conta segura.",
+        "Ter base legal para cadastrar dados dos próprios clientes, cobrar, enviar mensagens e disparar pixels. Para dados de compradores, o lojista é controlador e a plataforma atua como operadora, conforme a Política de privacidade.",
+        "Não vender produto ilícito, fraudulento, pirâmide, promessa enganosa, jogo não autorizado, violação de propriedade intelectual ou categoria proibida pela plataforma, pelo parceiro ou pelas bandeiras.",
+        "Cumprir obrigações fiscais, consumeristas e de entrega da própria empresa, inclusive nota fiscal da venda e atendimento ao comprador.",
+        "Responder por produto, estoque, frete de envio e reverso, coleta, avaria, extravio, prazo, troca, devolução física e comunicação com o comprador; a plataforma não recebe produto devolvido nem contrata transportadora pelo lojista.",
+        "Não sublicenciar, revender, alugar subconta ou fingir que a plataforma é de outra empresa. White-label ou revenda futura exige contrato próprio.",
       ],
     },
     {
-      title: "8. Responsabilidades da plataforma",
+      title: "11. Responsabilidades e limites da plataforma",
       paragraphs: [],
       items: [
-        "Manter o serviço funcionando e proteger os dados com medidas técnicas adequadas, como criptografia de credenciais e separação dos dados por empresa.",
-        "Avisar sobre mudanças relevantes nestes termos e nas taxas com antecedência.",
-        "A plataforma não responde por falhas do Asaas, de bancos ou da internet, nem por decisões comerciais do lojista.",
+        "Manter o serviço funcionando com medidas técnicas adequadas, criptografia de credenciais, separação de dados por empresa e trilha de auditoria de aceite, taxas, webhooks e disputas.",
+        "Avisar mudanças relevantes de termos, tabela de preço e travas que afetem o lojista, com antecedência razoável quando não for urgência de risco, lei ou parceiro.",
+        "A plataforma não responde por falha de parceiro de pagamento, banco, bandeira, Meta/WhatsApp, prefeitura/NFS-e, internet ou decisão comercial do lojista, sem prejuízo dos direitos que a lei não permite afastar.",
+        PUBLIC_CLAIMS.humanSupport,
       ],
     },
     {
-      title: "9. Mudanças nestes termos",
+      title: "12. Encerramento, saída limpa e cessão",
       paragraphs: [
-        "Os termos podem mudar. A data de vigência no topo indica a versão atual. Mudanças em taxas valem só depois do aviso na plataforma.",
+        "Infração grave, fraude, ilegalidade ou risco concreto podem gerar pausa ou rescisão imediata. Rescisão imotivada pela plataforma exige aviso prévio razoável, salvo risco ou ordem legal. O saldo legítimo segue agenda de liberação após retenções declaradas, dívidas e janela de disputa/chargeback aplicável.",
+        "Após o encerramento, o lojista pode exportar seus dados pelo prazo informado na plataforma. Registros fiscais, contábeis, de pagamento, KYC e prevenção a fraude podem ser retidos pelo prazo legal ou enquanto houver disputa.",
+        "A plataforma pode ceder este contrato em reorganização societária, venda de portfólio ou migração de parceiro, mediante aviso e adaptação regulatória quando necessária, sem piorar preço de venda já feita.",
       ],
     },
     {
-      title: "10. Contato",
-      paragraphs: [`Dúvidas, pedidos e reclamações: ${CONTACT} ou pelo botão de WhatsApp, na aba Ajuda e no rodapé do site.`],
-    },
-    {
-      title: "11. Foro",
+      title: "13. Mudanças, contato e foro",
       paragraphs: [
+        "Os termos podem mudar. A data de vigência no topo indica a versão atual. Mudanças em taxas valem só depois do aviso e da nova versão da tabela, para vendas futuras.",
+        `Dúvidas, pedidos e reclamações: ${CONTACT} ou pelo botão de WhatsApp, na aba Ajuda e no rodapé do site.`,
         "Fica eleito o foro do domicílio do lojista para resolver qualquer questão sobre estes termos, salvo regra legal diferente.",
       ],
     },
@@ -101,56 +156,61 @@ export const TERMS: LegalDocument = {
 
 export const PRIVACY: LegalDocument = {
   title: "Política de privacidade",
-  hint: "Quais dados tratamos, por quê e como você exerce seus direitos.",
-  updatedOn: "18/11/2026",
+  hint: "Quais dados tratamos, por quê, com quem compartilhamos e como você exerce seus direitos.",
+  updatedOn: "23/12/2026",
   sections: [
     {
-      title: "1. Quem trata os dados",
+      title: "1. Quem trata os dados e em qual papel",
       paragraphs: [
-        "Para os dados da conta do lojista (nome, e-mail, documento, equipe e assinatura), o RecebeFácil é o controlador.",
-        "Para os dados dos clientes finais que o lojista cadastra, o lojista é o controlador e o RecebeFácil é o operador: tratamos esses dados só para prestar o serviço ao lojista e conforme as instruções dele.",
+        "Para dados da conta do lojista, equipe, KYC, faturamento da plataforma, logs de segurança e prevenção a fraude, o RecebeFácil é controlador.",
+        "Para dados de compradores finais processados no checkout, área de membros, entrega, recuperação e automações em nome do lojista, o lojista é controlador e o RecebeFácil é operador: tratamos esses dados só para prestar o serviço ao lojista e conforme instruções dele e estes termos. Este texto também serve como adendo de tratamento de dados entre lojista e plataforma.",
+        "Em antifraude, PLD/FT, chargeback e segurança, a plataforma pode tratar dados como controladora ou corresponsável operacional, com trilha de auditoria e revisão humana quando a decisão automatizada afetar o titular de forma relevante.",
       ],
     },
     {
       title: "2. Dados que tratamos",
       paragraphs: [],
       items: [
-        "Conta e equipe: nome, e-mail e papel de cada pessoa.",
-        "Empresa: razão social, nome fantasia, CPF ou CNPJ, telefone, endereço, chave Pix e instruções de pagamento.",
-        "Subconta Asaas: dados pedidos pelo Asaas para abrir a conta, como data de nascimento, faturamento mensal, telefone e endereço.",
-        "Clientes finais: nome, CPF ou CNPJ, telefone, e-mail, endereço, vendas, parcelas e pagamentos.",
-        "Uso técnico: mensagens de erro e chamados de suporte.",
+        "Conta e equipe: nome, e-mail, telefone, papel e permissões.",
+        "Empresa do lojista: razão social, nome fantasia, CPF ou CNPJ, telefone, endereço, chave Pix, dados fiscais e instruções de pagamento.",
+        "Subconta e KYC: dados pedidos pelo parceiro para abrir e manter a conta, como documento, data de nascimento, faturamento, telefone, endereço e titularidade real.",
+        "Compradores finais: nome, CPF ou CNPJ quando necessário ao pagamento ou nota, telefone/WhatsApp, e-mail, endereço quando houver entrega, compras, parcelas, pagamentos, acesso a membros, UTM e eventos de checkout.",
+        "Uso técnico: logs de acesso, erros, chamados de suporte, consentimentos, aceite de termos, alterações de taxa, webhooks e eventos de disputa.",
       ],
     },
     {
       title: "3. Para que usamos e com qual base legal",
       paragraphs: [],
       items: [
-        "Prestar o serviço contratado, gerar cobranças, recibos e contratos (execução de contrato, art. 7º, V, da LGPD).",
-        "Abrir a subconta, processar pagamentos, saques e prevenir fraude junto ao Asaas (execução de contrato e cumprimento de obrigação legal ou regulatória, art. 7º, II e V).",
-        "Guardar registros de acesso e de pagamentos pelo prazo da lei (obrigação legal, art. 7º, II, e Marco Civil da Internet).",
-        "Melhorar o serviço e corrigir erros (legítimo interesse, art. 7º, IX).",
+        "Prestar o serviço contratado, gerar checkout, cobranças, recibos, contratos, membros e automações (execução de contrato, art. 7º, V, da LGPD; para compradores, execução do contrato com o lojista).",
+        "Abrir subconta, processar pagamentos, saques, antecipações, KYC, PLD/FT e prevenir fraude junto ao parceiro (execução de contrato, obrigação legal ou regulatória e legítimo interesse de segurança, art. 7º, II, V e IX).",
+        "Emitir nota da receita da plataforma, guardar registros fiscais, contábeis, de acesso e de pagamento pelo prazo da lei (obrigação legal, art. 7º, II, e Marco Civil da Internet).",
+        "Enviar comunicações transacionais da compra e, quando houver base legal do lojista, recuperação e marketing por e-mail/WhatsApp com opt-out. Pixel Meta, Google e TikTok configurado pelo lojista dispara sob responsabilidade dele, que deve definir consentimento ou outra base legal e aviso adequado no checkout.",
+        "Melhorar o serviço, corrigir erros e medir tempos reais de operação sem expor dado pessoal desnecessário (legítimo interesse, art. 7º, IX).",
       ],
     },
     {
       title: "4. Com quem compartilhamos",
       paragraphs: [],
       items: [
-        "Asaas, para cobranças, subcontas, saques e antecipações.",
-        "O provedor de hospedagem e banco de dados que mantém a plataforma no ar.",
-        "Autoridades públicas, quando a lei ou uma ordem judicial exigir.",
+        "Asaas, para subcontas, cobranças, split, saques, antecipações, KYC, antifraude e identificação obrigatória do prestador.",
+        "Meta/WhatsApp Cloud API, quando o lojista ativa mensagens oficiais; e-mail transacional próprio via VPS/SMTP; armazenamento de imagens e arquivos; provedor de hospedagem e banco de dados.",
+        "Pixels e ferramentas que o próprio lojista configurou, nos limites da configuração dele.",
+        "Autoridades públicas, parceiro financeiro e bandeiras, quando lei, regulação, disputa ou ordem judicial exigir.",
       ],
     },
     {
       title: "5. Por quanto tempo guardamos",
       paragraphs: [
-        "Os dados ficam guardados enquanto a conta estiver ativa. Depois do encerramento, mantemos só o que a lei obriga, como registros fiscais e de pagamento, pelo prazo legal, e apagamos o resto.",
+        "Dados ficam guardados enquanto a conta estiver ativa e pelo prazo necessário à finalidade. Depois do encerramento, mantemos só o que a lei, o contrato, a prevenção a fraude ou disputa ativa exigirem, como registros fiscais, contábeis, de pagamento, KYC e chargeback, pelo prazo legal ou prescricional aplicável. O restante é apagado ou anonimizado.",
+        "Pedido de exclusão não apaga dado que precisa ficar por obrigação legal ou disputa ativa; nesse caso restringimos o uso ao necessário e explicamos o motivo ao titular.",
       ],
     },
     {
       title: "6. Como protegemos",
       paragraphs: [
-        "Cada empresa vê só os próprios dados. Chaves e tokens do Asaas ficam cifrados no banco. Os links de pagamento são assinados e não revelam o cadastro. Os dados de cartão são digitados no ambiente do Asaas e nunca passam pelo RecebeFácil.",
+        "Cada empresa vê só os próprios dados. Chaves e tokens ficam cifrados no banco. Links de pagamento são assinados. Dados de cartão são digitados no ambiente do parceiro e nunca passam nem ficam armazenados no RecebeFácil, reduzindo escopo PCI.",
+        "Mantemos segregação por empresa, controle de acesso, logs e plano de resposta a incidentes. Se houver incidente com risco relevante, notificamos ANPD e titulares quando a LGPD exigir.",
       ],
     },
     {
@@ -159,32 +219,32 @@ export const PRIVACY: LegalDocument = {
       items: [
         "Confirmação de que tratamos seus dados e acesso a eles.",
         "Correção de dados incompletos, inexatos ou desatualizados.",
-        "Anonimização, bloqueio ou eliminação de dados desnecessários ou tratados em desacordo com a lei.",
-        "Portabilidade dos dados a outro fornecedor.",
+        "Anonimização, bloqueio ou eliminação de dados desnecessários ou tratados em desacordo com a lei, respeitada retenção legal.",
+        "Portabilidade dos dados a outro fornecedor, quando aplicável.",
         "Informação sobre com quem compartilhamos seus dados.",
         "Revogação do consentimento, quando ele for a base legal.",
         "Reclamação à Autoridade Nacional de Proteção de Dados (ANPD).",
       ],
     },
     {
-      title: "8. Clientes finais",
+      title: "8. Compradores finais",
       paragraphs: [
-        "Se você é cliente de um lojista e quer exercer seus direitos, fale primeiro com o lojista, que é o controlador. Também pode escrever para nós e encaminharemos o pedido.",
+        "Se você comprou de um lojista, fale primeiro com ele sobre produto, entrega, garantia, nota e seus dados de compra, porque ele é o controlador dessa relação. Também pode escrever para nós: encaminhamos o pedido ao lojista e tratamos a parte que estiver sob nosso controle.",
+        PUBLIC_CLAIMS.buyerNote,
       ],
     },
     {
-      title: "9. Cookies",
+      title: "9. Cookies e pixels",
       paragraphs: [
-        "Usamos só cookies necessários para manter a sessão e a segurança. Não usamos cookies de publicidade.",
+        "Usamos cookies necessários para sessão e segurança. Pixels de publicidade só disparam quando o lojista configurou a ferramenta dele; a responsabilidade por aviso, consentimento e finalidade é do lojista.",
       ],
     },
     {
-      title: "10. Encarregado (art. 41 da LGPD)",
-      paragraphs: [`O canal do encarregado pelo tratamento de dados pessoais é ${CONTACT}. Respondemos em até 15 dias.`],
-    },
-    {
-      title: "11. Mudanças nesta política",
-      paragraphs: ["Esta política pode mudar. A data de vigência no topo indica a versão atual, e mudanças relevantes são avisadas na plataforma."],
+      title: "10. Encarregado e mudanças",
+      paragraphs: [
+        `O canal do encarregado pelo tratamento de dados pessoais é ${CONTACT}. Respondemos em até 15 dias, salvo prazo legal diferente.`,
+        "Esta política pode mudar. A data de vigência no topo indica a versão atual, e mudanças relevantes são avisadas na plataforma.",
+      ],
     },
   ],
 };

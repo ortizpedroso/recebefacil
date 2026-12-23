@@ -8,6 +8,7 @@ import { CATEGORIES, categoryById, categoryIdOf, kindLabel, tracksStock, type Ca
 import { quoteFees } from "@/lib/fees";
 import { maskMoney } from "@/lib/masks";
 import { MAX_PHOTO_BYTES } from "@/lib/photo-limits";
+import { SCOPE_POLICY } from "@/lib/transparency";
 import { copyText } from "./copy-button";
 import { FormError, Modal } from "./dialog";
 import { Menu, MenuItem } from "./menu";
@@ -154,12 +155,13 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           <input name="guaranteeDays" className={inputClass} inputMode="numeric" min={0} max={365} defaultValue={product?.guaranteeDays ?? 7} />
         </Field>
       </div>
+      <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{SCOPE_POLICY.paymentOnly} {SCOPE_POLICY.physical} {SCOPE_POLICY.digital}</p>
       <Field label="Descrição" hint="opcional">
         <textarea name="description" className={inputClass} rows={2} defaultValue={product?.description} placeholder="Ex.: Corte feminino com lavagem e secagem." />
       </Field>
       {pixQuote && cardQuote ? (
         <p className="rounded-lg bg-[#F4FBF7] px-3 py-2 text-sm text-[#0A5C44]">
-          Você recebe <strong>{reais(pixQuote.netCents)}</strong> no Pix, na hora · <strong>{reais(cardQuote.netCents)}</strong> no cartão à vista, em 32 dias. Taxa aberta, sem reserva escondida.
+          Você recebe <strong>{reais(pixQuote.netCents)}</strong> no Pix após confirmação do meio · <strong>{reais(cardQuote.netCents)}</strong> no cartão à vista, em 32 dias por parcela. Taxas separadas em processamento e plataforma; retenção só declarada, com motivo e data.
         </p>
       ) : null}
       <Field label="Parcelamento" hint="no link de venda, parcela mínima de R$ 10,00">

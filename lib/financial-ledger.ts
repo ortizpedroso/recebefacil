@@ -34,7 +34,7 @@ function ruleFor(method: string, viaProcessor: boolean): string {
   if (!viaProcessor) return "Recebido por fora da plataforma: disponível no dia, sem taxa.";
   if (method === "Cartão") return `Cartão: líquido disponível em ${PRICE_TABLE.processor.cardSettlementDays} dias, taxa da tabela ${PRICE_TABLE.version}.`;
   if (method === "Boleto") return `Boleto: líquido disponível em ${PRICE_TABLE.processor.boletoSettlementDays} dia útil, taxa da tabela ${PRICE_TABLE.version}.`;
-  return `Pix: líquido disponível na hora, taxa da tabela ${PRICE_TABLE.version}.`;
+  return `Pix: líquido disponível após confirmação do meio, sujeito a KYC/risco/disputa, taxa da tabela ${PRICE_TABLE.version}.`;
 }
 
 export async function recordPaymentEntry(

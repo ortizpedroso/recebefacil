@@ -85,7 +85,7 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
       <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-[#00C853] px-4 py-3 text-base font-bold text-white transition-colors hover:bg-[#00a846] disabled:opacity-60">
         {busy ? "Enviando..." : `Continuar · ${money(totalCents)}`}
       </button>
-      <p className="text-center text-[13px] text-slate-500">Pix na hora · boleto em 1 dia útil · cartão em até {maxInstallmentsForMinimum(totalCents, maxInstallments)}x, parcela mínima de R$ 10,00.</p>
+      <p className="text-center text-[13px] text-slate-500">Pix após confirmação · boleto após compensação em 1 dia útil · cartão em até {maxInstallmentsForMinimum(totalCents, maxInstallments)}x, parcela mínima de R$ 10,00.</p>
       <p className="text-center text-[13px] text-slate-500">A nota fiscal desta compra é emitida pelo lojista que vendeu o produto/serviço.</p>
     </form>
   );

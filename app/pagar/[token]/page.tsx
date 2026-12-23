@@ -40,7 +40,7 @@ function ProductView({ token, page, margin, utm }: { token: string; page: Produc
         {product.description ? <p className="whitespace-pre-line text-sm text-slate-600">{product.description}</p> : null}
         {product.anchorPriceCents ? <p className="text-sm tabular-nums text-slate-400 line-through">{money(product.anchorPriceCents)}</p> : null}
         <p className="text-2xl font-bold tabular-nums text-slate-900">{money(product.priceCents)}</p>
-        <p className="text-sm text-slate-500">Vendido por {company.name}{product.guaranteeDays > 0 ? ` · garantia de ${product.guaranteeDays} dias` : ""}{product.hasDigitalDelivery ? " · acesso liberado após o pagamento" : ""}</p>
+        <p className="text-sm text-slate-500">Vendido por {company.legalName || company.name}{company.documentLabel ? ` · ${company.documentLabel}` : ""}{product.guaranteeDays > 0 ? ` · garantia de ${product.guaranteeDays} dias com o lojista` : " · garantia conforme a lei e a oferta do lojista"}{product.hasDigitalDelivery ? " · acesso liberado após confirmação do pagamento" : ""}</p>
       </section>
 
       {!page.available ? (

@@ -6,6 +6,7 @@ import { formatBRL, cents } from "@/lib/money";
 import { campaignRecipients, clients, whatsappMessages } from "@/lib/schema";
 import { requireSession } from "@/lib/session";
 import { AUTOMATION_PLAN, creditBalances, expiringLots, listCreditOrders, loadWhatsAppSettings, WHATSAPP_CREDIT_PACKAGES } from "@/lib/whatsapp-credits";
+import { FEE_REASONS } from "@/lib/transparency";
 
 const inputClass = "w-full rounded-lg border border-[#E2E8F0] px-3 py-2 text-sm";
 const kindLabel = { marketing: "Marketing / recuperação", utilidade: "Utilidade", atendimento: "Atendimento" } as const;
@@ -38,7 +39,7 @@ export default async function MensagensPage() {
       {expiring.length > 0 ? <Card><p className="text-sm">Créditos vencendo: {expiring.map((lot) => `${lot.available} de ${kindLabel[lot.kind]} até ${new Date(lot.expiresAt).toLocaleDateString("pt-BR")}`).join("; ")}.</p></Card> : null}
       <Card>
         <p className="mb-1 font-medium">Comprar créditos</p>
-        <p className="mb-3 text-sm text-[#64748B]">O pedido nasce pendente, sem débito surpresa. Os créditos entram após a confirmação do pagamento e valem por 12 meses. Pacote Automação: {formatBRL(cents(AUTOMATION_PLAN.amountCents))}/mês com {AUTOMATION_PLAN.marketing} de marketing + {AUTOMATION_PLAN.atendimento} de atendimento do mês, sem acumular.</p>
+        <p className="mb-3 text-sm text-[#64748B]">{FEE_REASONS.whatsappCredits} {FEE_REASONS.automation} O pedido nasce pendente, sem débito surpresa: créditos e pacote só entram após a confirmação do pagamento. Créditos avulsos valem por 12 meses. Pacote Automação: {formatBRL(cents(AUTOMATION_PLAN.amountCents))}/mês com {AUTOMATION_PLAN.marketing} de marketing + {AUTOMATION_PLAN.atendimento} de atendimento do mês, sem acumular.</p>
         <div className="grid gap-2 md:grid-cols-2">
           {WHATSAPP_CREDIT_PACKAGES.map((pack) => (
             <form key={pack.code} action={async (formData) => { "use server"; await buyWhatsAppCreditsAction(formData); }} className="flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] p-3">

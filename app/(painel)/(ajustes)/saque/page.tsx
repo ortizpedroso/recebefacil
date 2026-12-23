@@ -10,6 +10,7 @@ import { activeCourtesy } from "@/lib/promotions";
 import { requireSession } from "@/lib/session";
 import { refreshSubaccountStatus, SUBACCOUNT_LABEL } from "@/lib/subaccount";
 import { loadWallet, WITHDRAWAL_LABEL } from "@/lib/withdrawals";
+import { FEE_REASONS, PUBLIC_CLAIMS } from "@/lib/transparency";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +26,12 @@ export default async function SaquePage() {
   const { marginBp, marginFixedCents } = courtesy ? { marginBp: 0, marginFixedCents: 0 } : settings;
   const anticipationMarginBp = courtesy ? 0 : PRICE_TABLE.platform.anticipationMarginMonthlyBp;
   const rows: [string, string, string][] = [
-    ["Pix recebido", `${money(ASAAS_FEES.pixCents + marginFixedCents)} por cobrança`, "Na hora"],
+    ["Pix recebido", `${money(ASAAS_FEES.pixCents + marginFixedCents)} por cobrança (${money(ASAAS_FEES.pixCents)} processamento + ${money(marginFixedCents)} plataforma)`, "Após confirmação do Pix, sujeito a KYC, risco e disputa"],
     ["Boleto pago", `${money(ASAAS_FEES.boletoCents + marginFixedCents)} por boleto`, `${ASAAS_FEES.boletoSettlementDays} dia útil depois do pagamento`],
     ...ASAAS_FEES.card.map((tier): [string, string, string] => [tier.label, `${money(tier.fixedCents + marginFixedCents)} + ${percent(tier.bp + marginBp)} do valor`, `${ASAAS_FEES.cardSettlementDays} dias por parcela, ou antecipado`]),
     ["Antecipação do cartão à vista", `${percent(ASAAS_FEES.anticipation.cashMonthlyBp + anticipationMarginBp)} ao mês (${percent(ASAAS_FEES.anticipation.cashMonthlyBp)} financeira + ${percent(anticipationMarginBp)} da plataforma)`, "Opcional, até 2 dias úteis"],
     ["Antecipação do cartão parcelado", `${percent(ASAAS_FEES.anticipation.installmentMonthlyBp + anticipationMarginBp)} ao mês por parcela antecipada (${percent(ASAAS_FEES.anticipation.installmentMonthlyBp)} financeira + ${percent(anticipationMarginBp)} da plataforma)`, "Opcional, até 2 dias úteis"],
-    ["Saque por Pix", `Grátis, a partir de ${money(PRICE_TABLE.platform.withdrawalPixMinCents)}`, "Em minutos"],
+    ["Saque por Pix", `Sem tarifa da plataforma, a partir de ${money(PRICE_TABLE.platform.withdrawalPixMinCents)}`, "Após saldo disponível e conta aprovada"],
   ];
 
   return (
@@ -76,7 +77,7 @@ export default async function SaquePage() {
             )}
             {wallet ? (
               <p className="text-[13px] text-slate-500">
-                Saques neste mês: {wallet.usedThisMonth}. Saque por Pix é grátis, sem limite mensal.
+                Saques neste mês: {wallet.usedThisMonth}. {FEE_REASONS.withdrawal}
               </p>
             ) : null}
           </>
@@ -101,7 +102,7 @@ export default async function SaquePage() {
                 <tr key={row.id}>
                   <td className="px-3 py-2 tabular-nums text-slate-700">{formatDateTimeBR(row.createdAt)}</td>
                   <td className="px-3 py-2 font-medium tabular-nums text-slate-900">{money(row.amountCents)}</td>
-                  <td className="px-3 py-2 tabular-nums text-slate-700">{row.feeCents === 0 ? "Grátis" : money(row.feeCents)}</td>
+                  <td className="px-3 py-2 tabular-nums text-slate-700">{row.feeCents === 0 ? "Sem tarifa" : money(row.feeCents)}</td>
                   <td className="px-3 py-2 text-slate-700">{row.pixKey}</td>
                   <td className="px-3 py-2 text-slate-700">
                     {WITHDRAWAL_LABEL[row.status]}
@@ -119,10 +120,10 @@ export default async function SaquePage() {
           <h2 className="font-bold text-slate-900">Todas as taxas</h2>
           <p className="text-sm text-slate-500">
             {courtesy ? (
-              <>As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Sua empresa está em cortesia: a plataforma não soma margem nenhuma. Não há outra cobrança.</>
+              <>As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Sua empresa está em cortesia: a plataforma não soma margem nenhuma. Cada taxa abaixo mostra a composição; o motivo de cada uma está na página de transparência e nos termos.</>
             ) : (
               <>
-                As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Além delas, a plataforma soma uma margem, já embutida nos valores abaixo: <strong className="text-slate-900">{money(marginFixedCents)}</strong> onde o Asaas cobra valor fixo e <strong className="text-slate-900">{percent(marginBp)}</strong> a mais onde cobra porcentagem (cartão). Não há outra cobrança.
+                As taxas do Asaas são cobradas pela instituição que guarda seu dinheiro. Além delas, a plataforma soma uma margem, já embutida nos valores abaixo: <strong className="text-slate-900">{money(marginFixedCents)}</strong> onde o Asaas cobra valor fixo e <strong className="text-slate-900">{percent(marginBp)}</strong> a mais onde cobra porcentagem (cartão). Cada taxa abaixo mostra a composição; o motivo de cada uma está na página de transparência e nos termos.
               </>
             )}
           </p>
@@ -151,7 +152,7 @@ export default async function SaquePage() {
           </tbody>
         </Table>
         <p className="text-[13px] text-slate-500">
-          Tabela de preço versão {PRICE_TABLE.version}, vigente desde 20/12/2026. Valores de referência do Asaas. Eles mudam e podem ser negociados por conta: o que vale para você aparece no Asaas, e a tabela oficial está em{" "}
+          Tabela de preço versão {PRICE_TABLE.version}, vigente desde {PRICE_TABLE.effectiveFrom}. {PUBLIC_CLAIMS.openFees} Valores do parceiro podem mudar em nova versão avisada; a tabela oficial do parceiro está em{" "}
           <a href="https://www.asaas.com/precos-e-taxas" target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-700 hover:underline">
             asaas.com/precos-e-taxas
           </a>
