@@ -76,3 +76,22 @@ test("cancelamento sem erro da plataforma é prejuízo do lojista, com exemplo n
     assert.match(allLegalText, expected);
   }
 });
+
+test("cancelamento após saque sem saldo vira débito regressivo, não prejuízo da plataforma", () => {
+  for (const expected of [
+    /já sacou e não tem saldo.*disputa\/mediação/i,
+    /aceita ou contesta com prova/i,
+    /direito do comprador estiver claro ou houver omissão/i,
+    /adiantar somente o necessário/i,
+    /fundo de garantia como ponte/i,
+    /não é prejuízo assumido.*crédito regressivo/i,
+    /débito visível.*bloqueia saque.*compensa automaticamente/i,
+    /pausar cartão conforme risco/i,
+    /cobrança extrajudicial, protesto ou negativação/i,
+    /Conta nova.*retenção declarada de 10%/i,
+    /estabelecido.*retenção padrão zero.*limite de exposição/i,
+  ]) {
+    assert.match(Object.values(CANCELLATION_POLICY).join("\n"), expected);
+    assert.match(allLegalText, expected);
+  }
+});

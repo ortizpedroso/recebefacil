@@ -72,6 +72,12 @@ export const CANCELLATION_POLICY = {
     "Digital: cancelamento/reembolso revoga acesso e membros. Físico: o lojista orienta a devolução, informa endereço/coletagem e paga o frete reverso quando a lei ou a política dele mandar; a plataforma não recebe o produto nem paga esse frete.",
   platformError:
     "A plataforma só assume custo do cancelamento se houver erro comprovado dela, limitado ao prejuízo direto causado pelo erro e sem transformar garantia, arrependimento ou devolução do lojista em custo da plataforma.",
+  withdrawnNoBalance:
+    "Se o lojista já sacou e não tem saldo: o pedido vira disputa/mediação na plataforma. O lojista aceita ou contesta com prova em prazo curto, em até 72 horas úteis ou prazo menor se a lei ou o meio exigir. Se o direito do comprador estiver claro ou houver omissão do lojista, a plataforma executa o estorno financeiro devido. Havendo saldo, debita o saldo; sem saldo, pode adiantar somente o necessário para cumprir estorno/mediação, usando o fundo de garantia como ponte de caixa.",
+  advanceIsRegressiveCredit:
+    "Adiantamento da plataforma não é prejuízo assumido nem garantia gratuita: é crédito regressivo contra o lojista. O valor vira débito visível no extrato, bloqueia saque até quitar, compensa automaticamente nas próximas vendas, pode pausar cartão conforme risco e, persistindo após notificação e prazos legais, pode gerar cobrança extrajudicial, protesto ou negativação quando cabíveis.",
+  retentionAndExposure:
+    "Conta nova: a retenção declarada de 10% do cartão por até 30 dias ajuda a cobrir cancelamentos da janela inicial. Lojista estabelecido: retenção padrão zero, mas limite de exposição, histórico, chargeback e dívida continuam valendo; exceção só com motivo concreto registrado.",
   numericExample:
     "Exemplo numérico simples: venda de R$ 100,00 no Pix tem taxa total de R$ 2,99 (R$ 1,99 de processamento + R$ 1,00 da plataforma) e líquido inicial de R$ 97,01. Se o comprador cancelar por arrependimento/garantia do lojista e receber R$ 100,00 de volta, o lojista fica com débito de R$ 2,99, além de antecipação ou mensagens já consumidas, se houver. No cartão à vista de R$ 100,00, a taxa de R$ 5,98 segue a mesma lógica.",
 } as const;

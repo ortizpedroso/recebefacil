@@ -59,3 +59,11 @@ sem saldo ou fora da regra do parceiro.
 - Fluxo, prazo de 72 horas úteis ou menor por lei/meio, custos consumidos, dívida/bloqueio/compensação, revogação digital e frete reverso físico em contrato e painel.
 - Exemplo numérico: Pix R$ 100,00, taxa R$ 2,99, líquido R$ 97,01, reembolso integral gera débito de R$ 2,99 ao lojista, fora antecipação/mensagens consumidas.
 - Plataforma só assume custo com erro comprovado dela, limitado ao prejuízo direto do erro.
+
+
+## Cancelamento quando o lojista já sacou e não tem saldo
+
+- Pedido vira disputa/mediação; lojista aceita ou contesta com prova em até 72 horas úteis ou prazo menor por lei/meio.
+- Direito claro ou omissão: plataforma executa estorno devido; com saldo debita saldo; sem saldo pode adiantar só o necessário, com fundo como ponte.
+- Adiantamento é crédito regressivo, não prejuízo assumido: débito visível, saque bloqueado, compensação automática, pausa de cartão por risco e cobrança/negativação após notificação se persistir.
+- Conta nova tem retenção declarada ajudando; estabelecido tem retenção zero, mas limite de exposição e histórico valem.
