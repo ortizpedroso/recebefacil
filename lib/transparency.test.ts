@@ -95,3 +95,21 @@ test("cancelamento após saque sem saldo vira débito regressivo, não prejuízo
     assert.match(allLegalText, expected);
   }
 });
+
+test("arrependimento CDC art. 49 sem retenção geral de 7 dias", () => {
+  for (const expected of [
+    /CDC, art\. 49.*7 dias corridos.*assinatura ou do recebimento/i,
+    /sem precisar justificar/i,
+    /devolvidos de forma integral.*inclusive frete pago/i,
+    /frete reverso é custo do fornecedor\/lojista/i,
+    /Depois dos 7 dias.*defeito\/vício, garantia, descumprimento/i,
+    /Digital já consumido.*não promete exceção automática/i,
+    /Retenção por arrependimento não é geral/i,
+    /conta nova, alto ticket, físico sem rastreio/i,
+    /entrega comprovada \+ 7 dias corridos/i,
+    /estabelecido segue liberação normal/i,
+  ]) {
+    assert.match(Object.values(CANCELLATION_POLICY).join("\n"), expected);
+    assert.match(allLegalText, expected);
+  }
+});

@@ -67,3 +67,11 @@ sem saldo ou fora da regra do parceiro.
 - Direito claro ou omissão: plataforma executa estorno devido; com saldo debita saldo; sem saldo pode adiantar só o necessário, com fundo como ponte.
 - Adiantamento é crédito regressivo, não prejuízo assumido: débito visível, saque bloqueado, compensação automática, pausa de cartão por risco e cobrança/negativação após notificação se persistir.
 - Conta nova tem retenção declarada ajudando; estabelecido tem retenção zero, mas limite de exposição e histórico valem.
+
+
+## Arrependimento de 7 dias e retenção por risco
+
+- Não implementada retenção geral de 7 dias para todos: conflitaria com liberação Pix/normal e retenção zero do estabelecido. Aguarda decisão final de Ortiz se quiser mudar o modelo.
+- Regra preparada/documentada por risco: conta nova, alto ticket, físico sem rastreio ou histórico ruim pode reter declarado percentual/valor até entrega comprovada + 7 dias corridos, com valor/motivo/regra/data.
+- Estabelecido segue liberação normal; cancelamento posterior vira débito/bloqueio/compensação.
+- CDC art. 49 explicado em contrato/painel: 7 dias corridos da assinatura/recebimento, sem justificativa, devolução integral inclusive frete pago, frete reverso do fornecedor/lojista. Após 7 dias, só defeito/garantia/descumprimento/política do lojista via disputa. Digital consumido/personalizado sem promessa de exceção automática.
