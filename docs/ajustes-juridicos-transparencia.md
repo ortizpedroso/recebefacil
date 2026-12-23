@@ -75,3 +75,19 @@ sem saldo ou fora da regra do parceiro.
 - Regra preparada/documentada por risco: conta nova, alto ticket, físico sem rastreio ou histórico ruim pode reter declarado percentual/valor até entrega comprovada + 7 dias corridos, com valor/motivo/regra/data.
 - Estabelecido segue liberação normal; cancelamento posterior vira débito/bloqueio/compensação.
 - CDC art. 49 explicado em contrato/painel: 7 dias corridos da assinatura/recebimento, sem justificativa, devolução integral inclusive frete pago, frete reverso do fornecedor/lojista. Após 7 dias, só defeito/garantia/descumprimento/política do lojista via disputa. Digital consumido/personalizado sem promessa de exceção automática.
+
+
+## Recomendação final incorporada: reserva por risco e markup no arrependimento
+
+- Reserva declarada por risco, não geral. Conta nova/risco: 10% do líquido com data; cartão até 30 dias; Pix/boleto janela de arrependimento/entrega conforme tipo. Estabelecido baixo risco zero. Risco alto/chargeback pode voltar a 10-20% declarado.
+- Comprador pede reembolso na plataforma; lojista tem 24h para agir em arrependimento legal; sem resposta, plataforma reembolsa integral conforme lei e debita lojista.
+- Processador, antecipação e mensagens consumidas são do lojista. Markup RecebeFácil devolvido no arrependimento legal em 7 dias, para não lucrar sobre venda desfeita e competir com Cakto, sem prejuízo porque custo externo é do lojista.
+- Chargeback/fraude/violação/fora do arrependimento: markup e custos podem ser cobrados do lojista. Saldo insuficiente: débito, saque bloqueado e compensação futura.
+- Exemplo: Pix R$ 100, taxa R$ 2,99, líquido R$ 97,01; arrependimento legal devolve R$ 100 ao comprador e R$ 1,00 de markup, lojista fica com R$ 1,99 do processador. Cartão R$ 100: markup R$ 2,50 devolvido, processador R$ 3,48 do lojista.
+
+
+## Lojista que some com débito
+
+- Asaas/parceiro pode oferecer régua/negativação Serasa por cobrança, mas não cobra automaticamente dívida do lojista com a plataforma nem garante recebimento.
+- Fluxo: gerar cobrança da dívida contra lojista, régua e-mail/WhatsApp/SMS, negativação após notificação/prazo legal com custo repassado quando contrato permitir, protesto/judicial pela RecebeFácil.
+- Mitigações: KYC forte, limite de exposição por histórico, reserva por risco, fundo ponte, pausa, garantia/aval para alto volume se advogado validar. Sem promessa de recuperação garantida.

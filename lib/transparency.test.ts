@@ -60,17 +60,17 @@ test("escopo é só pagamento/checkout, sem assumir produto, frete ou devoluçã
 
 test("cancelamento sem erro da plataforma é prejuízo do lojista, com exemplo numérico", () => {
   for (const expected of [
-    /prejuízo é do lojista/i,
-    /comprador pede pela plataforma ou direto ao lojista/i,
+    /prejuízo externo é do lojista/i,
+    /comprador pede na plataforma ou direto ao lojista/i,
     /72 horas úteis/i,
-    /arrependimento legal e garantia são do lojista/i,
-    /taxa de processamento não devolvida/i,
+    /garantia, defeito ou política do lojista/i,
+    /processador não devolvido pelo parceiro/i,
     /antecipação já contratada, mensagens/i,
     /saldo não cobrir, vira dívida, bloqueia saque/i,
     /revoga acesso/i,
     /paga o frete reverso quando a lei/i,
     /só assume custo.*erro comprovado dela/i,
-    /R\$ 100,00 no Pix.*R\$ 2,99.*R\$ 97,01.*débito de R\$ 2,99/i,
+    /R\$ 100,00 no Pix.*R\$ 2,99.*R\$ 97,01.*markup de R\$ 1,00.*débito de R\$ 1,99/i,
   ]) {
     assert.match(Object.values(CANCELLATION_POLICY).join("\n"), expected);
     assert.match(allLegalText, expected);
@@ -104,10 +104,47 @@ test("arrependimento CDC art. 49 sem retenção geral de 7 dias", () => {
     /frete reverso é custo do fornecedor\/lojista/i,
     /Depois dos 7 dias.*defeito\/vício, garantia, descumprimento/i,
     /Digital já consumido.*não promete exceção automática/i,
-    /Retenção por arrependimento não é geral/i,
-    /conta nova, alto ticket, físico sem rastreio/i,
+    /Reserva declarada por risco, não geral/i,
+    /físico sem rastreio/i,
     /entrega comprovada \+ 7 dias corridos/i,
-    /estabelecido segue liberação normal/i,
+    /Estabelecido de baixo risco: reserva zero e liberação normal/i,
+  ]) {
+    assert.match(Object.values(CANCELLATION_POLICY).join("\n"), expected);
+    assert.match(allLegalText, expected);
+  }
+});
+
+test("reserva por risco e markup devolvido no arrependimento legal", () => {
+  for (const expected of [
+    /Reserva declarada por risco, não geral/i,
+    /Conta nova ou risco: 10% do líquido/i,
+    /cartão até 30 dias; Pix\/boleto pela janela de arrependimento\/entrega/i,
+    /Estabelecido de baixo risco: reserva zero/i,
+    /Risco alto ou chargeback pode voltar a 10% a 20%/i,
+    /lojista tem 24 horas para agir/i,
+    /sem resposta, a plataforma reembolsa o comprador integralmente/i,
+    /Markup RecebeFácil é devolvido no arrependimento legal dentro de 7 dias/i,
+    /chargeback, fraude, violação.*markup e custos podem ser cobrados/i,
+    /cartão à vista de R\$ 100,00.*markup de R\$ 2,50 devolvido.*processador de R\$ 3,48/i,
+  ]) {
+    assert.match(Object.values(CANCELLATION_POLICY).join("\n"), expected);
+    assert.match(allLegalText, expected);
+  }
+});
+
+test("lojista que some com débito: cobrança regressiva sem recuperação garantida", () => {
+  for (const expected of [
+    /sumir com débito/i,
+    /régua de cobrança e negativação Serasa/i,
+    /não cobra automaticamente a dívida.*nem garante recebimento/i,
+    /gera cobrança da dívida contra o lojista/i,
+    /régua por e-mail, WhatsApp e SMS/i,
+    /negativar após notificação e prazo legal com custo repassado/i,
+    /protestar ou cobrar judicialmente/i,
+    /Recuperação não é garantida/i,
+    /KYC forte, limite de exposição por histórico, reserva declarada por risco/i,
+    /fundo de garantia só como ponte/i,
+    /garantia ou aval se o advogado validar/i,
   ]) {
     assert.match(Object.values(CANCELLATION_POLICY).join("\n"), expected);
     assert.match(allLegalText, expected);

@@ -104,6 +104,8 @@ export const TERMS: LegalDocument = {
         CANCELLATION_POLICY.withdrawalRight,
         CANCELLATION_POLICY.afterWithdrawal,
         CANCELLATION_POLICY.riskRetention,
+        CANCELLATION_POLICY.merchantDisappears,
+        CANCELLATION_POLICY.debtMitigations,
         CANCELLATION_POLICY.numericExample,
         DISPUTE_OMISSION_POLICY.text + " A omissão repetida pode gerar registro de ocorrência, pausa de meio de pagamento ou suspensão da conta.",
       ],
