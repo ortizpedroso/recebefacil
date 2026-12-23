@@ -10,6 +10,7 @@ import { activeCourtesy } from "@/lib/promotions";
 import { requireSession } from "@/lib/session";
 import { assessRisk, RISK_RULES } from "@/lib/risk";
 import { DefenseButton } from "@/components/defense-button";
+import { DISPUTE_OMISSION_POLICY, FEE_REASONS, PUBLIC_CLAIMS, SCOPE_POLICY, CANCELLATION_POLICY } from "@/lib/transparency";
 
 export const dynamic = "force-dynamic";
 
@@ -59,16 +60,16 @@ export default async function FinanceiroPage() {
             ? `Você está nos primeiros ${PRICE_TABLE.platform.monthlyMinimumFreeDays} dias grátis, até ${formatDateBR(monthlyMinimum.freeUntilOn)}.`
             : `Mínimo de ${money(monthlyMinimum.minimumCents)} neste mês. Taxas da plataforma já abatidas: ${money(monthlyMinimum.platformFeesThisMonthCents)}. ${monthlyMinimum.remainingCents > 0 ? `Faltam ${money(monthlyMinimum.remainingCents)} em taxas para zerar o mínimo.` : "Mínimo já coberto pelas suas vendas."}`}
         </p>
-        <p className="text-[13px] text-slate-500">Quem vende o suficiente não paga nada a mais: o mínimo só completa a diferença.</p>
+        <p className="text-[13px] text-slate-500">{FEE_REASONS.monthlyMinimum} Conta cancelada não recebe mínimo.</p>
       </Card>
 
       <Card className="space-y-3">
         <div>
           <h2 className="font-bold text-slate-900">A receber, por data</h2>
-          <p className="text-sm text-slate-500">Cada valor já é o líquido, depois de todas as taxas. A data é a de liberação de cada recebimento.</p>
+          <p className="text-sm text-slate-500">Cada valor já é o líquido, depois de processamento e plataforma. A data é a previsão de liberação, sujeita a KYC, risco e disputa.</p>
         </div>
         {summary.byDate.length === 0 ? (
-          <Empty>Nada a liberar nos próximos dias. Venda no Pix cai na hora e entra direto em “Você tem”.</Empty>
+          <Empty>Nada a liberar nos próximos dias. Venda no Pix entra em “Você tem” após a confirmação do meio, se não houver trava de KYC, risco ou disputa.</Empty>
         ) : (
           <Table label="A receber por data">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -102,7 +103,7 @@ export default async function FinanceiroPage() {
       <Card className="space-y-3">
         <div>
           <h2 className="font-bold text-slate-900">Extrato</h2>
-          <p className="text-sm text-slate-500">Linha a linha: bruto, cada taxa, líquido e a data de liberação. Correção é lançamento novo, nunca edição do antigo.</p>
+          <p className="text-sm text-slate-500">Linha a linha: bruto, taxa de processamento, taxa da plataforma, líquido, regra e data de liberação. Correção é lançamento novo, nunca edição do antigo.</p>
         </div>
         {lines.length === 0 ? (
           <Empty>Seu primeiro recebimento aparece aqui, com cada taxa separada.</Empty>
@@ -129,7 +130,7 @@ export default async function FinanceiroPage() {
                   <td className="px-3 py-2 text-right tabular-nums text-slate-700">{money(line.grossCents)}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-rose-700">
                     {line.feesCents === 0 ? "—" : `− ${money(Math.abs(line.feesCents))}`}
-                    <span className="block text-xs text-slate-500">processamento {money(Math.abs(line.processorFeeCents))} · plataforma {money(Math.abs(line.platformFeeCents))}</span>
+                    <span className="block text-xs text-slate-500">processamento {money(Math.abs(line.processorFeeCents))} · plataforma {money(Math.abs(line.platformFeeCents))}<span className="block">Processamento paga o parceiro que liquida; plataforma paga o RecebeFácil.</span></span>
                   </td>
                   <td className="px-3 py-2 text-right font-medium tabular-nums text-slate-900">{money(line.netCents)}</td>
                   <td className="px-3 py-2 tabular-nums text-slate-700">{line.released ? "Liberado" : formatDateBR(line.availableOn)}</td>
@@ -145,17 +146,16 @@ export default async function FinanceiroPage() {
         <div>
           <h2 className="font-bold text-slate-900">Risco, retenção e disputas</h2>
           <p className="text-sm text-slate-500">
-            Sem reserva escondida: lojista estabelecido retém zero. Conta nova retém 10% do cartão por até {RISK_RULES.retentionDays} dias, declarado por venda com motivo e data.
-            O fundo de garantia sai da nossa margem (20% do markup + margem de antecipação), nunca do seu dinheiro.
+            Lojista estabelecido tem retenção padrão zero, sem reserva escondida. Conta nova retém 10% do cartão por até {RISK_RULES.retentionDays} dias, declarado por venda com valor, motivo, regra e data. Exceção em conta estabelecida só com motivo concreto registrado. O fundo de garantia sai da nossa margem (20% do markup + margem de antecipação), é reserva da plataforma e não sai do seu saldo.
           </p>
         </div>
         {risk.cardPaused ? <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{risk.cardPauseReason}</p> : null}
         {risk.debtCents > 0 ? (
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Saldo negativo de estorno: {money(risk.debtCents)} a compensar. As próximas vendas abatem a dívida e o saque libera ao quitar.
+            Saldo negativo de estorno/chargeback: {money(risk.debtCents)} a compensar. {FEE_REASONS.chargeback}
           </p>
         ) : null}
-        {!risk.kycApproved ? <p className="text-sm text-slate-600">Cadastro em análise: você já recebe, mas o saque libera quando a análise aprovar.</p> : null}
+        {!risk.kycApproved ? <p className="text-sm text-slate-600">{FEE_REASONS.kyc}</p> : null}
         <p className="text-sm tabular-nums text-slate-600">
           Retido declarado agora: <strong>{money(risk.heldCents)}</strong> · Exposição na janela de contestação: {money(risk.exposureCents)} de {money(risk.exposureLimitCents)}
         </p>
@@ -175,7 +175,7 @@ export default async function FinanceiroPage() {
             </tbody>
           </Table>
         ) : (
-          <Empty>Nenhuma retenção ativa. {risk.newAccount ? "Conta nova: vendas de cartão retêm 10% declarados por até 30 dias." : "Conta estabelecida: retenção zero."}</Empty>
+          <Empty>Nenhuma retenção ativa. {risk.newAccount ? "Conta nova: vendas de cartão podem reter 10% declarados por até 30 dias." : "Conta estabelecida: retenção padrão zero, salvo motivo concreto registrado."}</Empty>
         )}
         {risk.disputes.length > 0 ? (
           <Table label="Disputas de cartão">
@@ -196,11 +196,13 @@ export default async function FinanceiroPage() {
         ) : null}
       </Card>
 
+      <Card className="space-y-2"><h2 className="font-bold text-slate-900">Escopo: só pagamento/checkout</h2><p className="text-sm text-slate-600">{SCOPE_POLICY.paymentOnly}</p><p className="text-sm text-slate-600">{SCOPE_POLICY.physical}</p><p className="text-sm text-slate-600">{SCOPE_POLICY.digital}</p><p className="text-sm text-slate-600">{SCOPE_POLICY.refundExecution}</p><p className="text-sm text-slate-600">{SCOPE_POLICY.refundCosts}</p><p className="text-sm text-slate-600">{SCOPE_POLICY.returnExample}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.merchantLoss}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.flow}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.costs}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.digitalPhysical}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.platformError}</p><p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{CANCELLATION_POLICY.withdrawnNoBalance}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.advanceIsRegressiveCredit}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.retentionAndExposure}</p><p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{CANCELLATION_POLICY.withdrawalRight}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.afterWithdrawal}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.riskRetention}</p><p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{CANCELLATION_POLICY.merchantDisappears}</p><p className="text-sm text-slate-600">{CANCELLATION_POLICY.debtMitigations}</p><p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{CANCELLATION_POLICY.numericExample}</p></Card>
+      <Card className="space-y-2"><h2 className="font-bold text-slate-900">Garantia e omissão</h2><p className="text-sm text-slate-600">{DISPUTE_OMISSION_POLICY.text}</p><p className="text-sm text-slate-600">{PUBLIC_CLAIMS.descriptor}</p></Card>
       <Card className="space-y-3" >
         <div id="antecipar">
           <h2 className="font-bold text-slate-900">Antecipar e simular</h2>
           <p className="text-sm text-slate-500">
-            A cotação é a própria tela: marque “Antecipar” numa venda de cartão e veja a taxa financeira e a taxa da plataforma separadas, sem etapa escondida.
+            A cotação é a própria tela: marque “Antecipar” e veja taxa financeira e taxa da plataforma separadas, com o motivo de cada uma. Antecipação é opcional e depende de aprovação.
             Tabela de preço versão {PRICE_TABLE.version}, vigente desde {formatDateBR(PRICE_TABLE.effectiveFrom)}.
           </p>
         </div>

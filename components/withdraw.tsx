@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { withdrawAction } from "@/app/actions";
 import { maxInstallmentsForMinimum, MIN_SALE_CENTS, quoteFees, type PayMethod } from "@/lib/fees";
 import { parseReais } from "@/lib/money";
+import { FEE_REASONS, feeReasonForLine } from "@/lib/transparency";
 import { FormError, Modal } from "./dialog";
 import { toast } from "./toast";
 import { buttonClass, Field, inputClass, money, secondaryButtonClass } from "./ui";
@@ -39,7 +40,7 @@ export function WithdrawForm({ balanceCents, feeCents, defaultPixKey }: { balanc
     }
     setConfirming(false);
     setAmount("");
-    toast("Saque pedido. O Pix costuma cair em minutos.");
+    toast("Saque pedido. Com saldo disponível e conta aprovada, o Pix costuma cair em minutos.");
     router.refresh();
   }
 
@@ -70,8 +71,8 @@ export function WithdrawForm({ balanceCents, feeCents, defaultPixKey }: { balanc
               <dd className="font-semibold tabular-nums text-slate-900">{money(value ?? 0)}</dd>
             </div>
             <div className="flex justify-between px-3 py-2">
-              <dt className="text-slate-600">Tarifa do saque (Asaas)</dt>
-              <dd className="tabular-nums text-slate-900">{feeCents === 0 ? "Grátis" : money(feeCents)}</dd>
+              <dt className="text-slate-600">Tarifa do saque</dt>
+              <dd className="tabular-nums text-slate-900">{feeCents === 0 ? "Sem tarifa da plataforma" : money(feeCents)}</dd>
             </div>
             <div className="flex justify-between px-3 py-2">
               <dt className="text-slate-600">Sai do seu saldo</dt>
@@ -82,7 +83,7 @@ export function WithdrawForm({ balanceCents, feeCents, defaultPixKey }: { balanc
               <dd className="truncate text-slate-900">{pixKey}</dd>
             </div>
           </dl>
-          <p className="text-[13px] text-slate-500">Confira a chave. Um Pix enviado não volta sozinho.</p>
+          <p className="text-[13px] text-slate-500">{FEE_REASONS.withdrawal} Confira a chave: um Pix enviado não volta sozinho.</p>
           <FormError message={error} />
           <div className="flex justify-end gap-2">
             <button type="button" className={secondaryButtonClass} onClick={() => setConfirming(false)} disabled={pending}>
@@ -154,8 +155,8 @@ export function FeeSimulator({ marginBp, marginFixedCents, anticipationMarginMon
           <dd className="tabular-nums text-slate-900">{money(quote?.grossCents ?? 0)}</dd>
         </div>
         {(quote?.lines ?? []).map((line) => (
-          <div key={line.label} className="flex justify-between px-3 py-2">
-            <dt className="text-slate-600">{line.label}</dt>
+          <div key={line.label} className="flex justify-between gap-3 px-3 py-2">
+            <dt className="text-slate-600">{line.label}<span className="block text-xs text-slate-500">{feeReasonForLine(line.label)}</span></dt>
             <dd className="tabular-nums text-rose-700">− {money(line.cents)}</dd>
           </div>
         ))}
@@ -166,13 +167,13 @@ export function FeeSimulator({ marginBp, marginFixedCents, anticipationMarginMon
         <div className="flex justify-between px-3 py-2">
           <dt className="text-slate-600">Quando fica disponível</dt>
           <dd className="font-medium text-slate-900">
-            {quote === null ? "—" : anticipate && method === "cartao" ? "Antecipado, em até 2 dias úteis" : quote.settlementDays === 0 ? "Na hora" : quote.settlementDays === 1 ? "1 dia útil depois do pagamento" : `${quote.settlementDays} dias por parcela`}
+            {quote === null ? "—" : anticipate && method === "cartao" ? "Antecipado, em até 2 dias úteis" : quote.settlementDays === 0 ? "Após confirmação do Pix" : quote.settlementDays === 1 ? "1 dia útil depois do pagamento" : `${quote.settlementDays} dias por parcela`}
           </dd>
         </div>
         {quote ? (
           <div className="flex justify-between px-3 py-2">
             <dt className="text-slate-600">Tabela de preço</dt>
-            <dd className="tabular-nums text-slate-900">versão {quote.priceTableVersion}</dd>
+            <dd className="tabular-nums text-slate-900">versão {quote.priceTableVersion}<span className="block text-xs font-normal text-slate-500">Prazo sujeito a KYC, risco e disputa.</span></dd>
           </div>
         ) : null}
       </dl>

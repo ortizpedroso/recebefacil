@@ -13,6 +13,7 @@ import { PUBLIC_DEMO_KEY } from "./onboarding";
 import { isIntegrated, loadPlatformSettings } from "./platform-settings";
 import { catalogBumps, catalogImages, catalogItems, catalogOffers, charges, clients, contracts, memberContents, organizations, payments, quotes, recurrences, saleItems } from "./schema";
 import { signToken, verifyToken } from "./secret";
+import { merchantDocumentLabel } from "./transparency";
 import { readShortCode, shortCode, type ShortTarget } from "./short-link";
 
 // Mesma regra da página de pagamento: sem chave Pix e sem o Integrado ativo, o link mostra a cobrança mas não tem como pagar.
@@ -22,7 +23,7 @@ export async function linkPayable(db: DB, org: typeof organizations.$inferSelect
 }
 
 export type PayPage = {
-  company: { name: string; phone: string; email: string; pixKey: string; instructions: string; hasLogo: boolean };
+  company: { name: string; legalName: string; documentLabel: string; phone: string; email: string; pixKey: string; instructions: string; hasLogo: boolean };
   clientFirstName: string;
   // Qualquer visitante escreve na demonstração pública, então o link dela avisa que nada ali é cobrança de verdade.
   demo: boolean;
@@ -90,7 +91,7 @@ export function inStock(stockQuantity: number | null): boolean {
 }
 
 export type ProductPage = {
-  company: { name: string; phone: string; email: string; hasLogo: boolean };
+  company: { name: string; legalName: string; documentLabel: string; phone: string; email: string; hasLogo: boolean };
   demo: boolean;
   product: { id: string; name: string; description: string; priceCents: number; anchorPriceCents: number | null; guaranteeDays: number; format: string; photoId: string | null; photoIds: string[]; maxInstallments: number; hasDigitalDelivery: boolean };
   bump: { id: string; name: string; description: string; priceCents: number } | null;
@@ -122,7 +123,7 @@ export async function loadProductPage(db: DB, token: string): Promise<ProductPag
   for (const id of bumpIds) { const b = await findLinkProduct(db, id, org.id); if (b && b.id !== item.id && inStock(b.stockQuantity)) bumps.push({ id: b.id, name: b.name, description: b.description, priceCents: b.priceCents }); }
   const bump = bumps[0] ?? null;
   return {
-    company: { name: org.tradeName, phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
+    company: { name: org.tradeName, legalName: org.legalName, documentLabel: merchantDocumentLabel(org.document), phone: org.phone, email: org.email, hasLogo: (await logoVersion(db, org.id)) !== null },
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
     product: { id: item.id, name: offer ? `${item.name} — ${offer.name}` : item.name, description: item.description, priceCents: offer?.priceCents ?? item.priceCents, anchorPriceCents: offer?.anchorPriceCents ?? item.anchorPriceCents, guaranteeDays: item.guaranteeDays, format: item.format, photoId: photo?.id ?? null, photoIds: photos.map((p) => p.id), maxInstallments: offer?.maxInstallments ?? item.maxInstallments, hasDigitalDelivery: Boolean(item.digitalDeliveryUrl || item.digitalDeliveryText) },
     bump,
@@ -183,7 +184,7 @@ export async function loadPayPage(db: DB, token: string): Promise<PayPage | null
   }
 
   return {
-    company: { name: org.tradeName, phone: org.phone, email: org.email, pixKey: org.pixKey, instructions: org.paymentInstructions, hasLogo: (await logoVersion(db, org.id)) !== null },
+    company: { name: org.tradeName, legalName: org.legalName, documentLabel: merchantDocumentLabel(org.document), phone: org.phone, email: org.email, pixKey: org.pixKey, instructions: org.paymentInstructions, hasLogo: (await logoVersion(db, org.id)) !== null },
     clientFirstName: isLink ? "" : client.name.trim().split(/\s+/)[0] ?? "",
     demo: org.viewerKey === PUBLIC_DEMO_KEY,
     title: avistaCents !== null ? "À vista" : chargeTitle(charge),

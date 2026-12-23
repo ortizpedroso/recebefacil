@@ -82,7 +82,7 @@ export function PayOnline({
 
   const busy = screen.kind === "loading";
   const options: { method: Method; label: string; hint: string; icon: typeof QrCode }[] = [
-    { method: "pix", label: "Pix", hint: "Cai na hora", icon: QrCode },
+    { method: "pix", label: "Pix", hint: "Confirmação rápida", icon: QrCode },
     { method: "boleto", label: "Boleto", hint: "Compensa em 1 dia útil após o pagamento", icon: Barcode },
     { method: "cartao", label: "Cartão", hint: "Pagamento seguro numa aba nova; o cartão nunca passa por aqui", icon: CreditCard },
   ];

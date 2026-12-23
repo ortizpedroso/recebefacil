@@ -10,6 +10,7 @@ import { charges, clients, financialEntries, organizations, payments, quotes, sa
 import { decryptSecret } from "./crypto";
 import { signWebhook } from "./catalog-fatia2";
 import { enqueueMetaPurchase, sendMetaPurchase, META_PURCHASE_TOPIC } from "./pixel";
+import { SCOPE_POLICY } from "./transparency";
 
 // Confirmação de pagamento por e-mail próprio (spec v2): o evento
 // pagamento.recebido nasce na transação do dinheiro; este consumidor abre um
@@ -65,6 +66,8 @@ export function buyerPaymentEmail(data: PaymentEmailData): { subject: string; te
     `Cobrança ${data.chargeCode} · ${data.method} · ${formatDateBR(data.paidOn)}.${remaining}`,
     ...(contact ? ["", `Contato: ${contact}`] : []),
     "",
+    SCOPE_POLICY.buyer,
+    "",
     "--",
     `Mensagem enviada pelo RecebeFácil em nome de ${data.company}.`,
   ];
@@ -78,6 +81,7 @@ export function buyerPaymentEmail(data: PaymentEmailData): { subject: string; te
         `Olá, ${firstName(data.clientName)}! Recebemos seu pagamento de ${brl(totalPaid)} para ${data.company}.`,
         `Cobrança ${data.chargeCode} · ${data.method} · ${formatDateBR(data.paidOn)}.${remaining}`,
         ...(contact ? [`Contato: ${contact}`] : []),
+        SCOPE_POLICY.buyer,
       ],
       `Mensagem enviada pelo RecebeFácil em nome de ${data.company}.`,
     ),
@@ -89,7 +93,7 @@ export function buyerPaymentEmail(data: PaymentEmailData): { subject: string; te
 // disponível — os mesmos números do registro financeiro, sem letra pequena.
 export function merchantPaymentEmail(data: PaymentEmailData): { subject: string; text: string; html: string } {
   const gross = data.amountCents + data.feeCents;
-  const available = data.availableOn <= data.paidOn ? "disponível na hora" : `disponível em ${formatDateBR(data.availableOn)}`;
+  const available = data.availableOn <= data.paidOn ? "disponível após confirmação do meio, sujeito a KYC/risco/disputa" : `disponível em ${formatDateBR(data.availableOn)}`;
   const lines = [
     `Você recebeu ${brl(gross)} de ${data.clientName}.`,
     "",
@@ -98,6 +102,9 @@ export function merchantPaymentEmail(data: PaymentEmailData): { subject: string;
     `Taxa da plataforma: ${brl(data.platformFeeCents)}`,
     `Líquido: ${brl(data.netCents)}, ${available}.`,
     ...(data.remainingCents > 0 ? [`Ainda falta ${brl(data.remainingCents)} desta cobrança.`] : ["Cobrança quitada."]),
+    "",
+    SCOPE_POLICY.paymentOnly,
+    SCOPE_POLICY.refundCosts,
     "",
     "--",
     "Mensagem automática do RecebeFácil. Os mesmos valores estão no seu extrato.",
