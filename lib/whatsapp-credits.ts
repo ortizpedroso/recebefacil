@@ -87,7 +87,7 @@ export async function grantCredits(db: DB, input: {
 }
 
 // Compra nasce pendente: nenhum débito e nenhum crédito até a confirmação de
-// pagamento chamar confirmCreditOrder (webhook/assinatura, fatia de cobrança).
+// pagamento chamar confirmCreditOrder (cobrança da plataforma, platform-billing).
 export async function createCreditOrder(db: DB, organizationId: string, packageCode: string, now = new Date()) {
   const pack = WHATSAPP_CREDIT_PACKAGES.find((item) => item.code === packageCode);
   if (!pack) throw new DomainError("Pacote de créditos desconhecido.");

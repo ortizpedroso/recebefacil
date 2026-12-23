@@ -6,7 +6,7 @@ import { todayIn } from "./dates";
 import type { DB } from "./db";
 import { logWarning } from "./log";
 import { loadPlatformSettings } from "./platform-settings";
-import { charges, organizations, platformEntries, subscriptions, type PlatformEntryKind } from "./schema";
+import { charges, organizations, platformCharges, platformEntries, subscriptions, type PlatformEntryKind } from "./schema";
 import { subscriptionReference } from "./subscription";
 
 const PLATFORM_TIMEZONE = "America/Sao_Paulo";
@@ -24,6 +24,11 @@ export function amountsOf(remote: AsaasPayment, kind: PlatformEntryKind): EntryA
 async function sourceOf(db: DB, reference: string | null): Promise<{ kind: PlatformEntryKind; organizationId: string } | null> {
   if (!reference) return null;
   if (reference.startsWith(SUBSCRIPTION_PREFIX)) return { kind: "mensalidade", organizationId: reference.slice(SUBSCRIPTION_PREFIX.length) };
+  if (reference.startsWith("plat:")) {
+    const [charge] = await db.select().from(platformCharges).where(eq(platformCharges.id, reference.slice(5)));
+    if (!charge) return null;
+    return { kind: charge.kind === "minimo" ? "minimo" : "pacote", organizationId: charge.organizationId };
+  }
   const [charge] = await db.select({ organizationId: charges.organizationId }).from(charges).where(eq(charges.id, reference));
   return charge ? { kind: "margem", organizationId: charge.organizationId } : null;
 }
@@ -101,6 +106,10 @@ export type PlatformReport = {
 
 const sumOf = (rows: { kind: PlatformEntryKind; platformCents: number }[], kind: PlatformEntryKind) =>
   rows.filter((row) => row.kind === kind).reduce((sum, row) => sum + row.platformCents, 0);
+// Pacote/créditos e mínimo são receita direta do lojista, como a mensalidade:
+// entram no mesmo balde do relatório; a linha individual guarda o tipo exato.
+const directOf = (rows: { kind: PlatformEntryKind; platformCents: number }[]) =>
+  rows.filter((row) => row.kind !== "margem").reduce((sum, row) => sum + row.platformCents, 0);
 
 export async function platformReport(db: DB, month: string): Promise<PlatformReport> {
   const first = shiftMonth(month, -11);
@@ -120,9 +129,9 @@ export async function platformReport(db: DB, month: string): Promise<PlatformRep
   const series = Array.from({ length: 12 }, (_, index) => {
     const key = shiftMonth(first, index);
     const rows = window.filter((row) => row.occurredOn.startsWith(key));
-    return { month: key, mensalidades: sumOf(rows, "mensalidade"), margem: sumOf(rows, "margem") };
+    return { month: key, mensalidades: directOf(rows), margem: sumOf(rows, "margem") };
   });
-  const mensalidades = sumOf(entries, "mensalidade");
+  const mensalidades = directOf(entries);
   const margem = sumOf(entries, "margem");
   return {
     month,
@@ -134,6 +143,6 @@ export async function platformReport(db: DB, month: string): Promise<PlatformRep
   };
 }
 
-export const ENTRY_LABEL: Record<PlatformEntryKind, string> = { mensalidade: "Mensalidade", margem: "Margem" };
+export const ENTRY_LABEL: Record<PlatformEntryKind, string> = { mensalidade: "Mensalidade", margem: "Margem", pacote: "Pacote/créditos", minimo: "Mínimo mensal" };
 
 export const entryLabel = (entry: Pick<PlatformEntryRow, "kind" | "reversal">) => (entry.reversal ? `Estorno de ${ENTRY_LABEL[entry.kind].toLowerCase()}` : ENTRY_LABEL[entry.kind]);

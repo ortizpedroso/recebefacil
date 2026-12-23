@@ -747,7 +747,7 @@ export const outboxEvents = pgTable(
   ],
 );
 
-export type PlatformEntryKind = "mensalidade" | "margem";
+export type PlatformEntryKind = "mensalidade" | "margem" | "pacote" | "minimo";
 
 // O que entra na conta da plataforma: a mensalidade de um lojista, ou a margem de uma cobrança dele. Estorno é a mesma linha com os valores negativos.
 export const platformEntries = pgTable(
@@ -989,3 +989,30 @@ export const whatsappMessages = pgTable("whatsapp_messages", {
   attempts: integer("attempts").notNull().default(0), error: text("error").notNull().default(""), dedupeKey: text("dedupe_key").notNull(),
   createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(), deliveredAt: text("delivered_at"), readAt: text("read_at"),
 }, (t) => [uniqueIndex("whatsapp_messages_org_dedupe").on(t.organizationId, t.dedupeKey), index("whatsapp_messages_provider").on(t.providerMessageId), index("whatsapp_messages_org_status").on(t.organizationId, t.status, t.createdAt)]);
+
+// Cobrança da plataforma ao lojista (execução 23/12/2026): créditos WhatsApp avulsos,
+// Pacote Automação do mês e diferença do mínimo mensal. Nasce pendente, sem débito
+// surpresa; só o pagamento confirmado no processador libera crédito/competência.
+// referenceKey é a chave idempotente (pedido, competência) e vira o externalReference
+// "plat:<id>" no processador. Nota da plataforma é só sobre estes valores recebidos.
+export type PlatformChargeKind = "creditos" | "automacao" | "minimo";
+export type PlatformChargeStatus = "pendente" | "pago" | "vencido" | "cancelado" | "estornado";
+export const platformCharges = pgTable("platform_charges", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(),
+  kind: text("kind").$type<PlatformChargeKind>().notNull(),
+  referenceKey: text("reference_key").notNull(),
+  description: text("description").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  // Abatimento já aplicado (mínimo mensal): taxas do mês que cobriram parte do mínimo.
+  offsetCents: integer("offset_cents").notNull().default(0),
+  status: text("status").$type<PlatformChargeStatus>().notNull().default("pendente"),
+  asaasPaymentId: text("asaas_payment_id").notNull().default(""),
+  invoiceUrl: text("invoice_url").notNull().default(""),
+  dueOn: text("due_on").notNull(),
+  paidOn: text("paid_on"),
+  createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull().default(""),
+}, (t) => [
+  uniqueIndex("platform_charges_org_reference").on(t.organizationId, t.referenceKey),
+  index("platform_charges_org_status").on(t.organizationId, t.status, t.createdAt),
+  index("platform_charges_asaas_payment").on(t.asaasPaymentId),
+]);

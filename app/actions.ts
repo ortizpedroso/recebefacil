@@ -36,7 +36,8 @@ import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, memberContents, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
 import { validPixelId, validWebhookUrl } from "../lib/catalog-fatia2";
-import { createCreditOrder, saveWhatsAppSettings } from "../lib/whatsapp-credits";
+import { saveWhatsAppSettings } from "../lib/whatsapp-credits";
+import { buyAutomationPlan, buyWhatsAppCredits } from "../lib/platform-billing";
 import { saleMinimumError } from "../lib/fees";
 import { encryptSecret } from "../lib/crypto";
 import type { FollowupStage } from "../lib/quote";
@@ -1082,13 +1083,30 @@ export async function saveWhatsAppCreditsSettingsAction(formData: FormData) {
   }
 }
 
-// Pedido nasce pendente, sem débito surpresa: crédito só entra após confirmação de pagamento.
+// Pedido nasce pendente com fatura da plataforma, sem débito surpresa: crédito
+// só entra após a confirmação do pagamento (webhook). Devolve o link da fatura.
 export async function buyWhatsAppCreditsAction(formData: FormData) {
   try {
     const { db, org } = await allow("mensagens.enviar");
-    const order = await createCreditOrder(db, org.id, String(formData.get("packageCode") || ""));
+    const { orderId, charge } = await buyWhatsAppCredits(db, org.id, String(formData.get("packageCode") || ""), {
+      document: String(formData.get("document") || "") || undefined,
+    });
     revalidatePath("/mensagens");
-    return { ok: true as const, orderId: order.id };
+    return { ok: true as const, orderId, invoiceUrl: charge.invoiceUrl, status: charge.status };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Pacote Automação do mês: fatura única por competência, créditos após pagamento.
+export async function buyAutomationPlanAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("mensagens.enviar");
+    const { period, charge } = await buyAutomationPlan(db, org.id, {
+      document: String(formData.get("document") || "") || undefined,
+    });
+    revalidatePath("/mensagens");
+    return { ok: true as const, period, invoiceUrl: charge.invoiceUrl, status: charge.status };
   } catch (error) {
     return fail(error);
   }
