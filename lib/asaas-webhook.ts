@@ -11,6 +11,7 @@ import { processPaymentEmails } from "./payment-email";
 import { sendQuoteMails } from "./quote-notify";
 import { sendWelcome } from "./welcome";
 import { settlePlanPrice } from "./subscription";
+import { applyPlatformChargePayment, PLATFORM_CHARGE_PREFIX } from "./platform-billing";
 import { subscriptionRoute } from "./subscription-webhook";
 
 export const MAX_WEBHOOK_BYTES = 512 * 1024;
@@ -62,7 +63,7 @@ export type WebhookContext = PaymentContext | SubscriptionContext;
 // Cada rota cuida de um tipo de cobrança, escolhido pelo começo do externalReference.
 export type PaymentRoute = { prefix: string | null; handle(context: WebhookContext): Promise<void> };
 
-export const RESERVED_PREFIXES = ["sub:"];
+export const RESERVED_PREFIXES = ["sub:", PLATFORM_CHARGE_PREFIX];
 
 export const chargeRoute: PaymentRoute = {
   prefix: null,
@@ -94,7 +95,18 @@ async function welcomeQuietly(db: DB, organizationId: string, deps: { now?: Date
   }
 }
 
-export const PAYMENT_ROUTES: PaymentRoute[] = [chargeRoute, subscriptionRoute];
+// Cobrança da plataforma ao lojista (créditos, Automação, mínimo): settle libera,
+// undo/overdue marcam sem liberar nada. O corpo do webhook nunca decide: remote relido.
+export const platformChargeRoute: PaymentRoute = {
+  prefix: PLATFORM_CHARGE_PREFIX,
+  async handle(context) {
+    if (context.kind !== "payment" || !context.remote) return;
+    const chargeId = (context.remote.externalReference ?? "").slice(PLATFORM_CHARGE_PREFIX.length);
+    if (chargeId) await applyPlatformChargePayment(context.db, chargeId, context.remote, context.now);
+  },
+};
+
+export const PAYMENT_ROUTES: PaymentRoute[] = [chargeRoute, subscriptionRoute, platformChargeRoute];
 
 export function routeFor(reference: string | null | undefined): PaymentRoute | null {
   const prefixed = PAYMENT_ROUTES.find((route) => route.prefix !== null && (reference ?? "").startsWith(route.prefix));

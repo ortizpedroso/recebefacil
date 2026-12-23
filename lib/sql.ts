@@ -822,4 +822,13 @@ export const MIGRATION_STATEMENTS = [
   "create unique index if not exists whatsapp_messages_org_dedupe on whatsapp_messages (organization_id, dedupe_key)",
   "create index if not exists whatsapp_messages_provider on whatsapp_messages (provider_message_id)",
   "create index if not exists whatsapp_messages_org_status on whatsapp_messages (organization_id, status, created_at)",
+
+  // Cobrança da plataforma ao lojista: créditos, Automação e mínimo mensal (23/12/2026).
+  `create table if not exists platform_charges (id text primary key, organization_id text not null, kind text not null, reference_key text not null, description text not null, amount_cents integer not null, offset_cents integer not null default 0, status text not null default 'pendente', asaas_payment_id text not null default '', invoice_url text not null default '', due_on text not null, paid_on text, created_at text not null, updated_at text not null default '')`,
+  "create unique index if not exists platform_charges_org_reference on platform_charges (organization_id, reference_key)",
+  "create index if not exists platform_charges_org_status on platform_charges (organization_id, status, created_at)",
+  "create index if not exists platform_charges_asaas_payment on platform_charges (asaas_payment_id)",
+  // Livro da plataforma passa a aceitar pacote/créditos e mínimo mensal.
+  "alter table platform_entries drop constraint if exists platform_entries_kind_check",
+  `do $$ begin alter table platform_entries add constraint platform_entries_kind_check check (kind in ('mensalidade', 'margem', 'pacote', 'minimo')); exception when duplicate_object then null; end $$`,
 ];

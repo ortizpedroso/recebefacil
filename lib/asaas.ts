@@ -465,6 +465,11 @@ export function createAsaasClient(deps: AsaasDeps) {
       return request({ method: "POST", path: `${paymentPath(id)}/undoReceivedInCash` }, paymentSchema);
     },
 
+    // Reembolso total da cobrança (sandbox valida o fluxo; produção é dinheiro real).
+    refundPayment(id: string, description = ""): Promise<AsaasPayment> {
+      return request({ method: "POST", path: `${paymentPath(id)}/refund`, body: description ? { description: description.slice(0, 500) } : {} }, paymentSchema);
+    },
+
     async deletePayment(id: string): Promise<void> {
       await request({ method: "DELETE", path: paymentPath(id) }, deletedSchema);
     },

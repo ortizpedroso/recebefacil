@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
-import { buyWhatsAppCreditsAction, campaignAction, saveWhatsAppCreditsSettingsAction } from "@/app/actions";
+import { buyAutomationPlanAction, buyWhatsAppCreditsAction, campaignAction, saveWhatsAppCreditsSettingsAction } from "@/app/actions";
+import { listPlatformCharges } from "@/lib/platform-billing";
 import { buttonClass, Card, Title } from "@/components/ui";
 import { formatBRL, cents } from "@/lib/money";
 import { campaignRecipients, clients, whatsappMessages } from "@/lib/schema";
@@ -11,7 +12,7 @@ const kindLabel = { marketing: "Marketing / recuperação", utilidade: "Utilidad
 
 export default async function MensagensPage() {
   const session = await requireSession();
-  const [people, queue, balances, settings, orders, expiring, messages] = await Promise.all([
+  const [people, queue, balances, settings, orders, expiring, messages, platformCharges] = await Promise.all([
     session.db.select().from(clients).where(eq(clients.organizationId, session.org.id)),
     session.db.select().from(campaignRecipients).where(eq(campaignRecipients.organizationId, session.org.id)).orderBy(desc(campaignRecipients.id)).limit(30),
     creditBalances(session.db, session.org.id),
@@ -19,6 +20,7 @@ export default async function MensagensPage() {
     listCreditOrders(session.db, session.org.id),
     expiringLots(session.db, session.org.id),
     session.db.select().from(whatsappMessages).where(eq(whatsappMessages.organizationId, session.org.id)).orderBy(desc(whatsappMessages.createdAt)).limit(30),
+    listPlatformCharges(session.db, session.org.id, 10),
   ]);
   return (
     <div className="space-y-4">
@@ -46,7 +48,12 @@ export default async function MensagensPage() {
             </form>
           ))}
         </div>
+        <form action={async (formData) => { "use server"; await buyAutomationPlanAction(formData); }} className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[#E2E8F0] p-3">
+          <span className="text-sm">Pacote Automação do mês<br /><strong>{formatBRL(cents(AUTOMATION_PLAN.amountCents))}/mês</strong> · {AUTOMATION_PLAN.marketing} marketing + {AUTOMATION_PLAN.atendimento} atendimento, sem acumular</span>
+          <button className={buttonClass}>Assinar o mês</button>
+        </form>
         {orders.length > 0 ? <div className="mt-3 space-y-1">{orders.slice(-10).reverse().map((order) => <p key={order.id} className="text-sm text-[#64748B]">{order.packageCode} · {order.quantity} créditos · {formatBRL(cents(order.amountCents))} · {order.status}</p>)}</div> : null}
+        {platformCharges.length > 0 ? <div className="mt-3 space-y-1">{platformCharges.map((charge) => <p key={charge.id} className="text-sm text-[#64748B]">{charge.description} · {formatBRL(cents(charge.amountCents))}{charge.offsetCents > 0 ? ` (abatido ${formatBRL(cents(charge.offsetCents))})` : ""} · {charge.status}{charge.status !== "pago" && charge.invoiceUrl ? <> · <a className="underline" href={charge.invoiceUrl} target="_blank" rel="noreferrer">pagar fatura</a></> : null}</p>)}</div> : null}
       </Card>
       <Card>
         <p className="mb-1 font-medium">WhatsApp oficial</p>

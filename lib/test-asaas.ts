@@ -255,6 +255,10 @@ export function fakeAsaas(options: Options = {}) {
       payment.paymentDate = String(call.body?.paymentDate);
       return json(200, view(payment));
     }
+    if (method === "POST" && action === "refund") {
+      payment.status = "REFUNDED";
+      return json(200, view(payment));
+    }
     if (method === "POST" && action === "undoReceivedInCash") {
       payment.status = "PENDING";
       payment.paymentDate = null;
