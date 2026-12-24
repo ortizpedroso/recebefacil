@@ -25,7 +25,10 @@ ASAAS_SANDBOX_API_KEY=<chave sandbox> npx tsx scripts/validar-asaas-sandbox.ts
 ```
 
 O script recusa chave de produção e cobre conta/carteira, saldo, cliente de
-teste, cobrança Pix, QR Code, confirmação simulada, releitura e reembolso.
+teste, saldo semeado, cobrança Pix, QR Code, confirmação pela rota própria do
+sandbox, releitura e reembolso com espera de liberação. Rodado na VPS em
+24/12/2026: conta aprovada, Pix confirmado como `RECEIVED`, líquido de
+R$ 17,91 em cobrança de R$ 19,90 e reembolso simulado concluído.
 
 Depende de acesso que só o dono tem (registrado, não fingido): a chave sandbox
 configurada na página Plataforma do ambiente publicado e o webhook apontando
