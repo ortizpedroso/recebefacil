@@ -19,8 +19,10 @@ import { couponDiscountCents, sanitizeUtm } from "./catalog-fatia2";
 import { MIN_INSTALLMENT_CENTS, saleMinimumError } from "./fees";
 import { signToken } from "./secret";
 import { scheduleCartRecovery } from "./cart-recovery";
+import { isSelfPurchase } from "./marketplace";
+import { noteSelfPurchaseAttempt, resolveAffiliateLink } from "./marketplace-db";
 
-export type BuyerInput = { nome: string; email?: string; whatsapp: string; document: string; catalogItemId: string; installments?: number; bump?: boolean; bumpIds?: string[]; offerId?: string | null; couponCode?: string; utm?: unknown };
+export type BuyerInput = { nome: string; email?: string; whatsapp: string; document: string; catalogItemId: string; installments?: number; bump?: boolean; bumpIds?: string[]; offerId?: string | null; couponCode?: string; utm?: unknown; affiliateCode?: string };
 export type BuyerResult = { ok: true; chargeToken: string } | { ok: false; error: string };
 
 const MAX_NAME = 120;
@@ -95,6 +97,20 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
   const surcharge = installmentSurchargeCents(baseCents, installments, { marginBp, marginFixedCents });
 
   const today = todayIn(org.timezone, now);
+  // Afiliado: link rastreado válido atribui; autofraude vende sem comissão e registra tentativa.
+  let affiliate: { linkId: string; organizationId: string; commissionBp: number } | null = null;
+  if (input.affiliateCode) {
+    const resolved = await resolveAffiliateLink(db, product.id, input.affiliateCode);
+    if (resolved) {
+      const self = isSelfPurchase({
+        affiliateOrganizationId: resolved.affiliate.id, merchantOrganizationId: org.id,
+        affiliateEmail: resolved.affiliate.email, affiliateDocument: resolved.affiliate.document,
+        buyerEmail: email, buyerDocument: document,
+      });
+      if (self) await noteSelfPurchaseAttempt(db, resolved.link.id, resolved.affiliate.id, org.id);
+      else affiliate = { linkId: resolved.link.id, organizationId: resolved.affiliate.id, commissionBp: resolved.link.commissionBp };
+    }
+  }
   const saleId = await db.transaction(async (transaction) => {
     const tx = transaction as DB;
     // Dois envios juntos com o mesmo documento não podem criar dois clientes. Sem documento, não há o que deduplicar.
@@ -130,6 +146,7 @@ export async function submitBuyerForm(db: DB, input: BuyerInput, ctx: { ip: stri
       clientId,
       soldOn: today,
       discountCents: cents(discount), offerId: offerRow?.id ?? "", couponCode: code, utm: JSON.stringify(sanitizeUtm(input.utm)),
+      affiliateLinkId: affiliate?.linkId ?? "", affiliateOrganizationId: affiliate?.organizationId ?? "", affiliateCommissionBp: affiliate?.commissionBp ?? 0,
       notes: "",
       mode: installments > 1 ? "parcelado" : "avista",
       entryCents: cents(0),

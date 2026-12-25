@@ -19,6 +19,7 @@ const mainNav = [
   { href: "/clientes", label: "Clientes", icon: Users },
   { href: "/leads", label: "Interessados", icon: Inbox },
   { href: "/produtos", label: "Produtos e serviços", icon: Package },
+  { href: "/vitrine-painel", label: "Vitrine e afiliados", icon: Globe },
   { href: "/relatorios", label: "Relatórios", icon: BarChart3 },
   { href: "/assinatura", label: "Plano", icon: BadgeCheck },
 ];
@@ -43,6 +44,7 @@ const ROUTE_LABELS: [string, string][] = [
   ["/clientes", "Clientes"],
   ["/leads", "Interessados"],
   ["/produtos", "Produtos e serviços"],
+  ["/vitrine-painel", "Vitrine e afiliados"],
   ["/relatorios", "Relatórios"],
   ["/recebimentos", "Recebimentos"],
   ["/saque", "Saque e taxas"],

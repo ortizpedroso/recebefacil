@@ -4,6 +4,8 @@ import type { DB } from "./db";
 import { shiftDays } from "./dates";
 import { PRICE_TABLE, quoteFees, type PayMethod } from "./fees";
 import { recordRiskOnReceipt } from "./risk";
+import { commissionCents } from "./marketplace";
+import { commissionPlanForCharge, recordAffiliateCommission, reverseAffiliateCommission } from "./marketplace-db";
 import { charges, courtesies, financialEntries, organizations, platformSettings } from "./schema";
 
 // Registro financeiro append-only (fundação de confiança, spec v2).
@@ -116,6 +118,22 @@ export async function recordPaymentEntry(
   const grossCents = input.amountCents + input.lateFeeCents;
   const processorFeeCents = parceled?.processorFeeCents ?? quote?.asaasCents ?? 0;
   const platformFeeCents = parceled?.platformFeeCents ?? quote?.platformCents ?? 0;
+  // Afiliado: comissão sobre o líquido (sem multa/juros, que são do lojista).
+  // Parcelado rateia a comissão total com arredondamento acumulado, igual ao split.
+  const commissionPlan = viaProcessor ? await commissionPlanForCharge(db, input.chargeId) : null;
+  let affiliateCents = 0;
+  if (commissionPlan && margin && payMethod) {
+    const netBeforeCommission = input.amountCents - processorFeeCents - platformFeeCents;
+    if (parceled && commissionPlan.totalGrossCents > input.amountCents) {
+      const totalQuote = quoteFees({ grossCents: commissionPlan.totalGrossCents, method: "cartao", installments: commissionPlan.installments, anticipate: true, ...margin });
+      const totalCommission = commissionCents(totalQuote.netCents, commissionPlan.commissionBp);
+      const share = (gross: number) => Math.round((totalCommission * gross) / commissionPlan.totalGrossCents);
+      affiliateCents = share(commissionPlan.throughGrossCents) - share(commissionPlan.beforeGrossCents);
+    } else {
+      affiliateCents = commissionCents(netBeforeCommission, commissionPlan.commissionBp);
+    }
+    affiliateCents = Math.max(0, Math.min(affiliateCents, Math.max(0, netBeforeCommission)));
+  }
   const [inserted] = await db
     .insert(financialEntries)
     .values({
@@ -128,11 +146,11 @@ export async function recordPaymentEntry(
       grossCents,
       processorFeeCents,
       platformFeeCents,
-      netCents: grossCents - processorFeeCents - platformFeeCents,
+      netCents: grossCents - processorFeeCents - platformFeeCents - affiliateCents,
       occurredOn: input.paidOn,
       availableOn: availableOnFor(input.method, input.paidOn, viaProcessor),
       priceTableVersion: parceled?.priceTableVersion ?? quote?.priceTableVersion ?? "",
-      reason: viaProcessor ? "Recebimento confirmado pelo processador." : "Recebimento registrado pelo lojista.",
+      reason: affiliateCents > 0 ? "Recebimento confirmado; líquido já descontada a comissão do afiliado indicada no extrato de comissões." : viaProcessor ? "Recebimento confirmado pelo processador." : "Recebimento registrado pelo lojista.",
       rule: ruleFor(input.method, viaProcessor),
       reversesEntryId: null,
       sourceKey: `pagamento:${input.paymentId}`,
@@ -143,13 +161,21 @@ export async function recordPaymentEntry(
   // Risco/fundo nascem com o recebimento: 20% do markup vai ao fundo e conta nova no cartão
   // ganha retenção declarada por venda. Replay não duplica (só quando o lançamento é novo).
   if (inserted && viaProcessor) {
+    if (commissionPlan && affiliateCents > 0) {
+      await recordAffiliateCommission(db, commissionPlan, {
+        chargeId: input.chargeId, paymentId: input.paymentId, grossCents: input.amountCents,
+        processorFeeCents, platformFeeCents,
+        netCents: input.amountCents - processorFeeCents - platformFeeCents,
+        commissionCents: affiliateCents, paidOn: input.paidOn, method: input.method,
+      });
+    }
     const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
     if (org) {
       await recordRiskOnReceipt(db, org, {
         chargeId: input.chargeId,
         paymentId: input.paymentId,
         method: input.method,
-        netCents: grossCents - processorFeeCents - platformFeeCents,
+        netCents: grossCents - processorFeeCents - platformFeeCents - affiliateCents,
         platformFeeCents,
         paidOn: input.paidOn,
       });
@@ -221,6 +247,9 @@ export async function recordReversalEntries(
         createdAt: new Date().toISOString(),
       })
       .onConflictDoNothing({ target: [financialEntries.organizationId, financialEntries.sourceKey] });
+  }
+  for (const paymentId of paymentIds) {
+    await reverseAffiliateCommission(db, paymentId, reversedOn, "Comissão debitada: venda reembolsada ou contestada (chargeback).");
   }
 }
 

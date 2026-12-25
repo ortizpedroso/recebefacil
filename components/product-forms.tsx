@@ -17,7 +17,7 @@ function installmentLabel(totalCents: number, count: number): string {
 }
 
 // Compra pelo link: ao enviar, o servidor cria a cobrança e a página dela assume (Pix ou cartão, ou a chave Pix manual do lojista).
-export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, marginFixedCents, bump, bumps, utm }: { token: string; priceCents: number; maxInstallments?: number; marginBp?: number; marginFixedCents?: number; bump?: { id?: string; name: string; description: string; priceCents: number } | null; bumps?: { id: string; name: string; description: string; priceCents: number }[]; utm?: Record<string,string> }) {
+export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, marginFixedCents, bump, bumps, utm, affiliateCode }: { token: string; priceCents: number; maxInstallments?: number; marginBp?: number; marginFixedCents?: number; bump?: { id?: string; name: string; description: string; priceCents: number } | null; bumps?: { id: string; name: string; description: string; priceCents: number }[]; utm?: Record<string,string>; affiliateCode?: string }) {
   const [installments, setInstallments] = useState(1);
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
@@ -35,7 +35,7 @@ export function BuyerForm({ token, priceCents, maxInstallments = 1, marginBp, ma
     setError("");
     setBusy(true);
     try {
-      const result = await submitBuyerAction(token, { nome, email, whatsapp, document, installments, bumpIds: selected, couponCode, utm });
+      const result = await submitBuyerAction(token, { nome, email, whatsapp, document, installments, bumpIds: selected, couponCode, utm, affiliateCode });
       if (result.ok) {
         window.location.assign(`/pagar/${result.chargeToken}`);
         return;

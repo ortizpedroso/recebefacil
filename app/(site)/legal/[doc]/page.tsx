@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LegalPage } from "@/components/legal-page";
-import { PRIVACY, TERMS } from "@/lib/legal";
+import { PRIVACY, SHOWCASE_TERMS, TERMS } from "@/lib/legal";
 
 // Quem não entrou chega aqui por /termos e /privacidade (ver proxy.ts). Quem entrou vê os mesmos textos dentro do painel.
-const DOCUMENTS = { termos: TERMS, privacidade: PRIVACY };
+const DOCUMENTS = { termos: TERMS, privacidade: PRIVACY, vitrine: SHOWCASE_TERMS };
 
 export function generateStaticParams() {
   return Object.keys(DOCUMENTS).map((doc) => ({ doc }));

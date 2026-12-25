@@ -35,6 +35,11 @@ export type ProductData = {
   thankYouUrl?: string;
   upsellItemId?: string;
   downsellItemId?: string;
+  showcaseEnabled?: boolean;
+  affiliateCommissionPercent?: string;
+  affiliateApproval?: string;
+  ownershipDeclared?: boolean;
+  showcaseTermsAccepted?: boolean;
   photoId: string | null;
 };
 
@@ -226,6 +231,26 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           <Field label="Instruções de entrega" hint="opcional">
             <textarea name="digitalDeliveryText" className={inputClass} rows={2} maxLength={1000} defaultValue={product?.digitalDeliveryText} placeholder="Ex.: use o mesmo e-mail da compra para entrar." />
           </Field>
+        </div>
+      </details>
+      <details className="rounded-lg border border-slate-200" open={product?.showcaseEnabled}>
+        <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-slate-700">Vitrine e afiliados (opcional)</summary>
+        <div className="space-y-3 border-t border-slate-100 p-3">
+          <label className="flex gap-2 text-sm font-semibold text-slate-800"><input type="checkbox" name="showcaseEnabled" value="sim" defaultChecked={product?.showcaseEnabled} /> Mostrar na vitrine e aceitar afiliados</label>
+          <p className="text-sm text-slate-500">Desligado por padrão: serviço local, item usado ou produto privado fica só no seu link direto. Ligando, o produto aparece na vitrine pública e afiliados podem divulgar pelo link rastreado deles. Você continua responsável total por produto, entrega, suporte, garantia e nota.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Comissão do afiliado (%)" hint="sobre o líquido após taxas, de 1% a 90%">
+              <input name="affiliateCommissionPercent" className={inputClass} inputMode="decimal" placeholder="50" defaultValue={product?.affiliateCommissionPercent} />
+            </Field>
+            <Field label="Aprovação de afiliados">
+              <select name="affiliateApproval" className={inputClass} defaultValue={product?.affiliateApproval ?? "manual"}>
+                <option value="manual">Manual: eu aprovo cada afiliado</option>
+                <option value="automatica">Automática: entra quem pedir</option>
+              </select>
+            </Field>
+          </div>
+          <label className="flex gap-2 text-sm text-slate-700"><input type="checkbox" name="ownershipDeclared" value="sim" defaultChecked={product?.ownershipDeclared} /> Declaro ser titular ou ter licença válida deste produto e guardo a prova para apresentar em até 48h se chamado. Pirataria confirmada remove o produto, cancela comissões, suspende a conta e, em reincidência ou escala, bane.</label>
+          <label className="flex gap-2 text-sm text-slate-700"><input type="checkbox" name="showcaseTermsAccepted" value="sim" defaultChecked={product?.showcaseTermsAccepted} /> Aceito os <a className="font-semibold text-teal-800 underline" href="/legal/vitrine" target="_blank">termos de vitrine, afiliados e anti-pirataria</a>.</label>
         </div>
       </details>
       <details className="rounded-lg border border-slate-200">

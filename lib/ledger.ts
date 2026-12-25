@@ -352,6 +352,7 @@ export async function createSale(db: DB, organizationId: string, input: SaleInpu
       mode: input.mode,
       status: "aguardando",
       source: input.source ?? "manual", offerId: input.offerId ?? "", couponCode: input.couponCode ?? "", utm: input.utm ?? "{}",
+      affiliateLinkId: input.affiliateLinkId ?? "", affiliateOrganizationId: input.affiliateOrganizationId ?? "", affiliateCommissionBp: input.affiliateCommissionBp ?? 0,
       ...salePlanColumns(plan),
       createdAt: nowIso(),
     });

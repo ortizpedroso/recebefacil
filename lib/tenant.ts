@@ -9,6 +9,7 @@ import { DomainError } from "./errors";
 import { tracksStock, type CatalogKind } from "./labels";
 import { DEFAULT_COMPANY_NAME, PUBLIC_DEMO_KEY } from "./onboarding";
 import { createSale, registerPayment, type SaleInput } from "./ledger";
+import { SHOWCASE_TERMS_VERSION, showcaseMissing } from "./marketplace";
 import {
   catalogItems,
   charges,
@@ -41,6 +42,11 @@ export type CatalogInput = {
   thankYouUrl?: string;
   upsellItemId?: string;
   downsellItemId?: string;
+  showcaseEnabled?: boolean;
+  affiliateCommissionBp?: number;
+  affiliateApproval?: string;
+  ownershipDeclared?: boolean;
+  showcaseTermsAccepted?: boolean;
 };
 
 export const MAX_LINK_INSTALLMENTS = 12;
@@ -80,6 +86,30 @@ function checkoutFields(input: CatalogInput) {
   return { bumpItemId, digitalDeliveryUrl, digitalDeliveryText, format, anchorPriceCents, guaranteeDays, thankYouText, thankYouUrl, upsellItemId: (input.upsellItemId ?? "").trim(), downsellItemId: (input.downsellItemId ?? "").trim() };
 }
 
+function showcaseFields(input: CatalogInput, org: typeof organizations.$inferSelect, row?: typeof catalogItems.$inferSelect) {
+  const enabled = input.showcaseEnabled ?? row?.showcaseEnabled ?? false;
+  const commissionBp = input.affiliateCommissionBp ?? row?.affiliateCommissionBp ?? 0;
+  const approval = input.affiliateApproval ?? row?.affiliateApproval ?? "manual";
+  if (!["manual", "automatica"].includes(approval)) throw new DomainError("Aprovação de afiliado: manual ou automática.");
+  const ownershipDeclared = input.ownershipDeclared ?? row?.ownershipDeclared ?? false;
+  const acceptedAt = input.showcaseTermsAccepted ? new Date().toISOString() : row?.showcaseTermsAcceptedAt ?? "";
+  const fields = {
+    showcaseEnabled: enabled, affiliateCommissionBp: commissionBp, affiliateApproval: approval,
+    ownershipDeclared, showcaseTermsVersion: acceptedAt ? SHOWCASE_TERMS_VERSION : row?.showcaseTermsVersion ?? "",
+    showcaseTermsAcceptedAt: acceptedAt, showcaseStatus: enabled ? (row?.showcaseStatus === "removido_cautelar" || row?.showcaseStatus === "suspenso" ? row.showcaseStatus : "ativo") : row?.showcaseStatus ?? "",
+  };
+  if (enabled) {
+    const missing = showcaseMissing({
+      enabled, active: true, kind: input.kind, name: input.name, description: input.description,
+      category: input.category, priceCents: input.priceCents, commissionBp, ownershipDeclared,
+      termsAccepted: Boolean(acceptedAt), merchantStatus: org.marketplaceStatus,
+      showcaseStatus: fields.showcaseStatus, merchantDocument: org.document, merchantEmail: org.email,
+    });
+    if (missing.length) throw new DomainError(`Para entrar na vitrine falta: ${missing.join("; ")}.`);
+  }
+  return fields;
+}
+
 async function assertBump(db: DB, organizationId: string, bumpItemId: string, selfId?: string) {
   if (!bumpItemId) return;
   if (bumpItemId === selfId) throw new DomainError("O item extra não pode ser o próprio produto.");
@@ -95,8 +125,12 @@ export async function insertCatalog(db: DB, organizationId: string, input: Catal
   const maxInstallments = maxInstallmentsOf(input);
   const stockQuantity = tracksStock(input.kind) ? input.stockQuantity ?? null : null;
   const checkout = checkoutFields(input);
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
+  if (!org) throw new DomainError("Empresa não encontrada.");
+  const showcase = showcaseFields(input, org);
   await assertBump(db, organizationId, checkout.bumpItemId, id); await assertBump(db, organizationId, checkout.upsellItemId, id); await assertBump(db, organizationId, checkout.downsellItemId, id);
-  await db.insert(catalogItems).values({ id, organizationId, ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity, active: true });
+  const { showcaseTermsAccepted: _accepted, ...rest } = input;
+  await db.insert(catalogItems).values({ id, organizationId, ...rest, ...checkout, ...showcase, maxInstallments, billing: billingOf(input.kind), stockQuantity, active: true });
   return id;
 }
 
@@ -109,8 +143,12 @@ export async function updateCatalog(db: DB, organizationId: string, itemId: stri
   const checkout = input.bumpItemId === undefined && input.digitalDeliveryUrl === undefined && input.digitalDeliveryText === undefined && input.format === undefined && input.anchorPriceCents === undefined && input.guaranteeDays === undefined && input.thankYouText === undefined && input.thankYouUrl === undefined && input.upsellItemId === undefined && input.downsellItemId === undefined
     ? { bumpItemId: row.bumpItemId, digitalDeliveryUrl: row.digitalDeliveryUrl, digitalDeliveryText: row.digitalDeliveryText, format: row.format, anchorPriceCents: row.anchorPriceCents, guaranteeDays: row.guaranteeDays, thankYouText: row.thankYouText, thankYouUrl: row.thankYouUrl, upsellItemId: row.upsellItemId, downsellItemId: row.downsellItemId }
     : checkoutFields({ ...input, format: input.format ?? row.format, anchorPriceCents: input.anchorPriceCents === undefined ? row.anchorPriceCents : input.anchorPriceCents, guaranteeDays: input.guaranteeDays ?? row.guaranteeDays, thankYouText: input.thankYouText ?? row.thankYouText, thankYouUrl: input.thankYouUrl ?? row.thankYouUrl });
+  const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
+  if (!org) throw new DomainError("Empresa não encontrada.");
+  const showcase = showcaseFields(input, org, row);
   await assertBump(db, organizationId, checkout.bumpItemId, itemId); await assertBump(db, organizationId, checkout.upsellItemId, itemId); await assertBump(db, organizationId, checkout.downsellItemId, itemId);
-  await db.update(catalogItems).set({ ...input, ...checkout, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
+  const { showcaseTermsAccepted: _accepted, ...rest } = input;
+  await db.update(catalogItems).set({ ...rest, ...checkout, ...showcase, maxInstallments, billing: billingOf(input.kind), stockQuantity }).where(eq(catalogItems.id, itemId));
   if (stockQuantity !== null && stockQuantity !== row.stockQuantity) {
     await db.insert(stockMoves).values({ id: randomUUID(), organizationId, catalogItemId: itemId, saleId: null, quantity: stockQuantity - (row.stockQuantity ?? 0), reason: "ajuste", createdAt: new Date().toISOString() });
   }

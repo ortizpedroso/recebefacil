@@ -29,7 +29,7 @@ function logoSrc(token: string, hasLogo: boolean): string | null {
 }
 
 // Link de produto: mostra o produto e o formulário. Cumprimenta de forma genérica, sem nome de cliente reaproveitado pelo documento.
-function ProductView({ token, page, margin, utm }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number }; utm?: Record<string,string> }) {
+function ProductView({ token, page, margin, utm, affiliateCode }: { token: string; page: ProductPage; margin: { marginBp: number; marginFixedCents: number }; utm?: Record<string,string>; affiliateCode?: string }) {
   const { company, product } = page;
   return (
     <PayFrame company={company} logoSrc={logoSrc(token, company.hasLogo)} greeting="Olá!" demo={page.demo} showFees={page.mode === "buy"}>
@@ -48,7 +48,7 @@ function ProductView({ token, page, margin, utm }: { token: string; page: Produc
       ) : page.mode === "interest" ? (
         <InterestForm token={token} />
       ) : (
-        <><PixelEvents tracking={page.tracking} event="InitiateCheckout" valueCents={product.priceCents} eventId={`checkout:${product.id}${page.offer ? `:${page.offer.id}` : ""}`} /><BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} bumps={page.bumps} utm={utm} /></>
+        <><PixelEvents tracking={page.tracking} event="InitiateCheckout" valueCents={product.priceCents} eventId={`checkout:${product.id}${page.offer ? `:${page.offer.id}` : ""}`} /><BuyerForm token={token} priceCents={product.priceCents} maxInstallments={product.maxInstallments} marginBp={margin.marginBp} marginFixedCents={margin.marginFixedCents} bump={page.bump} bumps={page.bumps} utm={utm} affiliateCode={affiliateCode} /></>
       )}
 
     </PayFrame>
@@ -75,7 +75,7 @@ export default async function PagarPage({ params, searchParams }: { params: Prom
     const product = await loadProductPage(await getDb(), token);
     if (!product) notFound();
     const { marginBp, marginFixedCents } = await loadPlatformSettings(await getDb());
-    return <ProductView token={token} page={product} margin={{ marginBp, marginFixedCents }} utm={utm} />;
+    return <ProductView token={token} page={product} margin={{ marginBp, marginFixedCents }} utm={utm} affiliateCode={typeof query.ref === "string" ? query.ref : undefined} />;
   }
   const page = await loadPayPage(await getDb(), token);
   if (!page) notFound();

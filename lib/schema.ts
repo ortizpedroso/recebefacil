@@ -39,6 +39,10 @@ export const organizations = pgTable(
     metaConversionsTokenEnc: text("meta_conversions_token_enc").notNull().default(""),
     saleWebhookUrl: text("sale_webhook_url").notNull().default(""),
     saleWebhookSecretEnc: text("sale_webhook_secret_enc").notNull().default(""),
+    // Vitrine/anti-pirataria: ativo | suspenso | banido, sempre com motivo e data auditáveis.
+    marketplaceStatus: text("marketplace_status").notNull().default("ativo"),
+    marketplaceStatusReason: text("marketplace_status_reason").notNull().default(""),
+    marketplaceStatusAt: text("marketplace_status_at").notNull().default(""),
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("organizations_viewer_key").on(table.viewerKey)],
@@ -115,6 +119,14 @@ export const catalogItems = pgTable(
     thankYouUrl: text("thank_you_url").notNull().default(""),
     upsellItemId: text("upsell_item_id").notNull().default(""),
     downsellItemId: text("downsell_item_id").notNull().default(""),
+    // Vitrine opt-in por produto, desligada por padrão: serviço local/item usado fica só no link direto.
+    showcaseEnabled: boolean("showcase_enabled").notNull().default(false),
+    affiliateCommissionBp: integer("affiliate_commission_bp").notNull().default(0),
+    affiliateApproval: text("affiliate_approval").notNull().default("manual"),
+    ownershipDeclared: boolean("ownership_declared").notNull().default(false),
+    showcaseTermsVersion: text("showcase_terms_version").notNull().default(""),
+    showcaseTermsAcceptedAt: text("showcase_terms_accepted_at").notNull().default(""),
+    showcaseStatus: text("showcase_status").notNull().default(""),
     active: boolean("active").notNull(),
   },
   (table) => [index("catalog_org").on(table.organizationId)],
@@ -169,6 +181,10 @@ export const sales = pgTable(
     couponCode: text("coupon_code").notNull().default(""),
     utm: text("utm").notNull().default("{}"),
     parentSaleId: text("parent_sale_id").notNull().default(""),
+    // Atribuição de afiliado congelada na venda: mudar comissão depois não muda venda feita.
+    affiliateLinkId: text("affiliate_link_id").notNull().default(""),
+    affiliateOrganizationId: text("affiliate_organization_id").notNull().default(""),
+    affiliateCommissionBp: integer("affiliate_commission_bp").notNull().default(0),
     createdAt: text("created_at").notNull(),
   },
   (table) => [
@@ -1071,3 +1087,94 @@ export const refundRequests = pgTable("refund_requests", {
   index("refund_requests_charge").on(t.chargeId, t.status),
   index("refund_requests_buyer").on(t.buyerEmail, t.createdAt),
 ]);
+
+// Vitrine/afiliados/anti-pirataria (25/12/2026).
+export type AffiliateLinkStatus = "pendente" | "aprovada" | "recusada" | "suspensa";
+export const affiliateLinks = pgTable("affiliate_links", {
+  id: text("id").primaryKey(),
+  merchantOrganizationId: text("merchant_organization_id").notNull(),
+  catalogItemId: text("catalog_item_id").notNull(),
+  affiliateOrganizationId: text("affiliate_organization_id").notNull(),
+  code: text("code").notNull(),
+  commissionBp: integer("commission_bp").notNull(),
+  status: text("status").$type<AffiliateLinkStatus>().notNull().default("pendente"),
+  decisionNote: text("decision_note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  decidedAt: text("decided_at").notNull().default(""),
+}, (t) => [
+  uniqueIndex("affiliate_links_code").on(t.code),
+  uniqueIndex("affiliate_links_once").on(t.catalogItemId, t.affiliateOrganizationId),
+  index("affiliate_links_merchant").on(t.merchantOrganizationId, t.status),
+  index("affiliate_links_affiliate").on(t.affiliateOrganizationId, t.status),
+]);
+
+export type AffiliateCommissionStatus = "aguardando_janela" | "liberada" | "cancelada" | "debitada";
+export const affiliateCommissions = pgTable("affiliate_commissions", {
+  id: text("id").primaryKey(),
+  merchantOrganizationId: text("merchant_organization_id").notNull(),
+  affiliateOrganizationId: text("affiliate_organization_id").notNull(),
+  affiliateLinkId: text("affiliate_link_id").notNull(),
+  catalogItemId: text("catalog_item_id").notNull().default(""),
+  saleId: text("sale_id").notNull().default(""),
+  chargeId: text("charge_id").notNull(),
+  paymentId: text("payment_id").notNull(),
+  grossCents: integer("gross_cents").notNull(),
+  processorFeeCents: integer("processor_fee_cents").notNull().default(0),
+  platformFeeCents: integer("platform_fee_cents").notNull().default(0),
+  netCents: integer("net_cents").notNull(),
+  commissionBp: integer("commission_bp").notNull(),
+  commissionCents: integer("commission_cents").notNull(),
+  merchantCents: integer("merchant_cents").notNull(),
+  status: text("status").$type<AffiliateCommissionStatus>().notNull().default("aguardando_janela"),
+  paidOn: text("paid_on").notNull(),
+  availableOn: text("available_on").notNull(),
+  sourceKey: text("source_key").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+}, (t) => [
+  uniqueIndex("affiliate_commissions_source").on(t.sourceKey),
+  index("affiliate_commissions_affiliate").on(t.affiliateOrganizationId, t.availableOn),
+  index("affiliate_commissions_merchant").on(t.merchantOrganizationId, t.createdAt),
+  index("affiliate_commissions_payment").on(t.paymentId),
+]);
+
+export const contentReports = pgTable("content_reports", {
+  id: text("id").primaryKey(),
+  protocol: text("protocol").notNull(),
+  merchantOrganizationId: text("merchant_organization_id").notNull(),
+  catalogItemId: text("catalog_item_id").notNull(),
+  reporterName: text("reporter_name").notNull(),
+  reporterEmail: text("reporter_email").notNull(),
+  originalWork: text("original_work").notNull(),
+  evidence: text("evidence").notNull(),
+  goodFaith: boolean("good_faith").notNull().default(false),
+  status: text("status").notNull().default("recebida"),
+  defense: text("defense").notNull().default(""),
+  defenseAt: text("defense_at").notNull().default(""),
+  decision: text("decision").notNull().default(""),
+  sanction: text("sanction").notNull().default(""),
+  decidedBy: text("decided_by").notNull().default(""),
+  decidedAt: text("decided_at").notNull().default(""),
+  appeal: text("appeal").notNull().default(""),
+  appealAt: text("appeal_at").notNull().default(""),
+  appealDecision: text("appeal_decision").notNull().default(""),
+  appealDecidedBy: text("appeal_decided_by").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+}, (t) => [
+  uniqueIndex("content_reports_protocol").on(t.protocol),
+  index("content_reports_merchant").on(t.merchantOrganizationId, t.status),
+  index("content_reports_item").on(t.catalogItemId, t.status),
+]);
+
+// Trilha append-only de moderação: quem fez o quê, quando e por quê.
+export const moderationEvents = pgTable("moderation_events", {
+  id: text("id").primaryKey(),
+  reportId: text("report_id").notNull().default(""),
+  merchantOrganizationId: text("merchant_organization_id").notNull(),
+  catalogItemId: text("catalog_item_id").notNull().default(""),
+  actor: text("actor").notNull(),
+  action: text("action").notNull(),
+  reason: text("reason").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+}, (t) => [index("moderation_events_merchant").on(t.merchantOrganizationId, t.createdAt), index("moderation_events_report").on(t.reportId)]);
