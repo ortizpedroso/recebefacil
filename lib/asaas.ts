@@ -206,6 +206,54 @@ const deletedSchema = z.object({ deleted: z.boolean().optional() });
 export type PixQr = z.output<typeof pixSchema>;
 
 const newAccountSchema = z.object({ id: z.string().min(1), walletId: z.string().min(1), apiKey: z.string().min(1) });
+
+// Documentos da aprovação cadastral (GET /myAccount/documents). onboardingUrl presente manda o titular
+// para o link externo do Asaas; sem ele, o envio é pela API. Link fora do Asaas não vira destino.
+const accountDocumentSchema = z
+  .object({
+    id: z.string().min(1),
+    status: text,
+    type: text,
+    description: text,
+    onboardingUrl: text,
+  })
+  .transform((raw) => ({
+    id: raw.id,
+    status: raw.status ?? "",
+    type: raw.type ?? "",
+    description: raw.description ?? "",
+    onboardingUrl: raw.onboardingUrl && isAsaasUrl(raw.onboardingUrl) ? raw.onboardingUrl : null,
+  }));
+export type AsaasAccountDocument = z.output<typeof accountDocumentSchema>;
+const accountDocumentsSchema = z.union([
+  z.array(accountDocumentSchema),
+  z.object({ data: z.array(accountDocumentSchema) }).transform((raw) => raw.data),
+]);
+
+// Eventos de situação cadastral da conta (docs.asaas.com/docs/webhook-para-verificar-situacao-da-conta).
+export const ACCOUNT_STATUS_EVENTS: readonly string[] = [
+  "ACCOUNT_STATUS_BANK_ACCOUNT_INFO_APPROVED",
+  "ACCOUNT_STATUS_BANK_ACCOUNT_INFO_AWAITING_APPROVAL",
+  "ACCOUNT_STATUS_BANK_ACCOUNT_INFO_PENDING",
+  "ACCOUNT_STATUS_BANK_ACCOUNT_INFO_REJECTED",
+  "ACCOUNT_STATUS_COMMERCIAL_INFO_APPROVED",
+  "ACCOUNT_STATUS_COMMERCIAL_INFO_AWAITING_APPROVAL",
+  "ACCOUNT_STATUS_COMMERCIAL_INFO_PENDING",
+  "ACCOUNT_STATUS_COMMERCIAL_INFO_REJECTED",
+  "ACCOUNT_STATUS_COMMERCIAL_INFO_EXPIRING_SOON",
+  "ACCOUNT_STATUS_COMMERCIAL_INFO_EXPIRED",
+  "ACCOUNT_STATUS_DOCUMENT_APPROVED",
+  "ACCOUNT_STATUS_DOCUMENT_AWAITING_APPROVAL",
+  "ACCOUNT_STATUS_DOCUMENT_PENDING",
+  "ACCOUNT_STATUS_DOCUMENT_REJECTED",
+  "ACCOUNT_STATUS_GENERAL_APPROVAL_APPROVED",
+  "ACCOUNT_STATUS_GENERAL_APPROVAL_AWAITING_APPROVAL",
+  "ACCOUNT_STATUS_GENERAL_APPROVAL_PENDING",
+  "ACCOUNT_STATUS_GENERAL_APPROVAL_REJECTED",
+  "ACCOUNT_STATUS_DISABLE_SCHEDULED",
+  "ACCOUNT_STATUS_DISABLE_SCHEDULE_CANCELLED",
+  "ACCOUNT_STATUS_DISABLED",
+];
 const accountStatusSchema = z.object({ general: z.string().nullish() }).transform((raw) => ({ general: raw.general ?? "PENDING" }));
 const balanceSchema = z.object({ balance: z.number() }).transform((raw) => ({ balanceCents: fromReais(raw.balance) }));
 const transferSchema = z
@@ -221,13 +269,41 @@ const transferSchema = z
 export type AsaasTransfer = z.output<typeof transferSchema>;
 export type PixKeyType = "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP";
 
-// O que o Asaas pede para abrir uma subconta. companyType só vale para CNPJ.
+// Regime tributário, só para CNPJ (docs.asaas.com/docs/creating-baas-subaccounts).
+export type TaxRegime = "MEI" | "NATIONAL_SIMPLE" | "NORMAL_REGIME" | "UNKNOWN";
+
+// Webhook criado junto com a subconta. email recebe os avisos do webhook (falha de entrega), não o lojista.
+export type NewAccountWebhook = {
+  name: string;
+  url: string;
+  email: string;
+  sendType: "SEQUENTIALLY" | "NON_SEQUENTIALLY";
+  interrupted: boolean;
+  enabled: boolean;
+  apiVersion: 3;
+  authToken: string;
+  events: string[];
+};
+
+// Permissões da chave criada com a subconta. Sem permissions, a chave nasce com tudo em READ_WRITE;
+// com a lista, só o que a plataforma usa em nome da subconta (menor privilégio).
+export type AccessTokenConfig = {
+  name: string;
+  permissions: { name: string; scope: "READ" | "READ_WRITE" }[];
+};
+
+// O que o Asaas pede para abrir uma subconta. companyType e taxRegime só valem para CNPJ.
+// loginEmail é o e-mail de login da subconta; sem ele, o Asaas usa o email.
 export type NewAccount = {
   name: string;
   email: string;
+  loginEmail?: string;
   cpfCnpj: string;
   birthDate?: string;
   companyType?: "MEI" | "LIMITED" | "INDIVIDUAL" | "ASSOCIATION";
+  taxRegime?: TaxRegime;
+  webhooks?: NewAccountWebhook[];
+  accessTokenConfig?: AccessTokenConfig;
   mobilePhone: string;
   incomeValueCents: Cents;
   address: string;
@@ -520,6 +596,12 @@ export function createAsaasClient(deps: AsaasDeps) {
 
     getAccountStatus(): Promise<{ general: string }> {
       return request({ method: "GET", path: "/myAccount/status" }, accountStatusSchema);
+    },
+
+    // Documentos pendentes da conta autenticada, com onboardingUrl quando o envio é pelo link externo.
+    // O Asaas pede esperar ao menos 15s depois de criar a subconta antes de consultar.
+    getAccountDocuments(): Promise<AsaasAccountDocument[]> {
+      return request({ method: "GET", path: "/myAccount/documents" }, accountDocumentsSchema);
     },
 
     getBalance(): Promise<{ balanceCents: Cents }> {
