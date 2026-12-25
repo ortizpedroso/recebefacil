@@ -99,11 +99,14 @@ export function WithdrawForm({ balanceCents, feeCents, defaultPixKey }: { balanc
   );
 }
 
+// Débito não entra na vitrine: o checkout só aceita Pix, boleto e cartão (PAY_METHODS em
+// lib/asaas-checkout.ts) e o Asaas não recebe dados de cartão de débito direto pela API — só pela
+// fatura hospedada (docs.asaas.com/docs/payments-via-credit-card). Anunciar preço de método que o
+// comprador não consegue escolher quebraria a transparência; a cotação interna segue em lib/fees.ts.
 const METHODS: { value: PayMethod; label: string }[] = [
   { value: "pix", label: "Pix" },
   { value: "boleto", label: "Boleto" },
   { value: "cartao", label: "Cartão" },
-  { value: "debito", label: "Débito" },
 ];
 
 // Simulador: quanto de cada venda chega na sua conta, com cada taxa numa linha.

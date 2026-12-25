@@ -26,7 +26,7 @@ export const FEE_REASONS = {
   kyc:
     "KYC e análise da conta: enquanto a verificação não aprova, o lojista pode receber conforme a regra do parceiro, mas o saque só libera depois da aprovação.",
   settlement:
-    "Prazo de liberação: Pix fica disponível após a confirmação do meio; boleto e débito após a compensação; cartão segue a agenda por parcela ou a antecipação opcional, sempre sujeito a análise de risco e disputa.",
+    "Prazo de liberação: Pix fica disponível após a confirmação do meio; boleto após a compensação; cartão segue a agenda por parcela ou a antecipação opcional, sempre sujeito a análise de risco e disputa.",
 } as const;
 
 export const PUBLIC_CLAIMS = {

@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { DB } from "./db";
 import { shiftDays } from "./dates";
 import { PRICE_TABLE, quoteFees, type PayMethod } from "./fees";
 import { recordRiskOnReceipt } from "./risk";
-import { financialEntries, organizations } from "./schema";
+import { charges, courtesies, financialEntries, organizations, platformSettings } from "./schema";
 
 // Registro financeiro append-only (fundação de confiança, spec v2).
 // Cada recebimento vira um lançamento imutável: bruto, taxa do processador, taxa da plataforma,
@@ -37,6 +37,60 @@ function ruleFor(method: string, viaProcessor: boolean): string {
   return `Pix: líquido disponível após confirmação do meio, sujeito a KYC/risco/disputa, taxa da tabela ${PRICE_TABLE.version}.`;
 }
 
+// A margem do extrato é a mesma do split: a configurada na plataforma, zerada em cortesia.
+// Cotar pela margem padrão enquanto o split usa a configurada divergia o extrato do repasse.
+async function marginOf(db: DB, organizationId: string, paidOn: string): Promise<{ marginBp: number; marginFixedCents: number }> {
+  const [courtesy] = await db.select({ endsOn: courtesies.endsOn }).from(courtesies).where(eq(courtesies.organizationId, organizationId));
+  if (courtesy && (!courtesy.endsOn || paidOn <= courtesy.endsOn)) return { marginBp: 0, marginFixedCents: 0 };
+  const [settings] = await db
+    .select({ marginBp: platformSettings.marginBp, marginFixedCents: platformSettings.marginFixedCents })
+    .from(platformSettings)
+    .where(eq(platformSettings.id, "default"));
+  return settings ?? { marginBp: PRICE_TABLE.platform.marginBp, marginFixedCents: PRICE_TABLE.platform.marginFixedCents };
+}
+
+type FeeSplit = { processorFeeCents: number; platformFeeCents: number; priceTableVersion: string };
+
+// Cartão parcelado: a cotação (e o split) é da VENDA inteira — taxa fixa uma vez só e antecipação
+// incluída. Lançar cada parcela como venda avulsa repetia as taxas fixas por parcela e deixava a
+// antecipação fora do extrato, prometendo ao lojista mais do que o split manda. Aqui a cotação do
+// total é rateada entre as parcelas proporcionalmente ao bruto de cada uma, com arredondamento
+// acumulado: a soma das parcelas fecha centavo a centavo com o total cotado.
+// Composição: processamento + antecipação financeira são custo do processador; margem +
+// antecipação da plataforma são taxa da plataforma.
+async function installmentFees(
+  db: DB,
+  organizationId: string,
+  input: { chargeId: string; amountCents: number; installments: number | null },
+  margin: { marginBp: number; marginFixedCents: number },
+): Promise<FeeSplit | null> {
+  const count = input.installments ?? 1;
+  if (count <= 1) return null;
+  const [charge] = await db
+    .select()
+    .from(charges)
+    .where(and(eq(charges.id, input.chargeId), eq(charges.organizationId, organizationId)));
+  // Só parcela paga inteira de venda parcelada entra no rateio; pagamento parcial segue a cotação avulsa.
+  if (!charge?.saleId || charge.number == null || input.amountCents !== charge.amountCents) return null;
+  const rows = await db
+    .select()
+    .from(charges)
+    .where(and(eq(charges.organizationId, organizationId), eq(charges.saleId, charge.saleId), ne(charges.status, "cancelada")))
+    .orderBy(asc(charges.number));
+  if (rows.length !== count || rows.some((row, index) => row.number !== index + 1)) return null;
+  const totalGross = rows.reduce((sum, row) => sum + row.amountCents, 0);
+  if (totalGross <= input.amountCents) return null;
+  const quote = quoteFees({ grossCents: totalGross, method: "cartao", installments: count, anticipate: true, ...margin });
+  const before = rows.filter((row) => (row.number ?? 0) < (charge.number ?? 0)).reduce((sum, row) => sum + row.amountCents, 0);
+  const through = before + input.amountCents;
+  const share = (totalFee: number) => Math.round((totalFee * through) / totalGross) - Math.round((totalFee * before) / totalGross);
+  return {
+    processorFeeCents: share(quote.asaasCents + quote.anticipationFinancialCents),
+    platformFeeCents: share(quote.platformCents + quote.anticipationPlatformCents),
+    priceTableVersion: quote.priceTableVersion,
+  };
+}
+
 export async function recordPaymentEntry(
   db: DB,
   organizationId: string,
@@ -54,12 +108,14 @@ export async function recordPaymentEntry(
   const viaProcessor = isProcessorReceipt(input.idempotencyKey);
   const payMethod = METHOD[input.method];
   // A taxa incide sobre o principal; multa/juros de atraso são do lojista e entram inteiros no líquido.
-  const quote = viaProcessor && payMethod
-    ? quoteFees({ grossCents: input.amountCents, method: payMethod, installments: input.installments ?? 1 })
+  const margin = viaProcessor && payMethod ? await marginOf(db, organizationId, input.paidOn) : null;
+  const parceled = margin && payMethod === "cartao" ? await installmentFees(db, organizationId, input, margin) : null;
+  const quote = !parceled && margin && payMethod
+    ? quoteFees({ grossCents: input.amountCents, method: payMethod, installments: input.installments ?? 1, ...margin })
     : null;
   const grossCents = input.amountCents + input.lateFeeCents;
-  const processorFeeCents = quote?.asaasCents ?? 0;
-  const platformFeeCents = quote?.platformCents ?? 0;
+  const processorFeeCents = parceled?.processorFeeCents ?? quote?.asaasCents ?? 0;
+  const platformFeeCents = parceled?.platformFeeCents ?? quote?.platformCents ?? 0;
   const [inserted] = await db
     .insert(financialEntries)
     .values({
@@ -75,7 +131,7 @@ export async function recordPaymentEntry(
       netCents: grossCents - processorFeeCents - platformFeeCents,
       occurredOn: input.paidOn,
       availableOn: availableOnFor(input.method, input.paidOn, viaProcessor),
-      priceTableVersion: quote?.priceTableVersion ?? "",
+      priceTableVersion: parceled?.priceTableVersion ?? quote?.priceTableVersion ?? "",
       reason: viaProcessor ? "Recebimento confirmado pelo processador." : "Recebimento registrado pelo lojista.",
       rule: ruleFor(input.method, viaProcessor),
       reversesEntryId: null,

@@ -67,15 +67,29 @@ const splitSchema = z.object({
   percentualValue: z.number().nullish(),
 });
 
-// Cartão parcelado: cada parcela do Asaas carrega o split do total, então a parcela leva a sua fração.
-function splitTotal(shares: z.infer<typeof splitSchema>[], netValue: number, installments: number): Cents {
-  const reais = shares.reduce((sum, share) => {
-    if (share.totalValue != null) return sum + share.totalValue;
-    if (share.fixedValue != null) return sum + share.fixedValue;
-    if (share.totalFixedValue != null) return sum + share.totalFixedValue / Math.max(installments, 1);
-    return sum + (netValue * (share.percentualValue ?? 0)) / 100;
+// Semântica oficial do Asaas (docs.asaas.com/docs/split-em-parcelamentos): totalFixedValue é o
+// valor TOTAL do parcelamento, que o Asaas distribui entre as parcelas (diferença de arredondamento
+// na última); fixedValue é por parcela; percentualValue incide sobre o netValue de cada parcela.
+// Cada parcela é uma cobrança própria (docs.asaas.com/docs/criar-uma-cobranca-parcelada), então a
+// leitura precisa distinguir: se o totalFixedValue cabe no líquido DESTA cobrança, ele é o repasse
+// desta cobrança (não dividir — dividir creditava só 1/N ao lojista e inflava a receita da
+// plataforma); se não cabe, esta cobrança é uma parcela e o repasse dela é a sua fração do total,
+// com a sobra de centavos na última parcela, como o Asaas distribui.
+function splitTotal(shares: z.infer<typeof splitSchema>[], netValue: number, installments: number, installmentNumber: number | null): Cents {
+  const count = Math.max(installments, 1);
+  const centsTotal = shares.reduce((sum, share) => {
+    if (share.totalValue != null) return sum + fromReais(share.totalValue);
+    if (share.fixedValue != null) return sum + fromReais(share.fixedValue);
+    if (share.totalFixedValue != null) {
+      const total = fromReais(share.totalFixedValue);
+      if (count === 1 || total <= fromReais(netValue)) return sum + total;
+      const base = Math.floor(total / count);
+      const isLast = (installmentNumber ?? 1) >= count;
+      return sum + (isLast ? total - base * (count - 1) : base);
+    }
+    return sum + Math.round((fromReais(netValue) * (share.percentualValue ?? 0)) / 100);
   }, 0);
-  return fromReais(Number(reais.toFixed(2)));
+  return cents(centsTotal);
 }
 
 const paymentSchema = z
@@ -93,6 +107,7 @@ const paymentSchema = z
     bankSlipUrl: text,
     deleted: z.boolean().nullish(),
     installmentCount: z.number().nullish(),
+    installmentNumber: z.number().nullish().catch(null),
     installmentValue: z.number().nullish(),
     // Campos novos nunca derrubam a leitura do pagamento: formato inesperado vira null.
     netValue: z.number().nullish().catch(null),
@@ -104,6 +119,7 @@ const paymentSchema = z
     valueCents: fromReais(raw.value),
     // Cartão parcelado: uma cobrança só no Asaas, com o total em valueCents e o número de parcelas aqui. installmentValue vem em centavos.
     installmentCount: raw.installmentCount ?? null,
+    installmentNumber: raw.installmentNumber ?? null,
     installmentValue: raw.installmentValue == null ? null : fromReais(raw.installmentValue),
     billingType: raw.billingType,
     status: raw.status,
@@ -115,7 +131,7 @@ const paymentSchema = z
     deleted: raw.deleted ?? false,
     // Líquido depois da taxa do Asaas, e quanto o split mandou para outras carteiras. Só o livro da plataforma lê.
     netCents: raw.netValue == null ? null : fromReais(raw.netValue),
-    splitCents: raw.split ? splitTotal(raw.split, raw.netValue ?? 0, raw.installmentCount ?? 1) : null,
+    splitCents: raw.split ? splitTotal(raw.split, raw.netValue ?? 0, raw.installmentCount ?? 1, raw.installmentNumber ?? null) : null,
   }));
 
 export type AsaasPayment = z.output<typeof paymentSchema>;
