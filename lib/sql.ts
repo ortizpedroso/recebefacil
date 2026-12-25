@@ -831,4 +831,11 @@ export const MIGRATION_STATEMENTS = [
   // Livro da plataforma passa a aceitar pacote/créditos e mínimo mensal.
   "alter table platform_entries drop constraint if exists platform_entries_kind_check",
   `do $$ begin alter table platform_entries add constraint platform_entries_kind_check check (kind in ('mensalidade', 'margem', 'pacote', 'minimo')); exception when duplicate_object then null; end $$`,
+
+  // Mediação de cancelamento/reembolso: fila do pedido do comprador ao débito do lojista.
+  `create table if not exists refund_requests (id text primary key, organization_id text not null, charge_id text not null, sale_id text, client_id text not null, payment_id text not null default '', buyer_email text not null, reason text not null, description text not null default '', status text not null default 'aguardando_lojista' check (status in ('aguardando_lojista', 'mediacao_com_prova', 'processando_reembolso', 'reembolsado', 'encerrado')), amount_cents integer not null, gross_cents integer not null, processor_fee_cents integer not null default 0, platform_fee_cents integer not null default 0, net_cents integer not null default 0, product_kind text not null default '', digital_consumed boolean not null default false, return_status text not null default 'nao_aplicavel', return_note text not null default '', legal_regret boolean not null default false, requested_at text not null, received_at text not null, merchant_deadline_at text, merchant_action text not null default '', merchant_note text not null default '', merchant_responded_at text, refunded_cents integer not null default 0, merchant_debit_cents integer not null default 0, markup_returned_cents integer not null default 0, processor_cost_cents integer not null default 0, decision_note text not null default '', source_key text not null, decided_at text, created_at text not null, updated_at text not null default '')`,
+  "create unique index if not exists refund_requests_org_source on refund_requests (organization_id, source_key)",
+  "create index if not exists refund_requests_org_status on refund_requests (organization_id, status, merchant_deadline_at)",
+  "create index if not exists refund_requests_charge on refund_requests (charge_id, status)",
+  "create index if not exists refund_requests_buyer on refund_requests (buyer_email, created_at)",
 ];

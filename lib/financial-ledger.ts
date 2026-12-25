@@ -121,6 +121,24 @@ export async function recordReversalEntries(
       ),
     );
   for (const original of originals) {
+    // Trava anti-duplo reembolso+chargeback: se a mediação já reembolsou parte (ou
+    // tudo) deste recebimento, o estorno que chega depois (webhook de chargeback/
+    // refund) só debita o que ainda falta do bruto — nunca devolve duas vezes.
+    // Sem mediação anterior, o comportamento é o de sempre: reverso integral do líquido.
+    const prior = await db
+      .select()
+      .from(financialEntries)
+      .where(
+        and(
+          eq(financialEntries.organizationId, organizationId),
+          eq(financialEntries.kind, "estorno"),
+          eq(financialEntries.paymentId, original.paymentId),
+        ),
+      );
+    const mediated = prior.filter((row) => row.sourceKey.startsWith("mediacao:"));
+    const alreadyRefunded = mediated.reduce((sum, row) => sum - row.grossCents, 0);
+    if (mediated.length > 0 && alreadyRefunded >= original.grossCents) continue;
+    const remainingGross = mediated.length > 0 ? original.grossCents - alreadyRefunded : null;
     await db
       .insert(financialEntries)
       .values({
@@ -130,14 +148,17 @@ export async function recordReversalEntries(
         paymentId: original.paymentId,
         kind: "estorno",
         method: original.method,
-        grossCents: -original.grossCents,
-        processorFeeCents: -original.processorFeeCents,
-        platformFeeCents: -original.platformFeeCents,
-        netCents: -original.netCents,
+        grossCents: remainingGross != null ? -remainingGross : -original.grossCents,
+        processorFeeCents: remainingGross != null ? 0 : -original.processorFeeCents,
+        platformFeeCents: remainingGross != null ? 0 : -original.platformFeeCents,
+        netCents: remainingGross != null ? -remainingGross : -original.netCents,
         occurredOn: reversedOn,
         availableOn: reversedOn,
         priceTableVersion: original.priceTableVersion,
-        reason: "Estorno do recebimento: o valor volta e vira saldo a compensar do lojista.",
+        reason:
+          remainingGross != null
+            ? "Estorno do restante após reembolso da mediação: só o que ainda não voltou ao comprador, sem devolver duas vezes. Markup e custo do processador desta parte ficam com o lojista."
+            : "Estorno do recebimento: o valor volta e vira saldo a compensar do lojista.",
         rule: "Correção é lançamento reverso; o lançamento original fica como estava.",
         reversesEntryId: original.id,
         sourceKey: `estorno:${original.paymentId}`,

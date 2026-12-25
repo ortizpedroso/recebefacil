@@ -127,3 +127,39 @@ export function decideRefundMediation(input: RefundMediationInput): RefundMediat
     reason: "Garantia, defeito ou política do lojista: prazo de até 72 horas úteis para o lojista agir.",
   };
 }
+
+export type RefundMoneySplit = {
+  refundCents: number;
+  // Markup devolvido pela plataforma: só no arrependimento legal, proporcional ao reembolso.
+  markupReturnedCents: number;
+  // Custo do processador proporcional: fica com o lojista, o processador não devolve.
+  processorCostCents: number;
+  // Débito do lojista = reembolso - markup devolvido. No total legal: líquido + custo
+  // do processador. Fora do arrependimento legal o markup fica e o débito é o reembolso inteiro.
+  merchantDebitCents: number;
+};
+
+// Conta do reembolso (total ou parcial) a partir do snapshot da venda.
+// Proporcional com teto no que ainda não foi devolvido: dois parciais nunca
+// devolvem markup acima do markup da venda.
+export function refundMoneySplit(input: {
+  grossCents: number;
+  processorFeeCents: number;
+  platformFeeCents: number;
+  refundCents: number;
+  returnMarkup: boolean;
+  alreadyRefundedCents?: number;
+  alreadyMarkupReturnedCents?: number;
+}): RefundMoneySplit {
+  const gross = Math.max(0, input.grossCents);
+  const refundCents = Math.max(0, Math.min(input.refundCents, gross - Math.max(0, input.alreadyRefundedCents ?? 0)));
+  const share = (fee: number) => (gross > 0 ? Math.round((fee * refundCents) / gross) : 0);
+  const markupCap = Math.max(0, input.platformFeeCents - Math.max(0, input.alreadyMarkupReturnedCents ?? 0));
+  const markupReturnedCents = input.returnMarkup ? Math.min(share(input.platformFeeCents), markupCap, refundCents) : 0;
+  return {
+    refundCents,
+    markupReturnedCents,
+    processorCostCents: Math.min(share(input.processorFeeCents), refundCents),
+    merchantDebitCents: refundCents - markupReturnedCents,
+  };
+}

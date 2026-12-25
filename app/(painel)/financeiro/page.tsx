@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { FeeSimulator } from "@/components/withdraw";
-import { Card, Empty, Table, Title, buttonClass, money, secondaryButtonClass } from "@/components/ui";
+import { Card, Empty, Table, Title, buttonClass, inputClass, money, secondaryButtonClass, smallButtonClass, smallPrimaryClass } from "@/components/ui";
+import { registerReturnAction, respondRefundAction } from "@/app/actions";
+import { listRefundRequests, REFUND_REASON_LABEL, REFUND_STATUS_LABEL } from "@/lib/refund-queue";
+import type { RefundReason } from "@/lib/refund-mediation";
 import { formatDateBR, todayIn } from "@/lib/dates";
 import { PRICE_TABLE } from "@/lib/fees";
 import { listFinancialEntries } from "@/lib/financial-ledger";
@@ -21,8 +24,9 @@ export default async function FinanceiroPage() {
   const { db, org } = session;
   const today = todayIn(org.timezone);
   const risk = await assessRisk(db, org, today);
-  const [entries, settings, courtesy] = await Promise.all([
+  const [entries, refundRequests, settings, courtesy] = await Promise.all([
     listFinancialEntries(db, org.id, 500),
+    listRefundRequests(db, org.id),
     loadPlatformSettings(db),
     activeCourtesy(db, org.id, today).then(Boolean),
   ]);
@@ -141,6 +145,61 @@ export default async function FinanceiroPage() {
         )}
       </Card>
 
+
+
+      <Card className="space-y-3">
+        <div>
+          <h2 className="font-bold text-slate-900">Cancelamentos e mediação</h2>
+          <p className="text-sm text-slate-500">
+            Pedido do comprador com relógio claro: arrependimento legal em 7 dias você tem 24 horas para agir — sem resposta, a plataforma reembolsa integral e debita sua conta (markup devolvido, custo do processador seu). Garantia, defeito ou política da loja: 72 horas úteis; sem acordo vira mediação com prova, sem reembolso automático. Débito sem saldo vira saldo negativo, bloqueia saque e compensa nas próximas vendas.
+          </p>
+        </div>
+        {refundRequests.length === 0 ? (
+          <Empty>Nenhum pedido de cancelamento.</Empty>
+        ) : (
+          <div className="space-y-3">
+            {refundRequests.map((row) => (
+              <article key={row.id} className="space-y-2 rounded-lg border border-slate-100 bg-slate-50 p-3">
+                <p className="text-sm text-slate-700">
+                  <strong>{REFUND_REASON_LABEL[row.reason as RefundReason] ?? row.reason}</strong> · {money(row.amountCents)} · {REFUND_STATUS_LABEL[row.status]}
+                  {row.merchantDeadlineAt && row.status === "aguardando_lojista" ? <> · responda até {new Date(row.merchantDeadlineAt).toLocaleString("pt-BR")}</> : null}
+                </p>
+                <p className="text-sm text-slate-600">{row.buyerEmail}{row.description ? ` — ${row.description}` : ""}</p>
+                {row.digitalConsumed ? <p className="text-sm text-amber-800">Produto digital consta como consumido (prova na mediação; não trava arrependimento legal).</p> : null}
+                {row.decisionNote ? <p className="text-sm text-slate-600">{row.decisionNote}</p> : null}
+                {row.status === "reembolsado" ? (
+                  <p className="text-sm tabular-nums text-slate-700">
+                    Reembolsado {money(row.refundedCents)} ao comprador · débito seu {money(row.merchantDebitCents)} · markup devolvido {money(row.markupReturnedCents)} · custo do processador {money(row.processorCostCents)}
+                  </p>
+                ) : null}
+                {row.productKind === "fisico" ? (
+                  <p className="text-sm text-slate-600">
+                    Devolução física: {row.returnStatus === "devolvido" ? "devolvido" : row.returnStatus === "nao_devolvido" ? "não devolvido (registrado)" : "aguardando devolução"}
+                    {row.returnNote ? ` — ${row.returnNote}` : ""}
+                  </p>
+                ) : null}
+                {row.status === "aguardando_lojista" || row.status === "mediacao_com_prova" ? (
+                  <form action={async (formData: FormData) => { "use server"; await respondRefundAction(formData); }} className="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="requestId" value={row.id} />
+                    <label className="text-sm text-slate-600">Valor parcial (opcional)<input name="amount" inputMode="decimal" placeholder="total" className={inputClass} /></label>
+                    <label className="min-w-52 flex-1 text-sm text-slate-600">Sua resposta/defesa<input name="note" className={inputClass} /></label>
+                    <button type="submit" name="action" value="aprovou" className={smallPrimaryClass}>Aprovar reembolso</button>
+                    <button type="submit" name="action" value="recusou" className={smallButtonClass}>Discordar com defesa</button>
+                  </form>
+                ) : null}
+                {row.productKind === "fisico" && row.returnStatus === "aguardando_devolucao" ? (
+                  <form action={async (formData: FormData) => { "use server"; await registerReturnAction(formData); }} className="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="requestId" value={row.id} />
+                    <label className="min-w-52 flex-1 text-sm text-slate-600">Registro da devolução<input name="note" className={inputClass} /></label>
+                    <button type="submit" name="returned" value="sim" className={smallButtonClass}>Produto devolvido</button>
+                    <button type="submit" name="returned" value="nao" className={smallButtonClass}>Não devolvido</button>
+                  </form>
+                ) : null}
+              </article>
+            ))}
+          </div>
+        )}
+      </Card>
 
       <Card className="space-y-3">
         <div>

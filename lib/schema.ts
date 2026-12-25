@@ -1016,3 +1016,58 @@ export const platformCharges = pgTable("platform_charges", {
   index("platform_charges_org_status").on(t.organizationId, t.status, t.createdAt),
   index("platform_charges_asaas_payment").on(t.asaasPaymentId),
 ]);
+
+// Mediação de cancelamento/reembolso ponta a ponta: fila fechada do pedido do
+// comprador até o débito do lojista. Snapshot dos valores da venda no pedido
+// (bruto, processador, markup, líquido) para a conta do reembolso não depender
+// de tabela de preço futura. sourceKey idempotente por pedido aberto.
+export type RefundRequestStatus =
+  | "aguardando_lojista"
+  | "mediacao_com_prova"
+  | "processando_reembolso"
+  | "reembolsado"
+  | "encerrado";
+export type RefundReturnStatus = "nao_aplicavel" | "aguardando_devolucao" | "devolvido" | "nao_devolvido";
+export const refundRequests = pgTable("refund_requests", {
+  id: text("id").primaryKey(),
+  organizationId: text("organization_id").notNull(),
+  chargeId: text("charge_id").notNull(),
+  saleId: text("sale_id"),
+  clientId: text("client_id").notNull(),
+  paymentId: text("payment_id").notNull().default(""),
+  buyerEmail: text("buyer_email").notNull(),
+  reason: text("reason").notNull(),
+  description: text("description").notNull().default(""),
+  status: text("status").$type<RefundRequestStatus>().notNull().default("aguardando_lojista"),
+  // Valor pedido pelo comprador (parcial é permitido); o executado pode ser menor.
+  amountCents: integer("amount_cents").notNull(),
+  grossCents: integer("gross_cents").notNull(),
+  processorFeeCents: integer("processor_fee_cents").notNull().default(0),
+  platformFeeCents: integer("platform_fee_cents").notNull().default(0),
+  netCents: integer("net_cents").notNull().default(0),
+  productKind: text("product_kind").notNull().default(""),
+  digitalConsumed: boolean("digital_consumed").notNull().default(false),
+  returnStatus: text("return_status").$type<RefundReturnStatus>().notNull().default("nao_aplicavel"),
+  returnNote: text("return_note").notNull().default(""),
+  legalRegret: boolean("legal_regret").notNull().default(false),
+  requestedAt: text("requested_at").notNull(),
+  receivedAt: text("received_at").notNull(),
+  merchantDeadlineAt: text("merchant_deadline_at"),
+  merchantAction: text("merchant_action").notNull().default(""),
+  merchantNote: text("merchant_note").notNull().default(""),
+  merchantRespondedAt: text("merchant_responded_at"),
+  refundedCents: integer("refunded_cents").notNull().default(0),
+  merchantDebitCents: integer("merchant_debit_cents").notNull().default(0),
+  markupReturnedCents: integer("markup_returned_cents").notNull().default(0),
+  processorCostCents: integer("processor_cost_cents").notNull().default(0),
+  decisionNote: text("decision_note").notNull().default(""),
+  sourceKey: text("source_key").notNull(),
+  decidedAt: text("decided_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull().default(""),
+}, (t) => [
+  uniqueIndex("refund_requests_org_source").on(t.organizationId, t.sourceKey),
+  index("refund_requests_org_status").on(t.organizationId, t.status, t.merchantDeadlineAt),
+  index("refund_requests_charge").on(t.chargeId, t.status),
+  index("refund_requests_buyer").on(t.buyerEmail, t.createdAt),
+]);

@@ -8,6 +8,7 @@ import { processCartRecovery } from "@/lib/cart-recovery";
 import { maintainWhatsAppCredits } from "@/lib/whatsapp-credits";
 import { closeMonthlyMinimums } from "@/lib/platform-billing";
 import { sendQuoteMails } from "@/lib/quote-notify";
+import { processDueRefundRequests } from "@/lib/refund-queue";
 import { cronSecret } from "@/lib/secret";
 import { discountedSubscriptionOrgs, settlePlanPrice } from "@/lib/subscription";
 
@@ -48,6 +49,10 @@ export async function POST(request: Request) {
   try { monthlyMinimum = await closeMonthlyMinimums(db); } catch (error) { logWarning("plataforma.minimo", error); }
   let whatsappCredits = { expired: 0, warnings: 0 };
   try { whatsappCredits = await maintainWhatsAppCredits(db); } catch (error) { logWarning("whatsapp.creditos", error); }
+  // Mediação de cancelamento: prazo do lojista vencido sem resposta.
+  // Arrependimento legal reembolsa e debita; garantia vira mediação com prova.
+  let refundMediation = { refunded: 0, mediation: 0, blocked: 0, failed: 0 };
+  try { refundMediation = await processDueRefundRequests(db); } catch (error) { logWarning("mediacao.prazos", error); }
   // Observabilidade: fila de mortos, pendente parado e erro repetido viram
   // alerta para humano (log estruturado + webhook opcional), nunca silêncio.
   let health = null;
@@ -57,5 +62,5 @@ export async function POST(request: Request) {
   } catch (error) {
     logWarning("observabilidade", error);
   }
-  return Response.json({ ...report, repriced, quoteMails, paymentEmails, cartRecovery, monthlyMinimum, whatsappCredits, health });
+  return Response.json({ ...report, repriced, quoteMails, paymentEmails, cartRecovery, monthlyMinimum, whatsappCredits, refundMediation, health });
 }
