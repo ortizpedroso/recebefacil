@@ -3,7 +3,7 @@
 import { MoreHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { productLinkAction, saveCatalogAction, toggleCatalogAction } from "@/app/actions";
+import { deleteCatalogAction, productLinkAction, saveCatalogAction, toggleCatalogAction } from "@/app/actions";
 import { CATEGORIES, categoryById, categoryIdOf, kindLabel, tracksStock, type CatalogKind, type CategoryId } from "@/lib/labels";
 import { quoteFees } from "@/lib/fees";
 import { maskMoney } from "@/lib/masks";
@@ -63,6 +63,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
   const kind = categoryById(categoria).kind;
   const category = categoryById(categoria).category;
   const [price, setPrice] = useState(product?.price ?? "");
+  const [name, setName] = useState(product?.name ?? "");
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -94,6 +95,8 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
         router.refresh();
       }}
     >
+      <ol className="flex gap-2 text-xs font-semibold text-slate-500"><li className="rounded-full bg-[#F4FBF7] px-2.5 py-1 text-[#0A5C44]">1 · Produto</li><li className="rounded-full bg-slate-100 px-2.5 py-1">2 · Preço</li><li className="rounded-full bg-slate-100 px-2.5 py-1">3 · Publicar e gerar link</li></ol>
+      <p className="text-sm text-slate-500">Só nome e preço são obrigatórios. O resto pode ajustar depois de publicar.</p>
       <div className="flex items-center gap-3">
         <span className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-200">
           {preview ? (
@@ -122,7 +125,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome">
-          <input name="name" className={inputClass} placeholder="Ex.: Corte feminino" defaultValue={product?.name} required autoComplete="off" />
+          <input name="name" className={inputClass} placeholder="Ex.: Corte feminino" value={name} onChange={(event) => setName(event.target.value)} required autoComplete="off" />
         </Field>
         <Field label="Preço" hint="venda mínima de R$ 19,90">
           <input name="price" className={inputClass} inputMode="numeric" placeholder="0,00" value={price} onChange={(event) => setPrice(maskMoney(event.target.value))} required />
@@ -242,7 +245,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
       </details>
       <div className="rounded-xl border border-[#E2E8F0] bg-slate-50 p-3 text-sm">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Pré-visualização do checkout</p>
-        <p className="mt-1 font-bold text-slate-900">{product?.name || "Seu produto"}</p>
+        <p className="mt-1 font-bold text-slate-900">{name || "Seu produto"}</p>
         <p className="tabular-nums text-slate-600">{priceCents > 0 ? reais(priceCents) : "Preço a definir"} · Pix, boleto e cartão</p>
       </div>
       <FormError message={error} />
@@ -251,7 +254,7 @@ export function ProductForm({ product, bumpOptions = [], onDone }: { product?: P
           Cancelar
         </button>
         <button type="submit" className={buttonClass} disabled={pending}>
-          {pending ? "Salvando..." : "Salvar"}
+          {pending ? "Salvando..." : product ? "Salvar alterações" : "Publicar e gerar link"}
         </button>
       </div>
     </form>
@@ -275,6 +278,7 @@ export function NewProductButton({ first = false, bumpOptions = [] }: { first?: 
 export function ProductMenu({ product, active, bumpOptions = [] }: { product: ProductData; active: boolean; bumpOptions?: BumpOption[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   return (
     <>
       <Menu label={`Mais opções de ${product.name}`} className="rounded-lg bg-white/90 p-1.5 text-slate-600 shadow-sm hover:bg-white" trigger={<MoreHorizontal className="h-4 w-4" />}>
@@ -306,7 +310,17 @@ export function ProductMenu({ product, active, bumpOptions = [] }: { product: Pr
         >
           {active ? "Pausar" : "Reativar"}
         </MenuItem>
+        <MenuItem danger onSelect={() => setDeleting(true)}>Excluir</MenuItem>
       </Menu>
+      <Modal open={deleting} onOpenChange={setDeleting} title="Excluir produto?">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">Excluir <strong>{product.name}</strong>? Se ele já tiver vendas, será arquivado e pausado para preservar o histórico. Sem vendas, será apagado.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={secondaryButtonClass} onClick={() => setDeleting(false)}>Cancelar</button>
+            <button type="button" className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white" onClick={async () => { const result = await deleteCatalogAction(product.id); setDeleting(false); if (!result.ok) { toast(result.error); return; } toast(result.outcome === "archived" ? "Produto arquivado: histórico de vendas preservado." : "Produto excluído."); router.refresh(); }}>Excluir</button>
+          </div>
+        </div>
+      </Modal>
       <Modal open={editing} onOpenChange={setEditing} title="Editar produto ou serviço" wide>
         {editing ? <ProductForm product={product} bumpOptions={bumpOptions} onDone={() => setEditing(false)} /> : null}
       </Modal>

@@ -36,6 +36,7 @@ import type { z } from "zod";
 import type { DB } from "../lib/db";
 import { campaignRecipients, campaigns, catalogBumps, catalogCoupons, catalogItems, catalogOffers, memberContents, clients, fiscalDocuments, organizations, supportTickets, type ReminderStage } from "../lib/schema";
 import { validPixelId, validWebhookUrl } from "../lib/catalog-fatia2";
+import { deleteCatalogItem } from "../lib/catalog-delete";
 import { saveWhatsAppSettings } from "../lib/whatsapp-credits";
 import { buyAutomationPlan, buyWhatsAppCredits } from "../lib/platform-billing";
 import { saleMinimumError } from "../lib/fees";
@@ -206,6 +207,18 @@ export async function toggleCatalogAction(id: string, active: boolean) {
     await db.update(catalogItems).set({ active }).where(and(eq(catalogItems.organizationId, org.id), eq(catalogItems.id, id)));
     revalidatePath("/produtos");
     return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function deleteCatalogAction(id: string) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    const result = await deleteCatalogItem(db, org.id, id);
+    if (result.outcome === "missing") return { ok: false as const, error: "Produto não encontrado." };
+    revalidatePath("/produtos");
+    return { ok: true as const, outcome: result.outcome };
   } catch (error) {
     return fail(error);
   }
