@@ -1,21 +1,22 @@
 // Reconciliação numérica do cartão parcelado com antecipação: split (o que o Asaas manda ao lojista),
 // ledger financeiro (o extrato do lojista) e receita da plataforma (o livro do dono) sobre a MESMA venda.
 //
-// ATENÇÃO — este teste documenta uma divergência real, não um fechamento:
-// na venda de R$ 300,00 em 3x abaixo, o split manda R$ 271,06 ao lojista, mas o ledger soma líquido de
-// R$ 280,56 (R$ 9,50 a mais) e a receita da plataforma anota R$ 198,69 para a plataforma quando o
-// esperado é R$ 17,98. As causas estão reconciliadas centavo a centavo nas asserções:
-//  1. o ledger lança cada parcela sem a antecipação (R$ 12,48 fora do extrato) e repete as taxas
-//     fixas por parcela (2 × (R$ 0,49 + R$ 1,00) = R$ 2,98 a mais de taxa): 12,48 − 2,98 = 9,50;
-//  2. a leitura do split divide o totalFixedValue pelo número de parcelas (lib/asaas.ts, splitTotal),
-//     então a receita credita só 1/3 do repasse ao lojista e o resto cai como receita da plataforma.
-// Quando isso for corrigido, as asserções marcadas como divergência devem virar igualdade direta
-// (ledger líquido == split; receita da plataforma == margem + antecipação).
+// Antes da correção, na venda de R$ 300,00 em 3x abaixo, o split mandava R$ 271,06 ao lojista, mas o
+// ledger somava líquido de R$ 280,56 (R$ 9,50 a mais: antecipação de R$ 12,48 fora do extrato, menos
+// R$ 2,98 de taxas fixas repetidas por parcela) e a receita anotava R$ 198,69 para a plataforma contra
+// R$ 17,98 esperado (a leitura dividia o totalFixedValue pelas parcelas e creditava só 1/3 do repasse).
+// Agora as três leituras fecham centavo a centavo, e este teste afirma a igualdade direta.
+//
+// Semântica oficial (docs.asaas.com/docs/split-em-parcelamentos e /docs/criar-uma-cobranca-parcelada):
+// totalFixedValue é o total do parcelamento que o Asaas distribui entre as parcelas, e cada parcela é
+// uma cobrança própria. A leitura do split (lib/asaas.ts) distingue cobrança do total de cobrança de
+// uma parcela pelo líquido; o formato exato da resposta por parcela ainda pede confirmação no sandbox.
 process.env.RECEBEFACIL_SECRET = "p".repeat(40);
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { eq } from "drizzle-orm";
+import { createAsaasClient } from "./asaas";
 import { splitFor, startCheckout } from "./asaas-checkout";
 import { handleAsaasWebhook } from "./asaas-webhook";
 import type { DB } from "./db";
@@ -72,7 +73,7 @@ test("split parcelado é exatamente o líquido da cotação com antecipação, e
   }
 });
 
-test("R$ 300,00 em 3x: split × ledger × receita da plataforma, com a divergência reconciliada ao centavo", async () => {
+test("R$ 300,00 em 3x: split × ledger × receita da plataforma fecham centavo a centavo", async () => {
   const { db, token } = await database();
   const { org, client } = await integratedCharge(db, "org-reconciliacao-3x", { dueOn: TODAY });
   const productId = await insertCatalog(db, org, { kind: "produto", name: "Kit Skincare Completo", description: "Rotina completa", category: "cosméticos", sku: "", priceCents: cents(30_000), stockQuantity: 5 });
@@ -130,13 +131,13 @@ test("R$ 300,00 em 3x: split × ledger × receita da plataforma, com a divergên
   const sum = (pick: (entry: (typeof entries)[number]) => number) => entries.reduce((total, entry) => total + pick(entry), 0);
   const ledger = { gross: sum((e) => e.grossCents), processor: sum((e) => e.processorFeeCents), platform: sum((e) => e.platformFeeCents), net: sum((e) => e.netCents) };
   assert.equal(ledger.gross, 30_000, "o bruto do ledger é o bruto da venda");
-  // …mas as taxas não são as da venda: sem antecipação e com taxa fixa repetida por parcela.
-  assert.deepEqual(ledger, { gross: 30_000, processor: 1_194, platform: 750, net: 28_056 });
-  assert.equal(ledger.processor - quote.asaasCents, 2 * 49, "processamento: R$ 0,49 fixo cobrado 3× em vez de 1×");
-  assert.equal(ledger.platform - quote.platformCents, 2 * 100, "margem: R$ 1,00 fixo cobrado 3× em vez de 1×");
-  // DIVERGÊNCIA 1: o extrato promete R$ 9,50 a mais do que o split manda ao lojista.
-  assert.equal(ledger.net - splitCents, 950);
-  assert.equal(ledger.net - splitCents, quote.anticipationCents - 2 * (49 + 100), "antecipação fora do ledger, menos as taxas fixas repetidas");
+  // As taxas são as da venda inteira, rateadas: processamento + antecipação financeira no
+  // processador (1.096 + 964), margem + antecipação da plataforma na plataforma (550 + 284).
+  // Taxa fixa uma vez só, antecipação dentro do extrato.
+  assert.deepEqual(ledger, { gross: 30_000, processor: 2_060, platform: 834, net: 27_106 });
+  assert.equal(ledger.processor, quote.asaasCents + quote.anticipationFinancialCents);
+  assert.equal(ledger.platform, quote.platformCents + quote.anticipationPlatformCents);
+  assert.equal(ledger.net, splitCents, "o extrato promete exatamente o que o split manda ao lojista");
 
   // 3) Receita da plataforma: uma entrada, com os valores lidos do Asaas.
   const [revenue] = await db.select().from(platformEntries).where(eq(platformEntries.asaasPaymentId, paymentId));
@@ -149,10 +150,46 @@ test("R$ 300,00 em 3x: split × ledger × receita da plataforma, com a divergên
   const expectedPlatform = quote.platformCents + quote.anticipationCents;
   assert.equal(expectedPlatform, 1_798);
   assert.equal(revenue.grossCents - revenue.asaasFeeCents - splitCents, expectedPlatform, "bruto − processamento − split = o que fica na conta da plataforma");
-  // DIVERGÊNCIA 2: só 1/3 do split é creditado ao lojista (totalFixedValue ÷ parcelas na leitura),
-  // então a receita da plataforma fica inflada em exatamente os outros 2/3 do repasse.
-  assert.equal(revenue.merchantCents, 9_035);
-  assert.equal(revenue.platformCents, 19_869);
-  assert.equal(revenue.platformCents - expectedPlatform, splitCents - revenue.merchantCents);
-  assert.equal(revenue.platformCents - expectedPlatform, 18_071);
+  // O repasse lido é o split inteiro (totalFixedValue não se divide na leitura), e a receita da
+  // plataforma é margem + antecipação: no ledger, a parte financeira da antecipação está no
+  // processador, então receita = taxa da plataforma do extrato + antecipação financeira.
+  assert.equal(revenue.merchantCents, splitCents);
+  assert.equal(revenue.platformCents, expectedPlatform);
+  assert.equal(revenue.platformCents, ledger.platform + quote.anticipationFinancialCents);
+});
+
+test("leitura do split: totalFixedValue não se divide na cobrança do total e vira fração na cobrança da parcela", async () => {
+  // docs.asaas.com/docs/split-em-parcelamentos: totalFixedValue é o total distribuído entre as
+  // parcelas, com a diferença de arredondamento na última. docs.asaas.com/docs/criar-uma-cobranca-parcelada:
+  // cada parcela é uma cobrança própria. A leitura distingue os dois formatos pelo líquido da cobrança.
+  const payment = (fields: Record<string, unknown>) =>
+    createAsaasClient({
+      apiKey: "k",
+      environment: "sandbox",
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            id: "pay_x",
+            value: 300,
+            billingType: "CREDIT_CARD",
+            status: "CONFIRMED",
+            netValue: 289.04,
+            installmentCount: 3,
+            split: [{ walletId: "w", totalFixedValue: 271.06 }],
+            ...fields,
+          }),
+          { status: 200 },
+        )) as typeof fetch,
+    }).getPayment("pay_x");
+
+  const total = await payment({});
+  assert.equal(total.splitCents, 27_106, "cobrança do total: o repasse é o totalFixedValue inteiro");
+
+  const shares: number[] = [];
+  for (const number of [1, 2, 3]) {
+    const installment = await payment({ value: 100, netValue: 96.35, installmentNumber: number });
+    shares.push(installment.splitCents ?? 0);
+  }
+  assert.deepEqual(shares, [9_035, 9_035, 9_036], "cobrança da parcela: fração do total, sobra de centavo na última");
+  assert.equal(shares.reduce((sum, share) => sum + share, 0), 27_106, "as frações somam o total do split");
 });
