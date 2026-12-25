@@ -39,7 +39,7 @@ export const PUBLIC_CLAIMS = {
   descriptor:
     "No cartão, a fatura do comprador pode mostrar ASAAS + nome do estabelecimento cadastrado. Avise seu cliente para ele reconhecer a compra.",
   processor:
-    "O processamento e a liquidação são feitos pelo Asaas, instituição parceira. O RecebeFácil é a plataforma de tecnologia e não guarda saldo como banco.",
+    "Você compra do lojista identificado, com pagamento e entrega acompanhados pela RecebeFácil. O processamento e a liquidação são feitos por instituição parceira regulada, identificada onde a regulação exigir e nos termos do lojista.",
   buyerNote:
     "A nota fiscal desta compra é emitida pelo lojista que vendeu o produto/serviço.",
 } as const;

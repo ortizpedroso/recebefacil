@@ -64,12 +64,18 @@ export type CheckoutDeps = { fetch?: typeof fetch; now?: Date };
 // A conta da plataforma recebe o pagamento, paga a taxa do Asaas e fica com a margem. O lojista recebe em valor fixo
 // o que sobra: o valor pago menos a taxa do Asaas e menos a margem (fixo + percentual no cartão), igual ao simulador.
 // Cartão parcelado: o valor fixo é o total das parcelas (totalFixedValue), e o Asaas o reparte entre elas.
-export function splitFor(walletId: string, input: { grossCents: number; method: PayMethod; installments?: number; marginBp: number; marginFixedCents: number }): SplitShare[] {
+export function splitFor(walletId: string, input: { grossCents: number; method: PayMethod; installments?: number; marginBp: number; marginFixedCents: number; affiliate?: { walletId: string; commissionBp: number } | null }): SplitShare[] {
   // Parcelado: o acréscimo do comprador já cobre a antecipação, então ela sai da parte do lojista (líquido igual ao à vista).
   const anticipate = input.method === "cartao" && (input.installments ?? 1) > 1;
   const net = quoteFees({ grossCents: input.grossCents, method: input.method, installments: input.installments, anticipate, marginBp: input.marginBp, marginFixedCents: input.marginFixedCents }).netCents;
-  const value = Number((net / 100).toFixed(2));
-  return [{ walletId, ...((input.installments ?? 1) > 1 ? { totalFixedValue: value } : { fixedValue: value }) }];
+  const share = (centsValue: number, wallet: string): SplitShare => {
+    const value = Number((centsValue / 100).toFixed(2));
+    return { walletId: wallet, ...((input.installments ?? 1) > 1 ? { totalFixedValue: value } : { fixedValue: value }) };
+  };
+  if (!input.affiliate || input.affiliate.commissionBp <= 0) return [share(net, walletId)];
+  // Comissão sobre o líquido; lojista fica com o resto. Plataforma fica com a margem fora do split.
+  const affiliateCents = Math.floor((net * Math.min(9000, input.affiliate.commissionBp)) / 10000);
+  return [share(net - affiliateCents, walletId), share(affiliateCents, input.affiliate.walletId)];
 }
 
 async function payerDocument(db: DB, client: typeof clients.$inferSelect, given: string | undefined): Promise<string> {
@@ -183,6 +189,12 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
   const margin = (await activeCourtesy(db, org.id, today)) ? { marginBp: 0, marginFixedCents: 0 } : { marginBp: settings.marginBp, marginFixedCents: settings.marginFixedCents };
 
   const [linkSale] = link && charge.saleId ? await db.select().from(sales).where(eq(sales.id, charge.saleId)) : [];
+  let affiliateSplit: { walletId: string; commissionBp: number } | null = null;
+  if (linkSale?.affiliateOrganizationId && linkSale.affiliateCommissionBp > 0) {
+    const [affiliateOrg] = await db.select().from(organizations).where(eq(organizations.id, linkSale.affiliateOrganizationId));
+    if (affiliateOrg?.asaasWalletId && affiliateOrg.marketplaceStatus === "ativo" && affiliateOrg.asaasWalletId.toLowerCase() !== settings.asaasWalletId.toLowerCase())
+      affiliateSplit = { walletId: affiliateOrg.asaasWalletId, commissionBp: linkSale.affiliateCommissionBp };
+  }
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     const [row] = await db.select().from(charges).where(eq(charges.id, charge.id));
@@ -221,7 +233,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
       dueDate: input.method === "pix" ? asaasToday : shiftDays(asaasToday, BOLETO_DAYS),
       description: `${org.tradeName} - ${chargeTitle(row)}`,
       externalReference: row.id,
-      split: splitFor(org.asaasWalletId, { grossCents: shownCents, method: input.method, installments: cardInstallments, ...margin }),
+      split: splitFor(org.asaasWalletId, { grossCents: shownCents, method: input.method, installments: cardInstallments, ...margin, affiliate: affiliateSplit }),
     });
     if (avistaCents !== null) {
       let collapsed = false;

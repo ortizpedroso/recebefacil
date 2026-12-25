@@ -256,3 +256,67 @@ export const PRIVACY: LegalDocument = {
     },
   ],
 };
+
+export const SHOWCASE_TERMS: LegalDocument = {
+  title: "Termos de vitrine, afiliados e anti-pirataria",
+  hint: "Vitrine opt-in, responsabilidade total do lojista, comissão do afiliado e banimento por pirataria, com defesa e recurso.",
+  updatedOn: "25/12/2026",
+  sections: [
+    {
+      title: "1. Vitrine é escolha do lojista, produto a produto",
+      paragraphs: [
+        "Nenhum produto entra na vitrine sozinho. A chave “Mostrar na vitrine e aceitar afiliados” nasce desligada e só o lojista liga, produto a produto. Serviço local, item usado, produto privado ou qualquer oferta que o lojista não queira expor fica só no link direto dele, fora da vitrine e sem afiliados.",
+        "Para entrar, o produto precisa estar ativo e completo (nome, descrição, categoria, preço, garantia e suporte), o lojista precisa estar identificado com CPF/CNPJ e e-mail de suporte, declarar titularidade ou licença e aceitar estes termos. O checklist de entrada é visível no cadastro; não há score secreto barrando a vitrine.",
+      ],
+    },
+    {
+      title: "2. Responsabilidade total do lojista",
+      paragraphs: [
+        "Quem vende é o lojista identificado na vitrine e no checkout. O lojista responde integralmente por produto ou serviço, promessa da página, entrega, estoque, frete de envio e reverso, suporte, garantia, troca, devolução, nota fiscal ao comprador e pelas regras de divulgação que definir para os afiliados aprovados.",
+        "A RecebeFácil é a plataforma de tecnologia e compra acompanhada: checkout, pagamento com parceiro regulado, split, extrato, área de membros, mediação prevista no contrato e moderação da vitrine. Isso não transfere ao RecebeFácil a responsabilidade pelo produto do lojista, sem prejuízo dos direitos que a lei não permite afastar.",
+        "Se a plataforma pagar, reembolsar ou responder por erro do lojista, o valor é débito regressivo dele: debita saldo, compensa vendas futuras, bloqueia saque até quitar e pode gerar cobrança, protesto ou negativação após as notificações legais.",
+      ],
+    },
+    {
+      title: "3. Afiliação, comissão e split",
+      paragraphs: [
+        "O lojista define a comissão, entre 1% e 90% do líquido após taxas de processamento e da plataforma, e escolhe aprovação manual ou automática de afiliados. A base é a mesma no split e no extrato dos três lados: lojista, afiliado e plataforma.",
+        "Só comissiona venda pelo link oficial rastreado do afiliado aprovado, com carteira de recebimento ativa. Compra pelo próprio link, mesmo e-mail ou mesmo documento do afiliado não comissiona; a tentativa fica registrada e a reincidência suspende a afiliação.",
+        "A comissão libera após a janela de arrependimento: 7 dias corridos em digital/serviço e 14 dias em físico sem rastreio integrado. Reembolso, chargeback ou pirataria confirmada debita ou cancela a comissão do item. Mudar a comissão depois não muda venda já feita: a atribuição fica congelada na venda.",
+        "O afiliado responde pela própria divulgação: promessa irreal, página falsa, oferta diferente da do lojista, falsa parceria e tráfego pago sem autorização do lojista são proibidos e podem cancelar comissões, encerrar a afiliação e, em reincidência, banir.",
+      ],
+    },
+    {
+      title: "4. Anti-pirataria: proibição e declaração",
+      paragraphs: [],
+      items: [
+        "É proibido vender, hospedar, divulgar ou linkar conteúdo pirata, réplica, produto falsificado, acesso compartilhado revendido, curso, e-book, vídeo, software, marca ou obra de terceiro sem licença comprovável.",
+        "Ao publicar na vitrine, o lojista declara ser titular ou licenciado válido e guarda prova de autoria ou licença para apresentar em até 48 horas se chamado.",
+        "Comprador que redistribuir conteúdo comprado pode perder o acesso ao produto, sem reembolso do já consumido, conforme a lei e prova do abuso.",
+        "Falsa denúncia de má-fé também é infração: advertência, perda de prioridade e suspensão em reincidência.",
+      ],
+    },
+    {
+      title: "5. Denúncia, remoção cautelar, defesa e recurso",
+      paragraphs: [
+        "Qualquer titular pode denunciar pela página do produto, informando obra original, prova de autoria ou licença e declaração de boa-fé. A denúncia completa gera protocolo na hora e triagem em até 1 dia útil.",
+        "Denúncia fundamentada gera remoção cautelar da vitrine e pausa de novas vendas do item em até 24 horas úteis, sem apagar histórico de vendas. O lojista é avisado e tem 5 dias corridos para apresentar defesa com licença, contrato, nota, autorização ou arquivos-fonte. Silêncio mantém a remoção e avança a sanção.",
+        "A decisão é fundamentada em até 5 dias úteis após a defesa. Improcedente restaura o produto e registra o resultado. Cabe recurso único em 10 dias, julgado por pessoa diferente da primeira decisão. A trilha completa fica no painel: protocolo, datas, decisão, sanção e motivo. Sem banimento por caixa-preta.",
+      ],
+    },
+    {
+      title: "6. Sanções rígidas",
+      paragraphs: [
+        "Pirataria confirmada: produto removido da vitrine e pausado, afiliações do item encerradas, comissões do item canceladas ou debitadas, saldo do item retido para reembolsos e conta do lojista suspensa da vitrine.",
+        "Reincidência ou pirataria dolosa em escala: banimento permanente do titular e de contas vinculadas por documento, conta bancária ou dispositivo, com comunicação às autoridades quando cabível.",
+        "Afiliado que divulga pirataria sabendo, ou após aviso, perde comissão e afiliação; reincidência bane. Comprador de boa-fé recebe reembolso conforme a lei, debitado do lojista infrator. Nada nestes termos limita direito do consumidor.",
+      ],
+    },
+    {
+      title: "7. Pagamento e identificação do parceiro",
+      paragraphs: [
+        "Você compra do lojista identificado, com pagamento e entrega acompanhados pela RecebeFácil. O processamento e a liquidação são feitos por instituição parceira regulada, identificada onde a regulação exigir e nos termos do lojista; na fatura do cartão pode aparecer ASAAS + nome do estabelecimento.",
+      ],
+    },
+  ],
+};

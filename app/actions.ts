@@ -54,6 +54,7 @@ import { eraseLead } from "../lib/lead";
 import { eraseClient } from "../lib/privacy";
 import { loadPlatformSettings } from "../lib/platform-settings";
 import { insertCatalog, insertClient, updateCatalog, updateClient } from "../lib/tenant";
+import { decideAffiliation, decideContentReport, decideReportAppeal, precautionaryRemoval, requestAffiliation, submitReportAppeal, submitReportDefense } from "../lib/marketplace-db";
 import { isBrazilZone } from "../lib/zones";
 
 function fail(error: unknown) {
@@ -155,7 +156,7 @@ export async function saveCatalogAction(formData: FormData) {
     const maxInstallments = rawInstallments === null || rawInstallments === "" ? undefined : Number(rawInstallments);
     const rawAnchor = String(formData.get("anchorPrice") ?? "").trim();
     const rawGuarantee = String(formData.get("guaranteeDays") ?? "").trim();
-    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments, bumpItemId: String(formData.get("bumpItemId") ?? ""), digitalDeliveryUrl: String(formData.get("digitalDeliveryUrl") ?? ""), digitalDeliveryText: String(formData.get("digitalDeliveryText") ?? ""), format: String(formData.get("format") ?? ""), anchorPriceCents: rawAnchor ? priceOf(rawAnchor) : null, guaranteeDays: rawGuarantee === "" ? 7 : Number(rawGuarantee), thankYouText: String(formData.get("thankYouText") ?? ""), thankYouUrl: String(formData.get("thankYouUrl") ?? ""), upsellItemId: String(formData.get("upsellItemId") ?? ""), downsellItemId: String(formData.get("downsellItemId") ?? "") };
+    const input = { ...item, priceCents, stockQuantity: parseStock(item.kind, stock), maxInstallments, bumpItemId: String(formData.get("bumpItemId") ?? ""), digitalDeliveryUrl: String(formData.get("digitalDeliveryUrl") ?? ""), digitalDeliveryText: String(formData.get("digitalDeliveryText") ?? ""), format: String(formData.get("format") ?? ""), anchorPriceCents: rawAnchor ? priceOf(rawAnchor) : null, guaranteeDays: rawGuarantee === "" ? 7 : Number(rawGuarantee), thankYouText: String(formData.get("thankYouText") ?? ""), thankYouUrl: String(formData.get("thankYouUrl") ?? ""), upsellItemId: String(formData.get("upsellItemId") ?? ""), downsellItemId: String(formData.get("downsellItemId") ?? ""), showcaseEnabled: formData.get("showcaseEnabled") === "sim", affiliateCommissionBp: Math.round(Number(String(formData.get("affiliateCommissionPercent") ?? "0").replace(",", ".")) * 100) || 0, affiliateApproval: String(formData.get("affiliateApproval") ?? "manual"), ownershipDeclared: formData.get("ownershipDeclared") === "sim", showcaseTermsAccepted: formData.get("showcaseTermsAccepted") === "sim" };
     const existing = String(formData.get("id") || "");
     let itemId = existing;
     if (existing) await updateCatalog(db, org.id, existing, input);
@@ -1157,4 +1158,55 @@ export async function registerReturnAction(formData: FormData) {
   } catch (error) {
     return fail(error);
   }
+}
+
+// Vitrine/afiliados/anti-pirataria.
+export async function requestAffiliationAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    const link = await requestAffiliation(db, org, String(formData.get("catalogItemId") || ""));
+    revalidatePath("/vitrine-painel");
+    return { ok: true as const, status: link.status, code: link.code };
+  } catch (error) { return fail(error); }
+}
+export async function decideAffiliationAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    await decideAffiliation(db, org.id, String(formData.get("linkId") || ""), formData.get("approve") === "sim", String(formData.get("note") || ""));
+    revalidatePath("/vitrine-painel");
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+export async function reportDefenseAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    await submitReportDefense(db, org.id, String(formData.get("reportId") || ""), String(formData.get("defense") || ""));
+    revalidatePath("/vitrine-painel");
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+export async function reportAppealAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("catalogo.gravar");
+    await submitReportAppeal(db, org.id, String(formData.get("reportId") || ""), String(formData.get("appeal") || ""));
+    revalidatePath("/vitrine-painel");
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
+}
+// Moderação é só do dono da plataforma; ator registrado na trilha.
+export async function moderationAction(formData: FormData) {
+  try {
+    const session = await owner();
+    const actor = session.actorEmail || "dono";
+    const reportId = String(formData.get("reportId") || "");
+    const action = String(formData.get("action") || "");
+    if (action === "remover_cautelar") await precautionaryRemoval(session.db, reportId, actor, String(formData.get("note") || ""));
+    else if (action === "procedente" || action === "improcedente")
+      await decideContentReport(session.db, reportId, actor, { confirmed: action === "procedente", largeScale: formData.get("largeScale") === "sim", decision: String(formData.get("note") || "") });
+    else if (action === "recurso_manter" || action === "recurso_reverter")
+      await decideReportAppeal(session.db, reportId, actor, { uphold: action === "recurso_manter", decision: String(formData.get("note") || "") });
+    else throw new DomainError("Ação de moderação desconhecida.");
+    revalidatePath("/vitrine-painel");
+    return { ok: true as const };
+  } catch (error) { return fail(error); }
 }

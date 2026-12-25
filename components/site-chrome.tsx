@@ -58,6 +58,7 @@ export async function SiteFooter() {
           <p className={footerTitle}>Produto</p>
           {loggedIn ? <a className={footerLink} href="/">Painel</a> : <Link className={footerLink} href="/criar-conta">Criar conta grátis</Link>}
           <a className={footerLink} href={`${home}#planos`}>Planos</a>
+          <Link className={footerLink} href="/vitrine">Vitrine</Link>
           <Link className={footerLink} href="/simulador">Simulador de taxas</Link>
           <Link className={footerLink} href="/transparencia">Transparência</Link>
           {loggedIn ? null : <Link className={footerLink} href="/entrar">Entrar</Link>}

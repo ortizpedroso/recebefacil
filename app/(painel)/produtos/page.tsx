@@ -55,6 +55,11 @@ export default async function ProdutosPage() {
                   guaranteeDays: item.guaranteeDays, upsellItemId: item.upsellItemId, downsellItemId: item.downsellItemId,
                   thankYouText: item.thankYouText,
                   thankYouUrl: item.thankYouUrl,
+                  showcaseEnabled: item.showcaseEnabled,
+                  affiliateCommissionPercent: item.affiliateCommissionBp ? String(item.affiliateCommissionBp / 100).replace(".", ",") : "",
+                  affiliateApproval: item.affiliateApproval,
+                  ownershipDeclared: item.ownershipDeclared,
+                  showcaseTermsAccepted: Boolean(item.showcaseTermsAcceptedAt),
                   bumpOptions,
                 }}
               />

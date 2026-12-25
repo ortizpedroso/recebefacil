@@ -21,7 +21,7 @@ export function PayFrame({ company, logoSrc, greeting, demo, showFees = true, ch
       <footer className="space-y-1 pt-2 text-center text-sm text-slate-600">
         <p>Vendido por {company.legalName || company.name}{company.documentLabel ? ` · ${company.documentLabel}` : ""}</p>
         <p>{contact || company.name}</p>
-        {showFees ? <p className="text-[13px] text-slate-500">Pagamento processado pelo Asaas, instituição parceira. No cartão, a fatura pode mostrar ASAAS + nome do estabelecimento.</p> : null}
+        {showFees ? <p className="text-[13px] text-slate-500">Você compra do lojista identificado acima, com pagamento e entrega acompanhados pela RecebeFácil. Na fatura do cartão pode aparecer ASAAS + nome do estabelecimento.</p> : null}
         <p className="text-[13px] text-slate-500">{SCOPE_POLICY.buyer}</p>
         <p className="text-[13px] text-slate-500">A nota fiscal desta compra é emitida pelo lojista que vendeu o produto/serviço. Suporte da compra: fale com o lojista pelo contato acima.</p>
       </footer>
