@@ -699,9 +699,20 @@ export function createAsaasClient(deps: AsaasDeps) {
       return request({ method: "POST", path: `${paymentPath(id)}/undoReceivedInCash` }, paymentSchema);
     },
 
-    // Reembolso total da cobrança (sandbox valida o fluxo; produção é dinheiro real).
-    refundPayment(id: string, description = ""): Promise<AsaasPayment> {
-      return request({ method: "POST", path: `${paymentPath(id)}/refund`, body: description ? { description: description.slice(0, 500) } : {} }, paymentSchema);
+    // Reembolso da cobrança, total ou parcial com valueCents (sandbox valida o fluxo;
+    // produção é dinheiro real). Sem valor, o Asaas reembolsa o total recebido.
+    refundPayment(id: string, description = "", valueCents?: Cents): Promise<AsaasPayment> {
+      return request(
+        {
+          method: "POST",
+          path: `${paymentPath(id)}/refund`,
+          body: {
+            ...(description ? { description: description.slice(0, 500) } : {}),
+            ...(valueCents != null ? { value: toReais(valueCents) } : {}),
+          },
+        },
+        paymentSchema,
+      );
     },
 
     async deletePayment(id: string): Promise<void> {

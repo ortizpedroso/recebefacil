@@ -47,6 +47,7 @@ import { inviteMember, removeMember, updateMember } from "../lib/team";
 import { openSubaccount } from "../lib/subaccount";
 import { requestWithdrawal } from "../lib/withdrawals";
 import { submitDefense } from "../lib/risk";
+import { registerReturn, respondRefund } from "../lib/refund-queue";
 import { issueFiscalDocument } from "../lib/fiscal";
 import { eraseLead } from "../lib/lead";
 import { eraseClient } from "../lib/privacy";
@@ -1107,6 +1108,39 @@ export async function buyAutomationPlanAction(formData: FormData) {
     });
     revalidatePath("/mensagens");
     return { ok: true as const, period, invoiceUrl: charge.invoiceUrl, status: charge.status };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+// Mediação de cancelamento: lojista aprova (reembolso total ou parcial pelo
+// processador, com débito no ledger) ou discorda com defesa registrada. No
+// arrependimento legal a discordância não trava o comprador.
+export async function respondRefundAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("pagamentos.estornar");
+    const rawAmount = String(formData.get("amount") || "").trim();
+    await respondRefund(db, org.id, String(formData.get("requestId") || ""), {
+      action: formData.get("action") === "aprovou" ? "aprovou" : "recusou",
+      note: String(formData.get("note") || ""),
+      amountCents: rawAmount ? parseReais(rawAmount) : undefined,
+    });
+    refreshMoney();
+    return { ok: true as const };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function registerReturnAction(formData: FormData) {
+  try {
+    const { db, org } = await allow("pagamentos.estornar");
+    await registerReturn(db, org.id, String(formData.get("requestId") || ""), {
+      returned: formData.get("returned") === "sim",
+      note: String(formData.get("note") || ""),
+    });
+    revalidatePath("/financeiro");
+    return { ok: true as const };
   } catch (error) {
     return fail(error);
   }

@@ -7,6 +7,9 @@ import { authenticateBuyer, BUYER_COOKIE, buyerFromToken, consumeBuyerMagicLink,
 import { getDb } from "@/lib/db";
 import { DomainError } from "@/lib/errors";
 import { sendEmail } from "@/lib/mailer";
+import { parseReais } from "@/lib/money";
+import { requestRefund } from "@/lib/refund-queue";
+import type { RefundReason } from "@/lib/refund-mediation";
 
 async function startBuyerSession(buyerId: string) {
   const db = await getDb();
@@ -71,4 +74,31 @@ export async function buyerSignOutAction() {
   await endBuyerSession(await getDb(), jar.get(BUYER_COOKIE)?.value);
   jar.delete(BUYER_COOKIE);
   redirect("/aluno/entrar");
+}
+
+// Comprador logado pede cancelamento/reembolso da própria compra paga.
+// O lojista tem 24h (arrependimento legal) ou 72h úteis (garantia/defeito).
+export async function requestRefundAction(formData: FormData) {
+  const db = await getDb();
+  const buyer = await buyerFromToken(db, (await cookies()).get(BUYER_COOKIE)?.value);
+  if (!buyer) redirect("/aluno/entrar");
+  const reasons: RefundReason[] = ["arrependimento", "garantia", "defeito", "politica-lojista"];
+  const reason = reasons.includes(formData.get("reason") as RefundReason)
+    ? (formData.get("reason") as RefundReason)
+    : "arrependimento";
+  const rawAmount = String(formData.get("amount") || "").trim();
+  try {
+    await requestRefund(db, {
+      organizationId: String(formData.get("organizationId") || ""),
+      chargeId: String(formData.get("chargeId") || ""),
+      buyerEmail: buyer.email,
+      reason,
+      description: String(formData.get("description") || ""),
+      amountCents: rawAmount ? parseReais(rawAmount) : undefined,
+      digitalConsumed: formData.get("digitalConsumed") === "on",
+    });
+  } catch {
+    redirect("/aluno?cancelamento=erro");
+  }
+  redirect("/aluno?cancelamento=ok");
 }
