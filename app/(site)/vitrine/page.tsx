@@ -41,7 +41,7 @@ export default async function VitrinePage({ searchParams }: { searchParams?: Pro
       ) : (
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
           {items.map(({ item, org, photoId }) => (
-            <Link key={item.id} href={`/vitrine/${item.id}`} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm hover:shadow">
+            <Link key={item.id} href={`/vitrine/${item.id}`} className="rf-card overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm hover:shadow">
               <ProductPhoto name={item.name} photoId={photoId} />
               <span className="block space-y-1 p-3">
                 <span className="block truncate font-semibold text-slate-900">{item.name}</span>

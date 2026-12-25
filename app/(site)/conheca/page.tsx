@@ -75,7 +75,7 @@ export default async function ConhecaPage() {
       {offer ? <PromoBanner offer={offer} href={signedIn ? "/assinatura" : "/criar-conta?plano=integrado"} /> : null}
       <section aria-labelledby="hero-title" className="bg-slate-50">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-[1.1fr_1fr] md:py-20">
-          <div>
+          <div className="rf-rise">
             <h1 id="hero-title" className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
               Mande o link no WhatsApp. <span className="block">Receba no Pix.</span>
             </h1>
@@ -90,9 +90,12 @@ export default async function ConhecaPage() {
                 Ver a demonstração
               </a>
             </div>
+            <div aria-label="Fluxo de uma venda" className="mt-6 grid max-w-xl grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+              {["Venda criada","Pix confirmado","Split dividido","Saldo do lojista"].map((step,i)=>(<div key={step} className="rf-flow-step rounded-xl border border-teal-100 bg-white px-3 py-2 shadow-sm"><span className="block text-xs font-bold text-teal-700">{i+1}</span>{step}</div>))}
+            </div>
             <p className="mt-3 text-sm text-slate-500">{TRIAL_DAYS} dias grátis, sem cartão. Depois, a partir de {money(from)} por mês.</p>
           </div>
-          <div className="relative mx-auto w-full max-w-[22rem] md:max-w-none">
+          <div className="relative mx-auto w-full max-w-[22rem] md:max-w-none rf-rise rf-rise-2">
             <Phone src="/landing/cobrar.jpg" alt="Tela Cobrar do RecebeFácil: Carla Mendes, bolo de aniversário de R$ 180,00 e o botão Gerar cobrança" width={780} height={1688} className="w-[78%] md:w-[62%]" />
             <Phone
               src="/landing/pagar.jpg"

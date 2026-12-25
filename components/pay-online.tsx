@@ -101,7 +101,7 @@ export function PayOnline({
             type="button"
             disabled={busy}
             onClick={() => choose(method)}
-            className={method === "pix" ? "flex items-center gap-3 rounded-xl bg-[#00C853] px-4 py-3 text-left text-white hover:bg-[#00a846] disabled:cursor-wait disabled:opacity-60" : "flex items-center gap-3 rounded-xl border-[1.5px] border-[#E2E8F0] px-4 py-3 text-left hover:border-[#0A5C44] hover:bg-[#F4FBF7] disabled:cursor-wait disabled:opacity-60"}
+            className={method === "pix" ? "flex items-center gap-3 rounded-xl rf-pix-pulse bg-[#00C853] px-4 py-3 text-left text-white hover:bg-[#00a846] disabled:cursor-wait disabled:opacity-60" : "flex items-center gap-3 rounded-xl border-[1.5px] border-[#E2E8F0] px-4 py-3 text-left hover:border-[#0A5C44] hover:bg-[#F4FBF7] disabled:cursor-wait disabled:opacity-60"}
           >
             <Icon className={`h-5 w-5 shrink-0 ${method === "pix" ? "text-white" : "text-[#0A5C44]"}`} />
             <span>

@@ -37,3 +37,22 @@ h6 {
     text-align: inherit;
   }
 }
+
+/* Animação leve: só transform/opacity, sem biblioteca. */
+@keyframes rf-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes rf-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes rf-flow { 0% { opacity: 0; transform: translateY(10px) scale(.98); } 12%,82% { opacity: 1; transform: none; } 100% { opacity: .92; transform: none; } }
+@keyframes rf-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(0,200,83,.35); } 70% { box-shadow: 0 0 0 10px rgba(0,200,83,0); } 100% { box-shadow: 0 0 0 0 rgba(0,200,83,0); } }
+@keyframes rf-check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.rf-rise { animation: rf-rise .7s ease both; }
+.rf-rise-1 { animation-delay: .08s; } .rf-rise-2 { animation-delay: .16s; } .rf-rise-3 { animation-delay: .24s; }
+.rf-float { animation: rf-float 5s ease-in-out infinite; }
+.rf-flow-step { animation: rf-flow 4.8s ease-in-out infinite; }
+.rf-flow-step:nth-child(2) { animation-delay: .8s; } .rf-flow-step:nth-child(3) { animation-delay: 1.6s; } .rf-flow-step:nth-child(4) { animation-delay: 2.4s; }
+.rf-pix-pulse { animation: rf-pulse-ring 2.4s ease-out infinite; }
+.rf-card { transition: transform .25s ease, box-shadow .25s ease; animation: rf-rise .6s ease both; }
+.rf-card:hover { transform: translateY(-3px); }
+.rf-check path { stroke-dasharray: 24; animation: rf-check .6s ease .15s both; }
+@media (prefers-reduced-motion: reduce) {
+  .rf-rise,.rf-float,.rf-flow-step,.rf-pix-pulse,.rf-card,.rf-check path { animation: none !important; transition: none !important; }
+}
