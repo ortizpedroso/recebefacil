@@ -9,6 +9,13 @@ import { FormError, Modal } from "./dialog";
 import { toast } from "./toast";
 import { buttonClass, Field, inputClass, secondaryButtonClass } from "./ui";
 
+const TAX_REGIMES = [
+  { value: "UNKNOWN", label: "Não sei" },
+  { value: "MEI", label: "MEI" },
+  { value: "NATIONAL_SIMPLE", label: "Simples Nacional" },
+  { value: "NORMAL_REGIME", label: "Lucro Presumido ou Real" },
+];
+
 const COMPANY_TYPES = [
   { value: "MEI", label: "MEI" },
   { value: "LIMITED", label: "Limitada (Ltda)" },
@@ -87,15 +94,26 @@ export function SubaccountForm({ defaults }: { defaults: { document: string; nam
               <input name="phone" className={inputClass} value={phone} onChange={(event) => setPhone(maskPhone(event.target.value))} required />
             </Field>
             {kind === "pj" ? (
-              <Field label="Tipo de empresa">
-                <select name="companyType" className={inputClass} defaultValue="MEI">
-                  {COMPANY_TYPES.map((type) => (
-                    <option key={type.value} value={type.value}>
-                      {type.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <>
+                <Field label="Tipo de empresa">
+                  <select name="companyType" className={inputClass} defaultValue="MEI">
+                    {COMPANY_TYPES.map((type) => (
+                      <option key={type.value} value={type.value}>
+                        {type.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Regime tributário">
+                  <select name="taxRegime" className={inputClass} defaultValue="UNKNOWN">
+                    {TAX_REGIMES.map((regime) => (
+                      <option key={regime.value} value={regime.value}>
+                        {regime.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </>
             ) : (
               <Field label="Data de nascimento">
                 <input name="birthDate" type="date" className={inputClass} required />

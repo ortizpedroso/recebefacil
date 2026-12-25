@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import type { DeclineReason, FollowupChannel, FollowupStage, LineKind, PaymentKind, QuoteStatus } from "./quote";
 
-export type SubaccountStatus = "" | "pendente" | "em_analise" | "aprovada" | "reprovada";
+export type SubaccountStatus = "" | "pendente" | "em_analise" | "aprovada" | "reprovada" | "encerrada";
 export type WithdrawalStatus = "pendente" | "processando" | "pago" | "falhou" | "cancelado";
 export type SaleSource = "manual" | "link";
 

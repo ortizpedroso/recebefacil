@@ -64,7 +64,7 @@ export function fakeAsaas(options: Options = {}) {
   const customers = new Map<string, string>();
   const notificationsOf = new Map<string, Record<string, unknown>[]>();
   const failures: Failure[] = [];
-  const accounts = new Map<string, { id: string; status: string; balance: number }>();
+  const accounts = new Map<string, { id: string; status: string; balance: number; documents?: Record<string, unknown>[] }>();
   const transfers = new Map<string, { id: string; key: string; value: number; status: string; externalReference: string | null }>();
   let sequence = 0;
   const state = { pixExpiresAt: options.pixExpiresAt ?? "2099-01-01 23:59:59" };
@@ -128,6 +128,7 @@ export function fakeAsaas(options: Options = {}) {
       return json(200, { id: `acc_${prefix}${sequence}`, walletId: wallets[subKey], apiKey: subKey });
     }
     if (method === "GET" && path === "/myAccount/status") return json(200, { general: accounts.get(key)?.status ?? "APPROVED" });
+    if (method === "GET" && path === "/myAccount/documents") return json(200, { object: "list", data: accounts.get(key)?.documents ?? [] });
     if (method === "GET" && path === "/finance/balance") return json(200, { balance: accounts.get(key)?.balance ?? 0 });
     if (method === "POST" && path === "/transfers") {
       sequence += 1;
@@ -282,7 +283,7 @@ export function fakeAsaas(options: Options = {}) {
     state,
     accounts,
     transfers,
-    setAccount(subKey: string, fields: { status?: string; balance?: number }) {
+    setAccount(subKey: string, fields: { status?: string; balance?: number; documents?: Record<string, unknown>[] }) {
       const account = accounts.get(subKey);
       if (!account) throw new Error(`subconta ${subKey} não existe no Asaas de mentira`);
       Object.assign(account, fields);
