@@ -58,8 +58,8 @@ export function ProductCard({ product }: { product: ProductCardData }) {
   };
   return (
     <>
-      <article className={`relative flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm ${product.active ? "" : "opacity-60"}`}>
-        <button type="button" onClick={() => setOpen(true)} className="block text-left" tabIndex={-1} aria-hidden="true">
+      <article className={`relative flex flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-sm ${product.active ? "" : "opacity-60"}`}>
+        <button type="button" onClick={() => setOpen(true)} className="block overflow-hidden rounded-t-xl text-left" tabIndex={-1} aria-hidden="true">
           <ProductPhoto name={product.name} photoId={product.photoId} />
         </button>
         <div className="absolute right-2 top-2">

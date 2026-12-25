@@ -54,7 +54,7 @@ export function Menu({ trigger, label, className = "", align = "right", children
         {trigger}
       </button>
       {open ? (
-        <div role="menu" onKeyDown={onKeyDown} onClick={() => setOpen(false)} className={`absolute z-40 mt-1 min-w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
+        <div role="menu" onKeyDown={onKeyDown} onClick={() => setOpen(false)} className={`absolute z-50 mt-1 min-w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}>
           {children}
         </div>
       ) : null}
