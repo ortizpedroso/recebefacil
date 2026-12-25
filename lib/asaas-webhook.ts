@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { AsaasError, stageOf, type AsaasClient, type AsaasPayment, type AsaasSubscription } from "./asaas";
+import { ACCOUNT_STATUS_EVENTS, AsaasError, stageOf, type AsaasClient, type AsaasPayment, type AsaasSubscription } from "./asaas";
 import { forgetLink, settleFromAsaas, undoFromAsaas } from "./asaas-settle";
 import type { DB } from "./db";
 import { logError, logWarning } from "./log";
@@ -13,6 +13,7 @@ import { sendWelcome } from "./welcome";
 import { settlePlanPrice } from "./subscription";
 import { applyPlatformChargePayment, PLATFORM_CHARGE_PREFIX } from "./platform-billing";
 import { subscriptionRoute } from "./subscription-webhook";
+import { applyAccountStatusEvent } from "./subaccount";
 
 export const MAX_WEBHOOK_BYTES = 512 * 1024;
 
@@ -35,7 +36,7 @@ export const PAYMENT_EVENTS: Record<string, PaymentEffect> = {
 export const SUBSCRIPTION_EVENTS: readonly string[] = ["SUBSCRIPTION_DELETED", "SUBSCRIPTION_INACTIVATED"];
 
 // A tela do dono mostra esta lista: são os eventos que precisam ser ligados no Asaas.
-export const WEBHOOK_EVENTS_TO_ENABLE: string[] = [...Object.keys(PAYMENT_EVENTS), ...SUBSCRIPTION_EVENTS];
+export const WEBHOOK_EVENTS_TO_ENABLE: string[] = [...Object.keys(PAYMENT_EVENTS), ...SUBSCRIPTION_EVENTS, ...ACCOUNT_STATUS_EVENTS];
 
 export type PaymentContext = {
   kind: "payment";
@@ -120,6 +121,11 @@ const bodySchema = z.object({
   event: z.string().min(1).max(100),
   payment: z.object({ id: z.string().min(1), externalReference: z.string().nullish() }).optional(),
   subscription: z.object({ id: z.string().min(1), externalReference: z.string().nullish() }).optional(),
+  // Situação cadastral da subconta (ACCOUNT_STATUS_*): conta dona e situação geral atual.
+  account: z.object({ id: z.string().min(1) }).optional(),
+  accountStatus: z
+    .object({ general: z.string().nullish(), commercialInfo: z.string().nullish(), bankAccountInfo: z.string().nullish(), documentation: z.string().nullish() })
+    .optional(),
 });
 
 const reply = (status: number, body: Record<string, string>) => Response.json(body, { status });
@@ -190,7 +196,8 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
   const effect = PAYMENT_EVENTS[parsed.event];
   const paymentEvent = effect && parsed.payment ? { effect, payment: parsed.payment } : null;
   const subscriptionEvent = SUBSCRIPTION_EVENTS.includes(parsed.event) && parsed.subscription ? { subscription: parsed.subscription } : null;
-  if (!paymentEvent && !subscriptionEvent) return reply(200, { status: "ignorado" });
+  const accountEvent = ACCOUNT_STATUS_EVENTS.includes(parsed.event) && parsed.account ? { accountId: parsed.account.id, general: parsed.accountStatus?.general ?? null } : null;
+  if (!paymentEvent && !subscriptionEvent && !accountEvent) return reply(200, { status: "ignorado" });
 
   const [seen] = await db.select({ id: asaasWebhookEvents.id }).from(asaasWebhookEvents).where(eq(asaasWebhookEvents.id, parsed.id));
   if (seen) return reply(200, { status: "duplicado" });
@@ -222,8 +229,8 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
       }
       reference = remoteSubscription?.externalReference ?? subscriptionEvent.subscription.externalReference;
     }
-    const route = routeFor(reference);
-    if (!route) return reply(200, { status: "ignorado" });
+    const route = accountEvent ? null : routeFor(reference);
+    if (!accountEvent && !route) return reply(200, { status: "ignorado" });
     const outcome = await db.transaction(async (transaction) => {
       const tx = transaction as DB;
       const [inserted] = await tx
@@ -232,10 +239,12 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
         .onConflictDoNothing()
         .returning({ id: asaasWebhookEvents.id });
       if (!inserted) return "duplicado";
-      if (paymentEvent) {
+      if (accountEvent) {
+        await applyAccountStatusEvent(tx, accountEvent.accountId, parsed.event, accountEvent.general);
+      } else if (paymentEvent && route) {
         await route.handle({ kind: "payment", db: tx, effect: paymentEvent.effect, event: parsed.event, paymentId: paymentEvent.payment.id, remote: remotePayment, now });
         if (remotePayment && (paymentEvent.effect === "settle" || paymentEvent.effect === "undo")) await notePlatformEntry(tx, paymentEvent.effect, remotePayment, now);
-      } else if (subscriptionEvent) {
+      } else if (subscriptionEvent && route) {
         await route.handle({ kind: "subscription", db: tx, event: parsed.event, subscriptionId: subscriptionEvent.subscription.id, remote: remoteSubscription, now });
       }
       await tx.update(asaasWebhookEvents).set({ processedAt: new Date().toISOString() }).where(eq(asaasWebhookEvents.id, parsed.id));
@@ -245,7 +254,7 @@ export async function handleAsaasWebhook(request: Request, deps: WebhookDeps): P
       await settlePlanPriceQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
       await welcomeQuietly(db, reference.slice(SUBSCRIPTION_PREFIX.length), deps);
     }
-    if (outcome === "ok" && paymentEvent?.effect === "settle" && route.prefix === null) {
+    if (outcome === "ok" && paymentEvent?.effect === "settle" && route?.prefix === null) {
       await quoteMailsQuietly(db, deps);
       await paymentEmailsQuietly(db, deps);
     }
