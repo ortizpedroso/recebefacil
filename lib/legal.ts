@@ -55,7 +55,7 @@ export const TERMS: LegalDocument = {
       title: "5. Preço, taxas e por que cada cobrança existe",
       paragraphs: [
         "A tabela de preço vigente, com versão e data, fica publicada na página de transparência e é a mesma usada no simulador, no checkout do lojista e no extrato. Venda já feita nunca muda de preço depois. Se o parceiro alterar custo de processamento, bandeira, antecipação ou outro insumo, a plataforma pode publicar nova versão da tabela com aviso prévio na plataforma; a nova versão vale só para vendas futuras.",
-        "Preço vigente nesta versão: Pix e boleto R$ 2,99 por venda paga; cartão 4,49% + R$ 1,49 à vista, 4,99% + R$ 1,49 de 2 a 6 parcelas, 5,49% + R$ 1,49 de 7 a 12 parcelas e 5,79% + R$ 1,49 de 13 a 21 parcelas; débito 3,39% + R$ 1,34. A composição é custo do parceiro mais margem aberta da plataforma de +1,5 ponto percentual onde o parceiro cobra porcentagem e +R$ 1,00 onde cobra valor fixo, com ajuste do débito para fechar a tabela publicada.",
+        "Preço vigente nesta versão: Pix e boleto R$ 2,99 por venda paga; cartão 4,49% + R$ 1,49 à vista, 4,99% + R$ 1,49 de 2 a 6 parcelas, 5,49% + R$ 1,49 de 7 a 12 parcelas e 5,79% + R$ 1,49 de 13 a 21 parcelas. A composição é custo do parceiro mais margem aberta da plataforma de +1,5 ponto percentual onde o parceiro cobra porcentagem e +R$ 1,00 onde cobra valor fixo.",
         FEE_REASONS.processing,
         FEE_REASONS.platform,
         FEE_REASONS.anticipationFinancial + " " + FEE_REASONS.anticipationPlatform,
