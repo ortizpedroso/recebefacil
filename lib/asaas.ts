@@ -314,12 +314,137 @@ export type NewSubscription = { customer: string; valueCents: Cents; nextDueDate
 // silent desliga SMS, WhatsApp e ligação do Asaas, que são pagos e repetem a régua do app. O e-mail do Asaas continua.
 export type NewCustomer = { name: string; cpfCnpj: string; email?: string; phone?: string; silent?: boolean };
 
+
+// Antecipação de recebíveis (docs.asaas.com/reference/simulate-anticipation e solicitar-antecipacao):
+// simular em POST /anticipations/simulate (não disponível no sandbox do Asaas) e solicitar em
+// POST /anticipations, com payment (cobrança avulsa/parcela) ou installment (parcelamento inteiro).
+// Quando a simulação diz isDocumentationRequired, a solicitação leva os arquivos em documents (multipart).
+const anticipationSchema = z
+  .object({
+    id: text,
+    payment: text,
+    installment: text,
+    status: text,
+    totalValue: z.number().nullish().catch(null),
+    netValue: z.number().nullish().catch(null),
+    fee: z.number().nullish().catch(null),
+    isDocumentationRequired: z.boolean().nullish().catch(null),
+    denialObservation: text,
+  })
+  .transform((raw) => ({
+    id: raw.id ?? null,
+    paymentId: raw.payment ?? null,
+    installmentId: raw.installment ?? null,
+    status: raw.status ?? null,
+    totalCents: raw.totalValue == null ? null : fromReais(raw.totalValue),
+    netCents: raw.netValue == null ? null : fromReais(raw.netValue),
+    feeCents: raw.fee == null ? null : fromReais(raw.fee),
+    isDocumentationRequired: raw.isDocumentationRequired ?? false,
+    denialObservation: raw.denialObservation ?? null,
+  }));
+export type AsaasAnticipation = z.output<typeof anticipationSchema>;
+export type AnticipationTarget = { payment: string } | { installment: string };
+export type AnticipationDocument = { name: string; type: string; bytes: Uint8Array };
+
+// NFS-e (docs.asaas.com/docs/emitindo-notas-fiscais-de-servico): agendar em POST /invoices com
+// payment, installment ou customer, municipalServiceId OU municipalServiceCode e taxes conforme o
+// regime; emitir antes da effectiveDate em POST /invoices/{id}/authorize. Agendar não é emitir:
+// só o status AUTHORIZED (webhook INVOICE_AUTHORIZED) confirma a nota.
+const invoiceTaxesSchema = z
+  .object({
+    retainIss: z.boolean().nullish(),
+    iss: z.number().nullish(),
+    cofins: z.number().nullish(),
+    csll: z.number().nullish(),
+    inss: z.number().nullish(),
+    ir: z.number().nullish(),
+    pis: z.number().nullish(),
+  })
+  .catchall(z.unknown());
+const invoiceSchema = z
+  .object({
+    id: z.string().min(1),
+    status: z.string(),
+    customer: text,
+    payment: text,
+    installment: text,
+    type: text,
+    serviceDescription: text,
+    observations: text,
+    value: z.number().nullish().catch(null),
+    deductions: z.number().nullish().catch(null),
+    effectiveDate: text,
+    number: text,
+    validationCode: text,
+    pdfUrl: text,
+    xmlUrl: text,
+    municipalServiceCode: text,
+    municipalServiceName: text,
+    taxes: invoiceTaxesSchema.nullish().catch(null),
+  })
+  .transform((raw) => ({
+    id: raw.id,
+    status: raw.status,
+    customerId: raw.customer ?? null,
+    paymentId: raw.payment ?? null,
+    installmentId: raw.installment ?? null,
+    type: raw.type ?? null,
+    serviceDescription: raw.serviceDescription ?? "",
+    observations: raw.observations ?? "",
+    valueCents: raw.value == null ? null : fromReais(raw.value),
+    deductionsCents: raw.deductions == null ? null : fromReais(raw.deductions),
+    effectiveDate: raw.effectiveDate ?? null,
+    number: raw.number ?? null,
+    validationCode: raw.validationCode ?? null,
+    pdfUrl: raw.pdfUrl ?? null,
+    xmlUrl: raw.xmlUrl ?? null,
+    municipalServiceCode: raw.municipalServiceCode ?? null,
+    municipalServiceName: raw.municipalServiceName ?? null,
+    taxes: raw.taxes ?? null,
+  }));
+export type AsaasInvoice = z.output<typeof invoiceSchema>;
+export type InvoiceTaxes = {
+  retainIss: boolean;
+  iss?: number;
+  cofins?: number;
+  csll?: number;
+  inss?: number;
+  ir?: number;
+  pis?: number;
+};
+export type NewInvoice = {
+  payment?: string;
+  installment?: string;
+  customer?: string;
+  serviceDescription: string;
+  observations?: string;
+  valueCents: Cents;
+  deductionsCents?: Cents;
+  effectiveDate: string;
+  municipalServiceId?: string | number;
+  municipalServiceCode?: string;
+  municipalServiceName?: string;
+  taxes: InvoiceTaxes;
+};
+
+// Antecipação e NFS-e nascem desligadas: só ligam com configuração explícita, para nenhuma
+// chamada nova movimentar dinheiro ou emitir nota antes da validação externa (BaaS, fiscal).
+export type AsaasFeatures = { anticipation?: boolean; invoice?: boolean };
+
+export function asaasFeaturesFromEnv(env: Record<string, string | undefined> = process.env): AsaasFeatures {
+  return {
+    anticipation: env.ASAAS_ANTICIPATION_ENABLED === "true",
+    invoice: env.ASAAS_INVOICE_ENABLED === "true",
+  };
+}
+
 export type AsaasDeps = {
   apiKey: string;
   environment: AsaasEnvironment;
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   timeoutMs?: number;
+  features?: AsaasFeatures;
 };
 
 const TIMEOUT_MS = 20_000;
@@ -370,10 +495,11 @@ export function createAsaasClient(deps: AsaasDeps) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const form = typeof FormData !== "undefined" && call.body instanceof FormData;
       const response = await send(url, {
         method: call.method,
-        headers: { access_token: key, "content-type": "application/json", "user-agent": "RecebeFacil" },
-        body: call.body === undefined ? undefined : JSON.stringify(call.body),
+        headers: { access_token: key, ...(form ? {} : { "content-type": "application/json" }), "user-agent": "RecebeFacil" },
+        body: call.body === undefined ? undefined : form ? (call.body as FormData) : JSON.stringify(call.body),
         signal: controller.signal,
       });
       const bodyText = await response.text();
@@ -426,6 +552,16 @@ export function createAsaasClient(deps: AsaasDeps) {
     } catch (error) {
       console.error("asaas: não foi possível desligar SMS e WhatsApp do cliente", customer, error);
     }
+  }
+
+  function requireFeature(feature: keyof AsaasFeatures, message: string): void {
+    if (!deps.features?.[feature]) throw new AsaasError("config", message);
+  }
+
+  function anticipationBody(target: AnticipationTarget): Record<string, string> {
+    const id = "payment" in target ? target.payment : target.installment;
+    if (!id?.trim()) throw new AsaasError("rejected", "Informe a cobrança ou o parcelamento a antecipar.");
+    return "payment" in target ? { payment: target.payment } : { installment: target.installment };
   }
 
   const paymentPath = (id: string) => `/payments/${encodeURIComponent(id)}`;
@@ -600,6 +736,70 @@ export function createAsaasClient(deps: AsaasDeps) {
       const found = await request({ method: "GET", path: "/subscriptions", query: { externalReference, limit: "20" } }, subscriptionListSchema);
       // Se o Asaas ignorar o filtro, o que não é desta referência não entra.
       return found.data.filter((subscription) => subscription.externalReference === externalReference);
+    },
+
+    // Simulação não cria antecipação; no sandbox do Asaas ela não está disponível.
+    async simulateAnticipation(target: AnticipationTarget): Promise<AsaasAnticipation> {
+      requireFeature("anticipation", "A antecipação ainda não está ligada nesta configuração.");
+      return request({ method: "POST", path: "/anticipations/simulate", body: anticipationBody(target) }, anticipationSchema);
+    },
+
+    // Solicitar antecipa de verdade (dinheiro real em produção): só com a configuração ligada
+    // e, quando a simulação exigir, com os documentos (nota/contrato) em multipart.
+    async requestAnticipation(target: AnticipationTarget, documents: AnticipationDocument[] = []): Promise<AsaasAnticipation> {
+      requireFeature("anticipation", "A antecipação ainda não está ligada nesta configuração.");
+      if (!documents.length) return request({ method: "POST", path: "/anticipations", body: anticipationBody(target) }, anticipationSchema);
+      const form = new FormData();
+      for (const [name, value] of Object.entries(anticipationBody(target))) form.set(name, value);
+      for (const document of documents) form.append("documents", new Blob([document.bytes as BlobPart], { type: document.type }), document.name);
+      return request({ method: "POST", path: "/anticipations", body: form }, anticipationSchema);
+    },
+
+    async getAnticipation(id: string): Promise<AsaasAnticipation> {
+      requireFeature("anticipation", "A antecipação ainda não está ligada nesta configuração.");
+      return request({ method: "GET", path: `/anticipations/${encodeURIComponent(id)}` }, anticipationSchema);
+    },
+
+    // Agenda a NFS-e na conta da chave (subconta do lojista ou conta da plataforma, conforme quem chama).
+    async scheduleInvoice(input: NewInvoice): Promise<AsaasInvoice> {
+      requireFeature("invoice", "A emissão de nota fiscal ainda não está ligada nesta configuração.");
+      if (!input.payment && !input.installment && !input.customer) {
+        throw new AsaasError("rejected", "A nota fiscal precisa de uma cobrança, um parcelamento ou um cliente.");
+      }
+      if ((input.municipalServiceId == null) === !input.municipalServiceCode) {
+        throw new AsaasError("rejected", "Informe o serviço municipal por municipalServiceId ou por municipalServiceCode, um dos dois.");
+      }
+      return request(
+        {
+          method: "POST",
+          path: "/invoices",
+          body: {
+            ...(input.payment ? { payment: input.payment } : {}),
+            ...(input.installment ? { installment: input.installment } : {}),
+            ...(input.customer ? { customer: input.customer } : {}),
+            serviceDescription: input.serviceDescription.slice(0, 2000),
+            ...(input.observations ? { observations: input.observations.slice(0, 2000) } : {}),
+            value: toReais(input.valueCents),
+            deductions: toReais(input.deductionsCents ?? cents(0)),
+            effectiveDate: input.effectiveDate,
+            ...(input.municipalServiceId != null ? { municipalServiceId: input.municipalServiceId } : { municipalServiceCode: input.municipalServiceCode }),
+            ...(input.municipalServiceName ? { municipalServiceName: input.municipalServiceName } : {}),
+            taxes: input.taxes,
+          },
+        },
+        invoiceSchema,
+      );
+    },
+
+    // Antecipa a emissão de nota já agendada; a resposta não confirma autorização da prefeitura.
+    async authorizeInvoice(id: string): Promise<AsaasInvoice> {
+      requireFeature("invoice", "A emissão de nota fiscal ainda não está ligada nesta configuração.");
+      return request({ method: "POST", path: `/invoices/${encodeURIComponent(id)}/authorize`, body: {} }, invoiceSchema);
+    },
+
+    async getInvoice(id: string): Promise<AsaasInvoice> {
+      requireFeature("invoice", "A emissão de nota fiscal ainda não está ligada nesta configuração.");
+      return request({ method: "GET", path: `/invoices/${encodeURIComponent(id)}` }, invoiceSchema);
     },
   };
 }
