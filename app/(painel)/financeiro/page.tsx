@@ -58,6 +58,13 @@ export default async function FinanceiroPage() {
       </div>
 
       <Card className="space-y-2">
+        <h2 className="font-bold text-slate-900">Medidor de risco: {risk.score}/100 ({risk.band})</h2>
+        <p className="text-sm text-slate-600">{risk.totalLock ? "Trava total ativa: venda, vitrine, afiliação, antecipação e saque pausados até resolver clientes e revisão." : risk.level===1 ? "Alerta de risco: corrija os motivos abaixo para não subir de nível." : "Operação regular: saque sem trava arbitrária, reserva zero para estabelecido limpo."}</p>
+        {risk.reasons.length ? <ul className="list-disc pl-5 text-sm text-slate-700">{risk.reasons.map((r)=><li key={r}>{r}</li>)}</ul> : <p className="text-sm text-slate-500">Sem motivo de risco relevante nos últimos 30 dias.</p>}
+        <p className="text-[13px] text-slate-500">Como baixar: responda clientes e mediações em 24h, corrija página/promessa, pause afiliado problemático, complete KYC e declare lançamento antes de pico de vendas. Defesa em 5 dias e recurso por outra pessoa quando houver trava.</p>
+      </Card>
+
+      <Card className="space-y-2">
         <h2 className="font-bold text-slate-900">Mínimo mensal abatível</h2>
         <p className="text-sm text-slate-600">
           {monthlyMinimum.inFreePeriod

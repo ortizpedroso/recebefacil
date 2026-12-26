@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { DB } from "./db";
 import { shiftDays } from "./dates";
-import { PRICE_TABLE, quoteFees, type PayMethod } from "./fees";
+import { marginForSale, PRICE_TABLE, quoteFees, showcaseFundExtraCents, type PayMethod } from "./fees";
 import { recordRiskOnReceipt } from "./risk";
 import { commissionCents } from "./marketplace";
 import { commissionPlanForCharge, recordAffiliateCommission, reverseAffiliateCommission } from "./marketplace-db";
@@ -41,14 +41,14 @@ function ruleFor(method: string, viaProcessor: boolean): string {
 
 // A margem do extrato é a mesma do split: a configurada na plataforma, zerada em cortesia.
 // Cotar pela margem padrão enquanto o split usa a configurada divergia o extrato do repasse.
-async function marginOf(db: DB, organizationId: string, paidOn: string): Promise<{ marginBp: number; marginFixedCents: number }> {
+async function marginOf(db: DB, organizationId: string, paidOn: string, showcaseAffiliate = false): Promise<{ marginBp: number; marginFixedCents: number }> {
   const [courtesy] = await db.select({ endsOn: courtesies.endsOn }).from(courtesies).where(eq(courtesies.organizationId, organizationId));
   if (courtesy && (!courtesy.endsOn || paidOn <= courtesy.endsOn)) return { marginBp: 0, marginFixedCents: 0 };
   const [settings] = await db
     .select({ marginBp: platformSettings.marginBp, marginFixedCents: platformSettings.marginFixedCents })
     .from(platformSettings)
     .where(eq(platformSettings.id, "default"));
-  return settings ?? { marginBp: PRICE_TABLE.platform.marginBp, marginFixedCents: PRICE_TABLE.platform.marginFixedCents };
+  return marginForSale(settings ?? { marginBp: PRICE_TABLE.platform.marginBp, marginFixedCents: PRICE_TABLE.platform.marginFixedCents }, showcaseAffiliate);
 }
 
 type FeeSplit = { processorFeeCents: number; platformFeeCents: number; priceTableVersion: string };
@@ -110,7 +110,8 @@ export async function recordPaymentEntry(
   const viaProcessor = isProcessorReceipt(input.idempotencyKey);
   const payMethod = METHOD[input.method];
   // A taxa incide sobre o principal; multa/juros de atraso são do lojista e entram inteiros no líquido.
-  const margin = viaProcessor && payMethod ? await marginOf(db, organizationId, input.paidOn) : null;
+  const commissionPlanEarly = viaProcessor ? await commissionPlanForCharge(db, input.chargeId) : null;
+  const margin = viaProcessor && payMethod ? await marginOf(db, organizationId, input.paidOn, Boolean(commissionPlanEarly)) : null;
   const parceled = margin && payMethod === "cartao" ? await installmentFees(db, organizationId, input, margin) : null;
   const quote = !parceled && margin && payMethod
     ? quoteFees({ grossCents: input.amountCents, method: payMethod, installments: input.installments ?? 1, ...margin })
@@ -120,7 +121,7 @@ export async function recordPaymentEntry(
   const platformFeeCents = parceled?.platformFeeCents ?? quote?.platformCents ?? 0;
   // Afiliado: comissão sobre o líquido (sem multa/juros, que são do lojista).
   // Parcelado rateia a comissão total com arredondamento acumulado, igual ao split.
-  const commissionPlan = viaProcessor ? await commissionPlanForCharge(db, input.chargeId) : null;
+  const commissionPlan = commissionPlanEarly;
   let affiliateCents = 0;
   if (commissionPlan && margin && payMethod) {
     const netBeforeCommission = input.amountCents - processorFeeCents - platformFeeCents;
@@ -177,6 +178,7 @@ export async function recordPaymentEntry(
         method: input.method,
         netCents: grossCents - processorFeeCents - platformFeeCents - affiliateCents,
         platformFeeCents,
+        fundExtraCents: commissionPlan && payMethod ? showcaseFundExtraCents(input.amountCents, payMethod) : 0,
         paidOn: input.paidOn,
       });
     }

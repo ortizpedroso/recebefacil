@@ -1,0 +1,6 @@
+import assert from "node:assert/strict";import test from "node:test";
+import {scoreRisk,lockLevel,lockEffects,bannedReviewOn,ACCEPTANCE_ITEMS} from "./risk-score";
+test("medidor faixas e motivos",()=>{assert.equal(scoreRisk({chargebackBp:0,refundBp:200,fraudPoints:0,velocityPoints:0,productPoints:0,kycPoints:0,sales30d:100}).band,"verde");const r=scoreRisk({chargebackBp:82,refundBp:1800,fraudPoints:0,velocityPoints:8,productPoints:15,kycPoints:0,sales30d:100});assert.equal(r.band,"laranja");assert.ok(r.reasons.length>=3)});
+test("amostra pequena não pune reembolso como volume",()=>{assert.ok(scoreRisk({chargebackBp:0,refundBp:2500,fraudPoints:0,velocityPoints:0,productPoints:0,kycPoints:0,sales30d:4}).score<25)});
+test("travas níveis",()=>{const base={chargebackBp:0,refundBp:0,fraudPoints:0,velocityPoints:0,productPoints:0,kycPoints:0,sales30d:100,score:0};assert.equal(lockLevel({...base,chargebackBp:50}),1);assert.equal(lockLevel({...base,strongIndicia:true}),2);assert.equal(lockEffects(2).total,true);assert.equal(lockLevel({...base,chargebackBp:150}),3);assert.equal(lockLevel({...base,confirmedPiracyOrFraud:true,repeatOrScale:true}),4);assert.equal(lockEffects(4).retentionDays,180)});
+test("aceite e LGPD",()=>{assert.equal(ACCEPTANCE_ITEMS.length,6);assert.equal(bannedReviewOn("2026-12-25T00:00:00Z"),"2031-12-25")});

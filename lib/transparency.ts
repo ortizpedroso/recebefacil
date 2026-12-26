@@ -20,7 +20,7 @@ export const FEE_REASONS = {
   withdrawal:
     "Saque por Pix sem tarifa da plataforma a partir de R$ 1,00, respeitados saldo disponível, conta aprovada, KYC, bloqueios de risco/disputa e limites operacionais do parceiro.",
   retention:
-    "Retenção declarada: em conta nova, 10% do líquido do cartão podem ficar retidos por até 30 dias para cobrir a janela inicial de contestação. Cada retenção mostra valor, motivo, regra e data de liberação.",
+    "Retenção declarada: 10% do líquido em conta nova ou risco, com data de liberação. Reserva declarada por risco: estabelecido limpo tem reserva zero. Conta nova ou risco pode ter retenção com valor, motivo, regra e data; indício forte trava venda, vitrine, afiliação e saque até resolver clientes, com retenção proporcional até 120 dias ou 180 em fraude/pirataria/escala e revisão a cada 30 dias.",
   chargeback:
     "Estorno, reembolso, chargeback e multas da venda são dívida do lojista: podem ser abatidos de vendas futuras, bloquear saque até quitar e gerar cobrança regressiva após as notificações legais.",
   kyc:
@@ -31,7 +31,7 @@ export const FEE_REASONS = {
 
 export const PUBLIC_CLAIMS = {
   noArbitraryHold:
-    "Sem travas arbitrárias: qualquer retenção ou bloqueio mostra valor, motivo, regra e data prevista de liberação.",
+    "Saque sem trava arbitrária para operações regulares. Regras transparentes de reserva e proteção antifraude: qualquer retenção ou bloqueio mostra valor, motivo, regra e data prevista de liberação.",
   openFees:
     "Composição de tarifas exibida antes da venda e no extrato, sujeita a antecipação opcional, disputas e ajustes de custo do parceiro avisados em nova versão da tabela.",
   humanSupport:

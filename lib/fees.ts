@@ -4,8 +4,8 @@ import { cents, formatBRL, type Cents } from "./money";
 // taxas leem só daqui. Taxas do processador conferidas na conta PJ em 20/12/2026. Mudou o custo ou a margem,
 // crie uma versão nova com data de vigência; nunca edite uma versão já usada numa venda.
 export const PRICE_TABLE = {
-  version: "2026-12-22",
-  effectiveFrom: "2026-12-22",
+  version: "2026-12-25",
+  effectiveFrom: "2026-12-25",
   processor: {
     pixCents: 199,
     boletoCents: 199,
@@ -25,6 +25,8 @@ export const PRICE_TABLE = {
     marginFixedCents: 100,
     debitMarginFixedCents: 99,
     anticipationMarginMonthlyBp: 50,
+    showcaseMarginBp: 200,
+    showcaseFundExtraBp: 50,
     withdrawalPixCents: 0,
     withdrawalPixMinCents: 100,
     minSaleCents: 1990,
@@ -165,4 +167,14 @@ export function quoteFees(input: { grossCents: Cents | number; method: PayMethod
 // O parâmetro fica só para compatibilidade com quem já conta os saques do mês.
 export function withdrawalFeeCents(_withdrawalsThisMonth = 0): number {
   return PRICE_TABLE.platform.withdrawalPixCents;
+}
+
+// Infoproduto de vitrine/afiliado: markup de 2,0 pontos no cartão; 0,5 ponto
+// extra financia o fundo. Lojista/serviço fora da vitrine segue a margem base.
+export const SHOWCASE_MARGIN_BP = PRICE_TABLE.platform.showcaseMarginBp;
+export function marginForSale(base: PlatformMargin, showcaseAffiliate: boolean): PlatformMargin {
+  return showcaseAffiliate ? { ...base, marginBp: Math.max(base.marginBp, SHOWCASE_MARGIN_BP) } : base;
+}
+export function showcaseFundExtraCents(grossCents: number, method: PayMethod): number {
+  return method === "cartao" ? percentOf(grossCents, PRICE_TABLE.platform.showcaseFundExtraBp) : 0;
 }

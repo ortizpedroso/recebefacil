@@ -870,4 +870,18 @@ export const MIGRATION_STATEMENTS = [
   `create table if not exists moderation_events (id text primary key, report_id text not null default '', merchant_organization_id text not null, catalog_item_id text not null default '', actor text not null, action text not null, reason text not null default '', created_at text not null)`,
   "create index if not exists moderation_events_merchant on moderation_events (merchant_organization_id, created_at)",
   "create index if not exists moderation_events_report on moderation_events (report_id)",
+  // Medidor/travas/aceite/LGPD (25/12/2026).
+  "alter table organizations add column if not exists risk_score integer not null default 0",
+  "alter table organizations add column if not exists risk_level integer not null default 0",
+  "alter table organizations add column if not exists risk_reason text not null default ''",
+  "alter table organizations add column if not exists risk_locked_at text not null default ''",
+  "alter table organizations add column if not exists risk_next_review_on text not null default ''",
+  `create table if not exists acceptance_logs (id text primary key, user_id text not null, email text not null, version text not null, items_hash text not null, ip text not null default '', user_agent text not null default '', created_at text not null)`,
+  "create index if not exists acceptance_logs_user on acceptance_logs (user_id, created_at)",
+  `create table if not exists risk_events (id text primary key, organization_id text not null, level integer not null, score integer not null, reason text not null, rule text not null, amount_cents integer not null default 0, snapshot text not null default '{}', defense text not null default '', defense_at text not null default '', decision text not null default '', decided_by text not null default '', appeal text not null default '', appeal_at text not null default '', appeal_decision text not null default '', appeal_decided_by text not null default '', next_review_on text not null default '', created_at text not null, updated_at text not null default '')`,
+  "create index if not exists risk_events_org on risk_events (organization_id, created_at)",
+  `create table if not exists banned_identifiers (id text primary key, organization_id text not null, kind text not null, value_hash text not null, reason text not null, review_on text not null, created_at text not null)`,
+  "create unique index if not exists banned_identifiers_once on banned_identifiers (kind, value_hash)",
+  "create index if not exists banned_identifiers_review on banned_identifiers (review_on)",
+
 ];
