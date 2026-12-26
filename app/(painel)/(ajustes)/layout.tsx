@@ -17,7 +17,7 @@ export default async function AjustesLayout({ children }: { children: React.Reac
   const owner = isPlatformOwner(await requireSession());
   return (
     <>
-      <SettingsTabs tabs={owner ? [...TABS, { href: "/plataforma", label: "Plataforma", hint: "Credenciais do Asaas, taxa e planos. Só o dono da plataforma vê esta página." }] : TABS} />
+      <SettingsTabs tabs={owner ? [...TABS, { href: "/plataforma", label: "Plataforma", hint: "Credenciais do Asaas, taxa e planos. Só o dono da plataforma vê esta página." }, { href: "/status", label: "Status", hint: "Checklist de conexões do sistema: banco, Asaas, e-mail, WhatsApp e mais. Só o dono vê." }] : TABS} />
       {children}
     </>
   );
