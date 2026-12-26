@@ -23,6 +23,7 @@ const LINKS = [
 ];
 
 const PLATFORM_LINK = { href: "/plataforma", title: "Plataforma", hint: "Credenciais do Asaas, taxa e planos (só o dono vê)" };
+const STATUS_LINK = { href: "/status", title: "Status do sistema", hint: "Checklist de conexões: banco, Asaas, e-mail, WhatsApp (só o dono vê)" };
 
 export default async function MaisPage() {
   const session = await requireSession();
@@ -30,7 +31,7 @@ export default async function MaisPage() {
   const categories = await session.db.select({ category: catalogItems.category }).from(catalogItems).where(eq(catalogItems.organizationId, session.org.id));
   const hasRealEstate = categories.some((item) => isRealEstate(item.category));
   const visible = LINKS.filter((link) => !("realEstateOnly" in link) || hasRealEstate);
-  const links: ((typeof LINKS)[number] | typeof PLATFORM_LINK)[] = owner ? [...visible, PLATFORM_LINK] : visible;
+  const links: ((typeof LINKS)[number] | typeof PLATFORM_LINK)[] = owner ? [...visible, PLATFORM_LINK, STATUS_LINK] : visible;
   return (
     <div>
       <Title hint="Atalhos, ajustes, plano e suporte da sua conta.">Mais</Title>
