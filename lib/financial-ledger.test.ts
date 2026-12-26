@@ -54,7 +54,7 @@ test("recebimento pelo processador lança bruto, taxas, líquido e data; estorno
   assert.equal(entry.netCents, 28_217);
   assert.equal(entry.grossCents - entry.processorFeeCents - entry.platformFeeCents, entry.netCents);
   assert.equal(entry.availableOn, "2027-01-21");
-  assert.equal(entry.priceTableVersion, "2026-12-22");
+  assert.equal(entry.priceTableVersion, "2026-12-25");
 
   const forecast = await receivablesForecast(db, org, "2026-12-20");
   assert.equal(forecast.availableNowCents, 0);

@@ -7,7 +7,7 @@ import { shiftDays, todayIn } from "./dates";
 import type { DB } from "./db";
 import { documentKind, onlyDigits } from "./documents";
 import { DomainError } from "./errors";
-import { quoteFees } from "./fees";
+import { marginForSale, quoteFees } from "./fees";
 import { chargeTitle } from "./labels";
 import { collapseLinkSaleToAvista, linkSaleAvistaTotal } from "./ledger";
 import { lateCharges } from "./late";
@@ -16,7 +16,7 @@ import { maskDocument } from "./masks";
 import { cents } from "./money";
 import { isIntegrated, loadPlatformSettings, platformClientFor, type PlatformSettingsRow } from "./platform-settings";
 import { activeCourtesy } from "./promotions";
-import { assertCardAllowed } from "./risk";
+import { assertCardAllowed, assertSaleAllowed } from "./risk";
 import { charges, clients, organizations, sales } from "./schema";
 import { isOpen } from "./status";
 
@@ -179,6 +179,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
   if (charge.status === "cancelada") throw new DomainError("Esta cobrança foi cancelada. Não é preciso pagar.");
   if (org.asaasWalletId.toLowerCase() === settings.asaasWalletId.toLowerCase()) throw new DomainError("A conta Asaas desta empresa é a mesma da plataforma. Conecte outra conta em Recebimentos.");
 
+  await assertSaleAllowed(db, org, todayIn(org.timezone, now));
   if (input.method === "cartao") await assertCardAllowed(db, org, todayIn(org.timezone, now));
   const document = await payerDocument(db, client, input.document);
   const asaas = platformClientFor(settings, deps.fetch);
@@ -186,7 +187,8 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
   // O Asaas conta o dia em Brasília: um vencimento de hoje em fuso mais a oeste pode já ser passado lá.
   const asaasToday = [today, todayIn("America/Sao_Paulo", now)].sort().at(-1) ?? today;
   // Empresa em cortesia não paga margem: o lojista recebe o valor pago menos só a taxa do Asaas.
-  const margin = (await activeCourtesy(db, org.id, today)) ? { marginBp: 0, marginFixedCents: 0 } : { marginBp: settings.marginBp, marginFixedCents: settings.marginFixedCents };
+  const courtesy = await activeCourtesy(db, org.id, today);
+  let margin = courtesy ? { marginBp: 0, marginFixedCents: 0 } : { marginBp: settings.marginBp, marginFixedCents: settings.marginFixedCents };
 
   const [linkSale] = link && charge.saleId ? await db.select().from(sales).where(eq(sales.id, charge.saleId)) : [];
   let affiliateSplit: { walletId: string; commissionBp: number } | null = null;
@@ -196,6 +198,7 @@ export async function startCheckout(db: DB, input: { chargeId: string; method: P
       affiliateSplit = { walletId: affiliateOrg.asaasWalletId, commissionBp: linkSale.affiliateCommissionBp };
   }
 
+  if (affiliateSplit && !courtesy) margin = marginForSale(margin, true);
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     const [row] = await db.select().from(charges).where(eq(charges.id, charge.id));
     if (!row || !isOpen(row)) return { kind: "paid" };

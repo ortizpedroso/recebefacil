@@ -4,6 +4,7 @@ import { shiftDays } from "./dates";
 import type { DB } from "./db";
 import { DomainError } from "./errors";
 import { enqueueOutbox } from "./outbox";
+import { lockEffects, lockLevel, nextReviewOn, scoreRisk } from "./risk-score";
 import {
   charges,
   clients,
@@ -12,6 +13,7 @@ import {
   guaranteeFundEntries,
   organizations,
   payments,
+  riskEvents,
   riskRetentions,
   sales,
   withdrawals,
@@ -20,7 +22,7 @@ import {
 // Risco e fundo (spec v2, seção 9) — nunca prejuízo, sem reserva escondida.
 // Regras versionadas e públicas: mudou a regra, nova versão; venda antiga segue a regra dela.
 export const RISK_RULES = {
-  version: "2026-12-21",
+  version: "2026-12-25",
   // Conta nova: primeiros 60 dias ou KYC ainda não aprovado.
   newAccountDays: 60,
   // Retenção declarada só para conta nova, só no cartão: 10% do líquido por até 30 dias.
@@ -29,7 +31,7 @@ export const RISK_RULES = {
   // Fundo: 20% do markup de cada venda + 100% da margem de antecipação.
   fundMarkupShareBp: 2000,
   // Pausa de cartão: chargeback acima de 1% das vendas de cartão em 30 dias ou 3 casos no mês.
-  chargebackPauseBp: 100,
+  chargebackPauseBp: 90,
   chargebackPauseCases: 3,
   // Exposição: quanto pode estar sacado dentro da janela de contestação (32 dias do cartão).
   contestWindowDays: 32,
@@ -75,10 +77,10 @@ export function fundContributionCents(platformFeeCents: number): number {
 export async function recordRiskOnReceipt(
   db: DB,
   org: Org,
-  input: { chargeId: string; paymentId: string; method: string; netCents: number; platformFeeCents: number; paidOn: string },
+  input: { chargeId: string; paymentId: string; method: string; netCents: number; platformFeeCents: number; fundExtraCents?: number; paidOn: string },
 ): Promise<void> {
   const now = new Date().toISOString();
-  const fund = fundContributionCents(input.platformFeeCents);
+  const fund = fundContributionCents(input.platformFeeCents) + Math.max(0, input.fundExtraCents ?? 0);
   if (fund > 0) {
     await db
       .insert(guaranteeFundEntries)
@@ -89,7 +91,7 @@ export async function recordRiskOnReceipt(
         kind: "aporte_markup",
         amountCents: fund,
         occurredOn: input.paidOn,
-        reason: "20% do markup da venda reservados no fundo de garantia (margem da plataforma, não dinheiro do lojista).",
+        reason: "20% do markup e, em infoproduto de vitrine, 0,5 ponto extra reservados no fundo de garantia.",
         sourceKey: `fundo:markup:${input.paymentId}`,
         createdAt: now,
       })
@@ -176,6 +178,7 @@ export type RiskAssessment = {
   cardPauseReason: string;
   disputes: (typeof disputes.$inferSelect)[];
   fundBalanceCents: number;
+  score: number; band: string; level: number; reasons: string[]; totalLock: boolean;
 };
 
 export async function assessRisk(db: DB, org: Org, today: string): Promise<RiskAssessment> {
@@ -228,7 +231,10 @@ export async function assessRisk(db: DB, org: Org, today: string): Promise<RiskA
   const exposureLimitCents = newAccount
     ? RISK_RULES.newAccountExposureLimitCents
     : Math.max(RISK_RULES.newAccountExposureLimitCents, cardRows.reduce((sum, row) => sum + row.netCents, 0) * RISK_RULES.establishedExposureMultiple);
+  const scored = scoreRisk({chargebackBp, refundBp:0, fraudPoints: org.marketplaceStatus==="banido"?20:org.marketplaceStatus==="suspenso"?12:0, velocityPoints:0, productPoints:0, kycPoints: org.asaasAccountStatus==="aprovada"?0:7, sales30d: cardRows.length});
+  const level = Math.max(org.riskLevel ?? 0, lockLevel({chargebackBp, refundBp:0, fraudPoints:0, velocityPoints:0, productPoints:0, kycPoints:0, sales30d:cardRows.length, score:scored.score, strongIndicia:(org.riskLevel??0)>=2, confirmedPiracyOrFraud:org.marketplaceStatus!=="ativo", repeatOrScale:org.marketplaceStatus==="banido"}));
   return {
+    score: Math.max(org.riskScore ?? 0, scored.score), band: scored.band, level, reasons: scored.reasons, totalLock: lockEffects(level).total,
     newAccount,
     kycApproved: org.asaasAccountStatus === "aprovada",
     heldCents,
@@ -243,7 +249,7 @@ export async function assessRisk(db: DB, org: Org, today: string): Promise<RiskA
     chargebackBp,
     cardPaused,
     cardPauseReason: cardPaused
-      ? `Cartão pausado para revisão: ${disputeRows.length} chargeback(s) em 30 dias (${(chargebackBp / 100).toFixed(2).replace(".", ",")}% das vendas de cartão). Limiar publicado: acima de 1% ou ${RISK_RULES.chargebackPauseCases} casos no mês. Pix e boleto seguem.`
+      ? `Cartão pausado para revisão: ${disputeRows.length} chargeback(s) em 30 dias (${(chargebackBp / 100).toFixed(2).replace(".", ",")}% das vendas de cartão). Limiar publicado: 0,9% ou ${RISK_RULES.chargebackPauseCases} casos no mês. Pix e boleto seguem.`
       : "",
     disputes: disputeRows,
     fundBalanceCents: fund,
@@ -254,6 +260,7 @@ export async function assessRisk(db: DB, org: Org, today: string): Promise<RiskA
 // até quitar; exposição acima do limite pausa saque/antecipação. Sempre com motivo em português simples.
 export async function assertCanWithdraw(db: DB, org: Org, amountCents: number, today: string): Promise<RiskAssessment> {
   const risk = await assessRisk(db, org, today);
+  if (risk.totalLock) throw new DomainError("Saque travado por risco até resolver os clientes e a revisão. Veja motivo, valor e prazo no painel Financeiro.");
   if (!risk.kycApproved) throw new DomainError("Seu cadastro ainda está em análise: você já recebe, mas o saque libera quando a análise aprovar.");
   if (risk.debtCents > 0)
     throw new DomainError(
@@ -343,3 +350,21 @@ export async function submitDefense(db: DB, organizationId: string, disputeId: s
   });
   return updated;
 }
+
+export async function applyRiskLock(db: DB, organizationId: string, input:{level:number;score:number;reason:string;amountCents?:number;actor:string;now?:Date}) {
+  const now=input.now??new Date(); const review=nextReviewOn(now.toISOString());
+  const snapshot=JSON.stringify({level:input.level,score:input.score,reason:input.reason,amountCents:input.amountCents??0,nextReviewOn:review,effects:lockEffects(input.level)});
+  const [event]=await db.insert(riskEvents).values({id:randomUUID(),organizationId,level:input.level,score:input.score,reason:input.reason,rule:`Regra ${RISK_RULES.version}: nível ${input.level}, defesa em 5 dias, revisão a cada 30 dias.`,amountCents:input.amountCents??0,snapshot,nextReviewOn:review,createdAt:now.toISOString(),updatedAt:now.toISOString()}).returning();
+  await db.update(organizations).set({riskLevel:input.level,riskScore:input.score,riskReason:input.reason,riskLockedAt:input.level>=2?now.toISOString():"",riskNextReviewOn:review,marketplaceStatus:input.level>=4?"banido":input.level>=3?"suspenso":undefined}).where(eq(organizations.id,organizationId));
+  await enqueueOutbox(db,{organizationId,topic:"risco.trava",dedupeKey:event.id,payload:{eventId:event.id,level:input.level,reason:input.reason,nextReviewOn:review},now});
+  return event;
+}
+export async function defendRiskEvent(db:DB,organizationId:string,eventId:string,defense:string,now=new Date()){
+ const [row]=await db.update(riskEvents).set({defense,defenseAt:now.toISOString(),updatedAt:now.toISOString()}).where(and(eq(riskEvents.organizationId,organizationId),eq(riskEvents.id,eventId))).returning();
+ if(!row)throw new DomainError("Evento de risco não encontrado."); return row;
+}
+export async function appealRiskEvent(db:DB,organizationId:string,eventId:string,appeal:string,now=new Date()){
+ const [row]=await db.update(riskEvents).set({appeal,appealAt:now.toISOString(),updatedAt:now.toISOString()}).where(and(eq(riskEvents.organizationId,organizationId),eq(riskEvents.id,eventId))).returning();
+ if(!row)throw new DomainError("Evento de risco não encontrado."); return row;
+}
+export async function assertSaleAllowed(db:DB,org:Org,today:string){const risk=await assessRisk(db,org,today);if(risk.totalLock)throw new DomainError("Vendas travadas por risco até resolver os clientes e a revisão.");return risk;}

@@ -11,7 +11,7 @@ import { DISPUTE_OMISSION_POLICY, FEE_REASONS, PUBLIC_CLAIMS, SCOPE_POLICY, CANC
 export const TERMS: LegalDocument = {
   title: "Termos de uso e contrato do lojista",
   hint: "As regras para usar o RecebeFácil, com cada taxa e condição explicadas.",
-  updatedOn: "23/12/2026",
+  updatedOn: "25/12/2026",
   sections: [
     {
       title: "1. Aceitação e natureza do serviço",
@@ -55,7 +55,7 @@ export const TERMS: LegalDocument = {
       title: "5. Preço, taxas e por que cada cobrança existe",
       paragraphs: [
         "A tabela de preço vigente, com versão e data, fica publicada na página de transparência e é a mesma usada no simulador, no checkout do lojista e no extrato. Venda já feita nunca muda de preço depois. Se o parceiro alterar custo de processamento, bandeira, antecipação ou outro insumo, a plataforma pode publicar nova versão da tabela com aviso prévio na plataforma; a nova versão vale só para vendas futuras.",
-        "Preço vigente nesta versão: Pix e boleto R$ 2,99 por venda paga; cartão 4,49% + R$ 1,49 à vista, 4,99% + R$ 1,49 de 2 a 6 parcelas, 5,49% + R$ 1,49 de 7 a 12 parcelas e 5,79% + R$ 1,49 de 13 a 21 parcelas. A composição é custo do parceiro mais margem aberta da plataforma de +1,5 ponto percentual onde o parceiro cobra porcentagem e +R$ 1,00 onde cobra valor fixo.",
+        "Preço vigente nesta versão: Pix e boleto R$ 2,99 por venda paga; cartão 4,49% + R$ 1,49 à vista, 4,99% + R$ 1,49 de 2 a 6 parcelas, 5,49% + R$ 1,49 de 7 a 12 parcelas e 5,79% + R$ 1,49 de 13 a 21 parcelas. Infoproduto vendido pela vitrine com afiliado tem margem de 2,0 pontos no cartão, ou seja 4,99% + R$ 1,49 à vista, com 0,5 ponto extra destinado ao fundo de risco. Lojista e serviço fora da vitrine seguem a margem base de +1,5 ponto e +R$ 1,00.",
         FEE_REASONS.processing,
         FEE_REASONS.platform,
         FEE_REASONS.anticipationFinancial + " " + FEE_REASONS.anticipationPlatform,
@@ -81,7 +81,7 @@ export const TERMS: LegalDocument = {
         FEE_REASONS.retention,
         "Lojista estabelecido tem retenção padrão zero. Exceções só com motivo concreto e registrado: indício de fraude, pico anômalo de chargeback, ordem judicial ou de autoridade, mudança brusca de ticket/categoria ou dívida de estorno. " + PUBLIC_CLAIMS.noArbitraryHold,
         "O fundo de garantia interno é formado por parte da margem da plataforma e da margem de antecipação. Ele é reserva de risco e patrimônio da RecebeFácil, não conta vinculada do lojista nem direito creditório individual de lojista estabelecido. Ele serve como colchão de caixa; não transforma estorno do lojista em prejuízo da plataforma.",
-        "O cartão pode ser pausado automaticamente se o chargeback passar de 1% em 30 dias ou de 3 casos no mês. Pix e boleto seguem, salvo fraude, ilegalidade ou ordem contrária. O lojista pode se manifestar, enviar defesa e apresentar plano de saneamento para reativação.",
+        "Medidor de risco transparente de 0 a 100, verde/amarelo/laranja/vermelho, com motivos e como baixar o risco no painel. Chargeback: aviso em 0,5%, reserva/limite em 0,75%, pausa de cartão em 0,9% e suspensão longa em 1,5% sustentado. Indício forte de fraude, pirataria, produto proibido, clientes sem resposta, documento falso ou risco ao processador trava imediatamente venda, checkout, vitrine, afiliação, antecipação e saque até resolver clientes. Retenção proporcional até 120 dias, ou 180 em fraude, pirataria, escala, reincidência ou exigência do processador, com revisão a cada 30 dias e liberação do excedente sem risco. Saldo travado paga cliente primeiro, depois chargeback/tarifas, comissão revertida, taxas devidas e indenização comprovada; sobra é do lojista. Afiliado limpo preserva saldo de outras vendas. Defesa em 5 dias, decisão fundamentada e recurso único por outra pessoa; banimento nunca só por score automático.",
       ],
     },
     {
@@ -165,7 +165,7 @@ export const TERMS: LegalDocument = {
 export const PRIVACY: LegalDocument = {
   title: "Política de privacidade",
   hint: "Quais dados tratamos, por quê, com quem compartilhamos e como você exerce seus direitos.",
-  updatedOn: "23/12/2026",
+  updatedOn: "25/12/2026",
   sections: [
     {
       title: "1. Quem trata os dados e em qual papel",

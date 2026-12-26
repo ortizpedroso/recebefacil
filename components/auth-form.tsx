@@ -6,6 +6,7 @@ import { useActionState, useState } from "react";
 import type { AuthState } from "@/app/entrar/actions";
 import { Logo } from "@/components/logo";
 import { buttonClass, Field, inputClass } from "@/components/ui";
+import { ACCEPTANCE_ITEMS } from "@/lib/risk-score";
 
 type Props = { mode: "entrar" | "criar"; action: (state: AuthState, form: FormData) => Promise<AuthState>; ownerCode?: boolean };
 
@@ -42,15 +43,16 @@ export function AuthForm({ mode, action, ownerCode = false }: Props) {
         </Field>
       ) : null}
       {creating ? (
-        <label className="flex items-start gap-2 text-sm text-slate-600">
-          <input name="aceite" type="checkbox" value="sim" required className="mt-1 h-4 w-4 shrink-0" />
-          <span>
-            Li e aceito os{" "}
-            <Link href="/termos" className="font-semibold text-teal-800 hover:underline">Termos de uso</Link>{" "}
-            e a{" "}
-            <Link href="/privacidade" className="font-semibold text-teal-800 hover:underline">Política de privacidade</Link>.
-          </span>
-        </label>
+        <fieldset className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <legend className="px-1 text-sm font-semibold text-slate-800">Antes de contratar, confirme cada regra</legend>
+          {ACCEPTANCE_ITEMS.map((item, index) => (
+            <label key={item} className="flex items-start gap-2 text-sm text-slate-700">
+              <input name={`aceite${index + 1}`} type="checkbox" value="sim" required className="mt-1 h-4 w-4 shrink-0" />
+              <span>{item}</span>
+            </label>
+          ))}
+          <p className="text-xs text-slate-500">Textos completos: <Link href="/termos" className="font-semibold text-teal-800 hover:underline">Termos</Link>, <Link href="/legal/vitrine" className="font-semibold text-teal-800 hover:underline">Vitrine e afiliados</Link> e <Link href="/privacidade" className="font-semibold text-teal-800 hover:underline">Privacidade</Link>.</p>
+        </fieldset>
       ) : null}
       {state.error ? (
         <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">

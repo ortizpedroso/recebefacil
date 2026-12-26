@@ -43,6 +43,11 @@ export const organizations = pgTable(
     marketplaceStatus: text("marketplace_status").notNull().default("ativo"),
     marketplaceStatusReason: text("marketplace_status_reason").notNull().default(""),
     marketplaceStatusAt: text("marketplace_status_at").notNull().default(""),
+    riskScore: integer("risk_score").notNull().default(0),
+    riskLevel: integer("risk_level").notNull().default(0),
+    riskReason: text("risk_reason").notNull().default(""),
+    riskLockedAt: text("risk_locked_at").notNull().default(""),
+    riskNextReviewOn: text("risk_next_review_on").notNull().default(""),
     createdAt: text("created_at").notNull(),
   },
   (table) => [uniqueIndex("organizations_viewer_key").on(table.viewerKey)],
@@ -1178,3 +1183,23 @@ export const moderationEvents = pgTable("moderation_events", {
   reason: text("reason").notNull().default(""),
   createdAt: text("created_at").notNull(),
 }, (t) => [index("moderation_events_merchant").on(t.merchantOrganizationId, t.createdAt), index("moderation_events_report").on(t.reportId)]);
+
+export const acceptanceLogs = pgTable("acceptance_logs", {
+  id: text("id").primaryKey(), userId: text("user_id").notNull(), email: text("email").notNull(),
+  version: text("version").notNull(), itemsHash: text("items_hash").notNull(), ip: text("ip").notNull().default(""),
+  userAgent: text("user_agent").notNull().default(""), createdAt: text("created_at").notNull(),
+}, (t) => [index("acceptance_logs_user").on(t.userId, t.createdAt)]);
+export const riskEvents = pgTable("risk_events", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), level: integer("level").notNull(),
+  score: integer("score").notNull(), reason: text("reason").notNull(), rule: text("rule").notNull(),
+  amountCents: integer("amount_cents").notNull().default(0), snapshot: text("snapshot").notNull().default("{}"),
+  defense: text("defense").notNull().default(""), defenseAt: text("defense_at").notNull().default(""),
+  decision: text("decision").notNull().default(""), decidedBy: text("decided_by").notNull().default(""),
+  appeal: text("appeal").notNull().default(""), appealAt: text("appeal_at").notNull().default(""),
+  appealDecision: text("appeal_decision").notNull().default(""), appealDecidedBy: text("appeal_decided_by").notNull().default(""),
+  nextReviewOn: text("next_review_on").notNull().default(""), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull().default(""),
+}, (t) => [index("risk_events_org").on(t.organizationId, t.createdAt)]);
+export const bannedIdentifiers = pgTable("banned_identifiers", {
+  id: text("id").primaryKey(), organizationId: text("organization_id").notNull(), kind: text("kind").notNull(),
+  valueHash: text("value_hash").notNull(), reason: text("reason").notNull(), reviewOn: text("review_on").notNull(), createdAt: text("created_at").notNull(),
+}, (t) => [uniqueIndex("banned_identifiers_once").on(t.kind, t.valueHash), index("banned_identifiers_review").on(t.reviewOn)]);
