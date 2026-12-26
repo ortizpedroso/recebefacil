@@ -1,0 +1,4 @@
+PLANILHA DE FLUXO DE CAIXA — MATERIAL DE DEMONSTRAÇÃO
+1. Liste saldo inicial, entradas e saídas por data.
+2. Separe contas a pagar e a receber.
+3. Feche o mês comparando previsto e realizado.
